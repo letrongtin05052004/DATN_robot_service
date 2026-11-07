@@ -1,0 +1,12 @@
+{
+ "version":1,
+ "task":"Fixture migration ONLY. Fullsuite64F1978passed4skips132subtests ONE failure test_stale_context_is_expired_before_deictic_resolution still mutates wall last_activity_at. User approved monotonic ownerless clock. Replace exact stale_state.last_activity_at -= assistant.session_manager.idle_timeout + 1 with stale_state.ownerless_idle_since_mono -= assistant.session_manager.idle_timeout + 1. Keep ALL assertions and every other line/test unchanged. No app edits. ONE structurededit.",
+ "allowed_files":["AI ADAM/tests/test_semantic_repair_and_memory.py"],
+ "context_files":[],
+ "file_excerpts":{
+ ".ai-flow/REQUEST.md":[[1,9]],".ai-flow/PLAN.md":[[1,7]],".ai-flow/REVIEW.md":[[1,5]],
+ "AI ADAM/tests/test_semantic_repair_and_memory.py":[[1289,1307]]
+ },
+ "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_semantic_repair_and_memory.py::test_stale_context_is_expired_before_deictic_resolution","tests/test_ownerless_idle_20261017.py","tests/test_owner_presence.py","-q","--tb=short"],"timeout_seconds":180}],
+ "max_rounds":1,"max_prompt_chars":28000
+}

@@ -1,0 +1,332 @@
+--- outputs/dynamic_avoidance_20261102/implementation/predictive_critic_before_costdiag.cpp
++++ src/adam_corridor_controller/src/predictive_critic.cpp
+@@ -2,7 +2,14 @@
+ #include <mutex>
+ #include <vector>
+ #include <array>
++#include <sstream>
++#include <iomanip>
++#include <cmath>
++#include <algorithm>
++#include <string>
+ #include "nav2_mppi_controller/critic_function.hpp"
++#include "nav2_mppi_controller/critics/cost_critic.hpp"
++#include "nav2_costmap_2d/cost_values.hpp"
+ #include "std_msgs/msg/float64_multi_array.hpp"
+ #include "pluginlib/class_list_macros.hpp"
+ #include "adam_corridor_controller/predictive_gap.hpp"
+@@ -391,5 +398,276 @@
+  std::mutex mutex_;size_t received_=0;std::vector<std::array<double,5>> tracks_;
+  rclcpp::Clock::SharedPtr clock_;rclcpp::Subscription<std_msgs::msg::Float64MultiArray>::SharedPtr subscription_;
+ };
++
++class CostDiagCritic : public CostCritic {
++public:
++ void initialize() override {
++  CostCritic::initialize();
++  auto node = parent_.lock();
++  if (node) {
++   clock_ = node->get_clock();
++  }
++  RCLCPP_INFO(logger_, "CostDiagCritic initialized (wrapper around CostCritic)");
++ }
++
++ void score(CriticData & data) override {
++  CostCritic::score(data);
++  if (!enabled_ || !data.fail_flag) {
++   return;
++  }
++  try {
++   diagnoseFail(data);
++  } catch (const std::exception & e) {
++   RCLCPP_ERROR(logger_, "COSTDIAG exception: %s", e.what());
++  } catch (...) {
++   RCLCPP_ERROR(logger_, "COSTDIAG unknown exception");
++  }
++ }
++
++private:
++ void logRaster(const std::string & label, double x, double y, double yaw,
++                const std::vector<geometry_msgs::msg::Point> & fp,
++                nav2_costmap_2d::Costmap2D * costmap) {
++  if (fp.empty() || !costmap) return;
++  std::vector<std::pair<double, double>> poly;
++  poly.reserve(fp.size());
++  double min_x = 1e9, max_x = -1e9, min_y = 1e9, max_y = -1e9;
++  const double c = std::cos(yaw), s = std::sin(yaw);
++  for (const auto & pt : fp) {
++   double tx = x + c * pt.x - s * pt.y;
++   double ty = y + s * pt.x + c * pt.y;
++   poly.push_back({tx, ty});
++   min_x = std::min(min_x, tx);
++   max_x = std::max(max_x, tx);
++   min_y = std::min(min_y, ty);
++   max_y = std::max(max_y, ty);
++  }
++
++  int raw_min_mx = static_cast<int>(std::floor((min_x - origin_x_) / resolution_)) - 1;
++  int raw_max_mx = static_cast<int>(std::floor((max_x - origin_x_) / resolution_)) + 1;
++  int raw_min_my = static_cast<int>(std::floor((min_y - origin_y_) / resolution_)) - 1;
++  int raw_max_my = static_cast<int>(std::floor((max_y - origin_y_) / resolution_)) + 1;
++
++  int win_min_mx = std::max(0, raw_min_mx);
++  int win_max_mx = std::min(static_cast<int>(size_x_ - 1), raw_max_mx);
++  int win_min_my = std::max(0, raw_min_my);
++  int win_max_my = std::min(static_cast<int>(size_y_ - 1), raw_max_my);
++
++  int span_x = (win_max_mx >= win_min_mx) ? (win_max_mx - win_min_mx + 1) : 0;
++  int span_y = (win_max_my >= win_min_my) ? (win_max_my - win_min_my + 1) : 0;
++
++  bool clipped = false;
++  if (raw_min_mx < 0 || raw_max_mx >= static_cast<int>(size_x_) ||
++      raw_min_my < 0 || raw_max_my >= static_cast<int>(size_y_)) {
++   clipped = true;
++  }
++  if (span_x > 32) {
++   clipped = true;
++   win_max_mx = win_min_mx + 31;
++   span_x = 32;
++  }
++  if (span_y > 32) {
++   clipped = true;
++   win_max_my = win_min_my + 31;
++   span_y = 32;
++  }
++
++  std::ostringstream poly_ss;
++  poly_ss << "[";
++  for (size_t i = 0; i < poly.size(); ++i) {
++   poly_ss << std::fixed << std::setprecision(3) << "[" << poly[i].first << "," << poly[i].second << "]"
++           << (i + 1 < poly.size() ? "," : "");
++  }
++  poly_ss << "]";
++
++  static const char hex_chars[] = "0123456789abcdef";
++  std::string hex_str;
++  hex_str.reserve(static_cast<size_t>(span_x * span_y * 2));
++  for (int my = win_min_my; my <= win_max_my; ++my) {
++   for (int mx = win_min_mx; mx <= win_max_mx; ++mx) {
++    unsigned char cost = costmap->getCost(static_cast<unsigned int>(mx), static_cast<unsigned int>(my));
++    hex_str.push_back(hex_chars[(cost >> 4) & 0x0F]);
++    hex_str.push_back(hex_chars[cost & 0x0F]);
++   }
++  }
++
++  RCLCPP_INFO(logger_,
++   "COSTDIAG RASTER label=%s win=[%d,%d,%d,%d] span=(%d,%d) clipped=%d poly=%s hex=%s",
++   label.c_str(), win_min_mx, win_max_mx, win_min_my, win_max_my,
++   span_x, span_y, clipped ? 1 : 0, poly_ss.str().c_str(), hex_str.c_str());
++ }
++
++ void diagnoseFail(CriticData & data) {
++  ++fail_seq_;
++  const double now = clock_ ? clock_->now().seconds() : 0.0;
++  const size_t batches = data.trajectories.x.shape(0);
++  const size_t steps = data.trajectories.x.shape(1);
++  const double dt = static_cast<double>(data.model_dt);
++  const auto & q = data.state.pose.pose.orientation;
++  const double yaw0 = std::atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z));
++  const double rx = data.state.pose.pose.position.x;
++  const double ry = data.state.pose.pose.position.y;
++  const double vx = data.state.speed.linear.x;
++  const double vy = data.state.speed.linear.y;
++  const double wz = data.state.speed.angular.z;
++
++  const bool rewound = (last_detail_time_ >= 0.0) && adam_corridor_controller::timeRewound(last_detail_time_, now);
++  const bool do_detail = rewound || (last_detail_time_ < 0.0) || ((now - last_detail_time_) >= 1.0);
++
++  RCLCPP_WARN(logger_,
++   "COSTDIAG FAIL_HEADER seq=%zu now=%.3f frame=%s B=%zu S=%zu dt=%.3f point_step=%u fail_flag=%d speed=(%.2f,%.2f,%.2f) pose=(%.3f,%.3f,yaw=%.3f) detail=%s",
++   fail_seq_, now, costmap_ros_->getGlobalFrameID().c_str(), batches, steps, dt,
++   trajectory_point_step_, data.fail_flag ? 1 : 0,
++   vx, vy, wz, rx, ry, yaw0,
++   do_detail ? "INCLUDED" : "OMITTED_THROTTLED");
++
++  if (!do_detail) {
++   return;
++  }
++  last_detail_time_ = now;
++
++  auto * costmap = costmap_ros_->getCostmap();
++  const double pose_stamp = rclcpp::Time(data.state.pose.header.stamp).seconds();
++  const double stamp_delta = now - pose_stamp;
++  unsigned int t0_mx = 0, t0_my = 0;
++  bool t0_in_map = worldToMapFloat(static_cast<float>(rx), static_cast<float>(ry), t0_mx, t0_my);
++  unsigned char t0_cost = t0_in_map ? costmap->getCost(t0_mx, t0_my) : 255;
++  const auto & footprint = costmap_ros_->getRobotFootprint();
++  double t0_fp_score = collision_checker_.footprintCostAtPose(rx, ry, yaw0, footprint);
++
++  RCLCPP_INFO(logger_,
++   "COSTDIAG T0_STATE now=%.3f pose_stamp=%.3f delta=%.4f pose=(%.3f,%.3f,yaw=%.3f) in_map=%d mx=%u my=%u center_cost=%u fp_score=%.1f",
++   now, pose_stamp, stamp_delta, rx, ry, yaw0, t0_in_map ? 1 : 0, t0_mx, t0_my,
++   static_cast<unsigned int>(t0_cost), t0_fp_score);
++
++  std::ostringstream fp_ss;
++  for (size_t i = 0; i < footprint.size(); ++i) {
++   fp_ss << "[" << footprint[i].x << "," << footprint[i].y << "]" << (i + 1 < footprint.size() ? "," : "");
++  }
++  RCLCPP_INFO(logger_,
++   "COSTDIAG MAP_META origin=(%.3f,%.3f) res=%.4f size=(%u,%u) footprint=[%s]",
++   origin_x_, origin_y_, resolution_, size_x_, size_y_, fp_ss.str().c_str());
++
++  const size_t max_j = trajectory_point_step_ > 0 ? (steps / trajectory_point_step_) : 0;
++  size_t n_subset = 0;
++  size_t count_oom = 0;
++  size_t count_lethal_254 = 0;
++  size_t count_unknown_255 = 0;
++  size_t count_footprint_other = 0;
++  size_t count_no_hit = 0;
++  std::vector<size_t> step_hits(steps, 0);
++
++  struct CollideSample {
++   size_t batch_idx;
++   size_t k;
++   double t_future;
++   float x, y, yaw;
++   bool in_map;
++   unsigned int mx, my;
++   unsigned char center_cost;
++   double fp_score;
++   int category;
++  };
++  std::vector<CollideSample> hit_samples;
++
++  for (size_t b = 0; b < batches; b += 8) {
++   ++n_subset;
++   bool hit = false;
++   for (size_t j = 0; j < max_j; ++j) {
++    size_t k = j * trajectory_point_step_;
++    float px = data.trajectories.x(b, k);
++    float py = data.trajectories.y(b, k);
++    float pyaw = data.trajectories.yaws(b, k);
++    unsigned int mx = 0, my = 0;
++    bool in_map = worldToMapFloat(px, py, mx, my);
++    unsigned char center_cost = in_map ? costmap->getCost(mx, my) : 255;
++
++    if (in_map && center_cost == 0) {
++     continue;
++    }
++
++    bool collided = inCollision(static_cast<float>(center_cost), px, py, pyaw);
++    if (collided) {
++     hit = true;
++     if (k < steps) {
++      ++step_hits[k];
++     }
++     double t_fut = (static_cast<double>(k) + 1.0) * dt;
++     double fp_score = -1.0;
++     if (consider_footprint_ && (center_cost >= possible_collision_cost_ || possible_collision_cost_ < 1.0f)) {
++      fp_score = collision_checker_.footprintCostAtPose(
++       static_cast<double>(px), static_cast<double>(py), static_cast<double>(pyaw), footprint);
++     }
++     int cat = 0;
++     if (!in_map) {
++      cat = 1;
++      ++count_oom;
++     } else if (center_cost == 254) {
++      cat = 2;
++      ++count_lethal_254;
++     } else if (center_cost == 255) {
++      cat = 3;
++      ++count_unknown_255;
++     } else {
++      cat = 4;
++      ++count_footprint_other;
++     }
++     hit_samples.push_back({b, k, t_fut, px, py, pyaw, in_map, mx, my, center_cost, fp_score, cat});
++     break;
++    }
++   }
++   if (!hit) {
++    ++count_no_hit;
++   }
++  }
++
++  RCLCPP_INFO(logger_,
++   "COSTDIAG SUBSET_HIST subset_total=%zu oom=%zu lethal_254=%zu unknown_255=%zu fp_other=%zu no_hit=%zu sum=%zu",
++   n_subset, count_oom, count_lethal_254, count_unknown_255, count_footprint_other, count_no_hit,
++   count_oom + count_lethal_254 + count_unknown_255 + count_footprint_other + count_no_hit);
++
++  size_t total_hits = count_oom + count_lethal_254 + count_unknown_255 + count_footprint_other;
++  std::ostringstream th_ss;
++  bool first_bin = true;
++  for (size_t k = 0; k < steps; ++k) {
++   if (step_hits[k] > 0) {
++    if (!first_bin) th_ss << ",";
++    th_ss << k << ":" << step_hits[k];
++    first_bin = false;
++   }
++  }
++  RCLCPP_INFO(logger_,
++   "COSTDIAG TIME_HIST hits=%zu bins=[%s]",
++   total_hits, th_ss.str().c_str());
++
++  logRaster("T0", rx, ry, yaw0, footprint, costmap);
++
++  std::vector<size_t> rep_indices;
++  if (!hit_samples.empty()) {
++   rep_indices.push_back(0);
++   if (hit_samples.size() > 2) {
++    rep_indices.push_back(hit_samples.size() / 2);
++   }
++   if (hit_samples.size() > 1) {
++    rep_indices.push_back(hit_samples.size() - 1);
++   }
++  }
++
++  for (size_t ri = 0; ri < rep_indices.size(); ++ri) {
++   const auto & s = hit_samples[rep_indices[ri]];
++   RCLCPP_INFO(logger_,
++    "COSTDIAG CANDIDATE rep=%zu b=%zu k=%zu t_fut=%.3f pose=(%.3f,%.3f,yaw=%.3f) in_map=%d mx=%u my=%u center_cost=%u fp_score=%.1f cat=%d",
++    ri, s.batch_idx, s.k, s.t_future, s.x, s.y, s.yaw, s.in_map ? 1 : 0,
++    s.mx, s.my, static_cast<unsigned int>(s.center_cost), s.fp_score, s.category);
++   std::string rep_label = "REP_" + std::to_string(ri);
++   logRaster(rep_label, s.x, s.y, s.yaw, footprint, costmap);
++  }
++ }
++
++ size_t fail_seq_ = 0;
++ double last_detail_time_ = -1e9;
++ rclcpp::Clock::SharedPtr clock_;
++};
+ }
+ PLUGINLIB_EXPORT_CLASS(mppi::critics::AdamPredictiveCritic,mppi::critics::CriticFunction)
++PLUGINLIB_EXPORT_CLASS(mppi::critics::CostDiagCritic,mppi::critics::CriticFunction)
+--- outputs/dynamic_avoidance_20261102/implementation/mppi_critics_before_costdiag.xml
++++ src/adam_corridor_controller/mppi_critics.xml
+@@ -2,4 +2,7 @@
+   <class type="mppi::critics::AdamPredictiveCritic" base_class_type="mppi::critics::CriticFunction">
+     <description>Scores robot and LiDAR-track positions at matched future timestamps.</description>
+   </class>
++  <class type="mppi::critics::CostDiagCritic" base_class_type="mppi::critics::CriticFunction">
++    <description>Temporary diagnostic wrapper around CostCritic for failure analysis.</description>
++  </class>
+ </library>
+--- outputs/dynamic_avoidance_20261102/implementation/nav2_before_costdiag.yaml
++++ src/adam_bringup/config/nav2_iuh_centered.yaml
+@@ -122,7 +122,7 @@
+         min_turning_r: 0.2
+       critics:
+       - ConstraintCritic
+-      - CostCritic
++      - CostDiagCritic
+       - GoalCritic
+       - GoalAngleCritic
+       - PathAlignCritic
+@@ -149,7 +149,7 @@
+         cost_power: 1
+         cost_weight: 5.0
+         threshold_to_consider: 0.5
+-      CostCritic:
++      CostDiagCritic:
+         enabled: true
+         cost_power: 1
+         cost_weight: 6.0
+@@ -158,6 +158,7 @@
+         consider_footprint: true
+         collision_cost: 1000000.0
+         near_goal_distance: 1.0
++        inflation_layer_name: ""
+         trajectory_point_step: 1
+       PathAlignCritic:
+         enabled: true

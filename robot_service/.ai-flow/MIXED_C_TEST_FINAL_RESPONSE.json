@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "summary": "CTEST/E final fix (test only): thêm lại patch('edge_tts.Communicate', new=ParamRetry) vào with context của test_parameter_retry_shares_attempt_deadline. Trước đó test rơi vào Edge thật (12816 bytes) nên không hermetic; giờ chỉ dùng mock ParamRetry và giữ nguyên assertion recorded == [10.0, 7.0].",
+  "batch": "MIXED_C_TEST_FINAL",
+  "mode": "response_only_not_applied",
+  "allowed_files": [
+    "AI ADAM/tests/test_mixed_speech_pronunciation.py"
+  ],
+  "edits": [
+    {
+      "path": "AI ADAM/tests/test_mixed_speech_pronunciation.py",
+      "operation": "replace",
+      "old_text": "        with patch(\"src.tts_stream.time\", _FakeTime), patch(\n            \"asyncio.wait_for\", new=recording_wait_for\n        ), patch(\"src.tts_stream.EDGE_TTS_MAX_RETRIES\", 1), patch(\n            \"src.tts_stream.EDGE_TTS_TIMEOUT_PER_ATTEMPT\", 10.0\n        ):",
+      "new_text": "        with patch(\"edge_tts.Communicate\", new=ParamRetry), patch(\n            \"src.tts_stream.time\", _FakeTime\n        ), patch(\"asyncio.wait_for\", new=recording_wait_for), patch(\n            \"src.tts_stream.EDGE_TTS_MAX_RETRIES\", 1\n        ), patch(\"src.tts_stream.EDGE_TTS_TIMEOUT_PER_ATTEMPT\", 10.0):"
+    }
+  ],
+  "notes": [
+    "Chỉ 1 edit, không đổi assertion/recorded budget [10.0, 7.0], không chạm src/ hay file khác.",
+    "Test hermetic trở lại: không gọi mạng Edge; ParamRetry.calls chỉ có mock.",
+    "Chưa chạy pytest trong lượt này; executor apply xong Codex chạy command trong MIXED_C_TEST_TASK.json."
+  ]
+}

@@ -1,0 +1,12 @@
+[
+  {
+    "check": "tuning",
+    "exit_code": 1,
+    "output": "Traceback (most recent call last):\n  File \"/home/tinle/DATN/robot_service/ROS2/tests/check_scaffold.py\", line 181, in <module>\n    sys.exit(main())\n             ^^^^^^\n  File \"/home/tinle/DATN/robot_service/ROS2/tests/check_scaffold.py\", line 174, in main\n    check_navigation_tuning(ros2_root)\n  File \"/home/tinle/DATN/robot_service/ROS2/tests/check_scaffold.py\", line 142, in check_navigation_tuning\n    assert \"VelocityDeadbandCritic\" in critics, (\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: VelocityDeadbandCritic must stay in critics list, got ['ConstraintCritic', 'CostCritic', 'GoalCritic', 'GoalAngleCritic', 'PathAlignCritic', 'PathFollowCritic', 'PathAngleCritic', 'PreferForwardCritic', 'AdamPredictiveCritic']\n"
+  },
+  {
+    "check": "tuning",
+    "exit_code": 0,
+    "output": "PASS: ROS2 scaffold checks succeeded.\n"
+  }
+]

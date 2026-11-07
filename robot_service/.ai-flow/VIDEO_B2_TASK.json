@@ -1,0 +1,15 @@
+{
+  "version":1,
+  "task":"USER_VIDEO_PLAN B2a. Minimal context fix, preserve B1 and previous dirty work. Real regression: verified conversation user compares Co dien tu/Tu dong hoa and likes designing robot from scratch, Adam clearly recommends Co dien tu, then user 'kết luận cho mình là mình nên chọn ngành nào' loses prior preferences because _is_major_advice_continuation misses ket luan/chot/chon nganh nao. Extend bounded continuation cues with verified-domain-history prerequisites, no global history bypass or new permanent user memory. Test real stream_answer provider message history includes original preferences for this turn, mock providers explicitly not content-quality claim. ContextResolver currently substitutes singular nganh do inside 'hai ngành đó' losing second subject. Add narrow plural comparison resolution BEFORE singular replacement: two majors from latest verified domain conversation (bounded, match actual current assistant if feasible), preserve both names and raw original. No history or ambiguous >2 or topic shift/social/refusal/reset must clarify, never guess from active_major alone. Do not change singular recommended-major semantics. Keep raw safety/injection/reset/source/domain guards; no broad history mining. New tests test_video_dialogue_context.py covers actual sequence via stream_answer, plural both majors and orphan/ambiguous/reset/topicshift and injection negative. Existing test_major_reference_live.py and test_e2e_la1_regressions.py must pass. Return structured edits only; no runtime/audio/dependencies.",
+  "allowed_files":["AI ADAM/src/assistant.py","AI ADAM/src/conversation/context_resolver.py","AI ADAM/tests/test_video_dialogue_context.py"],
+  "context_files":["artifacts/user_video_review_20261015/fixture_api.md"],
+  "file_excerpts":{
+    ".ai-flow/REQUEST.md":[[1,5]],
+    ".ai-flow/PLAN.md":[[1,5]],
+    "AI ADAM/src/assistant.py":[[98,118],[2910,2980]],
+    "AI ADAM/src/conversation/context_resolver.py":[[1,24],[65,106],[695,740],[820,955]]
+  },
+  "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_video_dialogue_context.py","tests/test_video_iuh_identity.py","tests/test_major_reference_live.py","tests/test_e2e_la1_regressions.py","-q","--tb=short"],"timeout_seconds":240}],
+  "max_rounds":2,
+  "max_prompt_chars":28000
+}

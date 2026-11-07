@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "task": "Repair delivery SOURCE only, tests rewritten next batch. Four concrete defects:\n1. _send_subtitle_compatible and all with_timing checks ignore callables accepting **kwargs. Treat a keyword as supported when explicitly named OR signature has inspect.Parameter.VAR_KEYWORD. Keep callable MagicMock.side_effect signature handling; no TypeError retries. Preserve default color=None for main captions, existing explicit greeting/follow-up colors unchanged.\n2. Normalize returned meta to {} unless dict on all three routes. Ignore timing unless dict before .get/hash check. Bad metadata must NOT discard valid audio. Keep exact SHA256 per segment.\n3. Main segment path removed subtitle_sent initialization but still references it in pending_publish.append; this raises NameError after publish. Restore subtitle_sent=False before prepublish, setTrue only after successful send; preserve original try/except logging and system error recording, no repeat invocation. Do not fake completion.\n4. Existing tests/test_deepseek_tts_delivery.py and social follow-up tests must pass. Do not modify tests in this batch; current new test class mixup is a separate fixture repair. No scope/timer/protocol changes. Minimal helpers only, not backend rewrite. Signature public download_tts returns(audio,meta).",
+  "allowed_files": [
+    "AI ADAM/robot_backend.py"
+  ],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    "AI ADAM/robot_backend.py": [
+      [
+        13,
+        28
+      ],
+      [
+        207,
+        236
+      ],
+      [
+        812,
+        886
+      ],
+      [
+        1328,
+        1375
+      ],
+      [
+        1737,
+        1778
+      ],
+      [
+        1943,
+        2001
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_deepseek_tts_delivery.py",
+        "tests/test_social_followup_integration.py",
+        "tests/test_affect_tts.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 240
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

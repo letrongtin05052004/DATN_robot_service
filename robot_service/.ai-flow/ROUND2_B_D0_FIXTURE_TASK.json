@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "task": "Test-only corrections, source validator is correct. In three WS tests for valid emoji/Hello, _valid_timing() has ends3 and8 which exceed text length. For each emoji valid test, replace timing.words with ONE row offset_ms0,end2. For prevalidated 'Hello', replace timing.words with ONE row offset_ms0,end5. Preserve valid hash/visemes/duration. Do NOT weaken validator or change display text.\nFix count test: limits are per-array, not words+visemes total. For viseme limit, keep valid base words and supply20001 visemes; word limit test uses4097 words. For surrogate split test, set ONE word end1 with emoji text so rejection is specifically the surrogate split, not a different out-of-range row.\nAlso leave a runnable regression for named Adam self-reference in existing test_round2_clarification_integration.py: for from_stt=False and True, create fresh make_assistant(FakeDeepSeek()), ask 'tóm tắt lời Adam vừa nói', assert last_provider=context_resolver, no cloud calls, exactly one user/assistant pair, emitted text matches archived assistant and asks clarification rather than SAFE_REFUSAL_RESPONSE. Diagnostic already passed both modes; test must call real stream_answer without mocking its logic. Use tiny class header anchor to insert method; do not rewrite file or alter other tests.",
+  "allowed_files": [
+    "AI ADAM/tests/test_round2_timeline_delivery.py",
+    "AI ADAM/tests/test_round2_clarification_integration.py"
+  ],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    "AI ADAM/tests/test_round2_timeline_delivery.py": [
+      [
+        1,
+        40
+      ],
+      [
+        77,
+        175
+      ]
+    ],
+    "AI ADAM/tests/test_round2_clarification_integration.py": [
+      [
+        1,
+        29
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_round2_timeline_delivery.py",
+        "tests/test_round2_native_timing.py",
+        "tests/test_round2_clarification_integration.py",
+        "tests/test_round2_session_memory.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 180
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000,
+  "repair_note": "Previous response rejected BEFORE any edits: two emoji tests share identical body text. For EVERY replacement, include the UNIQUE def test_METHOD_NAME line in old_text and new_text. Replace whole individual method bodies with headers; never anchor on generic text='😊'/timing=_valid_timing() lines. Preserve exact source strings; no overlapping anchors. All edits including named Adam regression remain unapplied."
+}

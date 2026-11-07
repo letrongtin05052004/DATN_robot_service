@@ -1,0 +1,18 @@
+{
+  "model": "claude-opus-5-5",
+  "usage": {
+    "prompt_tokens": 26462,
+    "completion_tokens": 1356,
+    "total_tokens": 27818
+  },
+  "finish_reason": "stop",
+  "reviewed_hashes": {
+    "src/adam_corridor_controller/include/adam_corridor_controller/predictive_gap.hpp": "ee4a7b7a39eb70935c2fd84db80b91a4e924f50f5e547272b4c81abb7c3f4c52",
+    "src/adam_corridor_controller/src/predictive_critic.cpp": "e03306822e0f5e27cf4ce78ab7f694a189197d04a76eeffd8679083498d2295c",
+    "src/adam_corridor_controller/test/test_predictive_gap.cpp": "d6c61162e885e2532fa9eb731c15a24fc5a9b9860944b03311e8fadea0f66241"
+  },
+  "message": {
+    "role": "assistant",
+    "content": "**PASS**. No blocking issues in scoped diff.\n\n**`rectangular_corner`**\n- `range(2,len(part)-2)` is safe. `len<7` early return leaves at least 3 candidate vertices.\n- `lu*lv` division is safe. Guard ensures `lo>=.035`, so no zero divide.\n- Accept rule `lo>=.07 or (lo>=.035 and hi>=.14)` matches the stated intent. Since `hi>=.14 > 2r=.134`, at least one face is longer than a leg diameter, so a leg arc cannot satisfy it on length alone. `cos .3` and residual `.012` gates are unchanged.\n- Runs after the 40-point downsample, so cost is bounded at O(36·40).\n- Box seeds 0/7/8 depend on `randint(3,18)` yielding ≥7 points total. You report them passing, so the test is deterministic and fine.\n- Circle sweep (7 radii × 4 arcs × 20 seeds, σ=.003) covers the rejection side.\n\n**`risk_limit` caps**\n- Only `close_steer` `.30→.35` and `approach_steer` `.40→.45` changed. Both `imminent_*` branches and conditions are unchanged.\n- Test expectations match the branch geometry:\n  - `(1.2,.7)`: d=1.39 → `.35`\n  - `(1.2,.3)`, transverse 0: d=1.24 → `.35`\n  - `(1.8,1.4)`: d=2.28 → `.45`\n  - `(2,0)`: d=2.0 → `.45`\n- The `AdvisoryLimiter` test feeds `.3` directly and does not depend on the cap change.\n- No `cmd_vel` publisher. The `was_moving` retention, body, and track bodies are untouched.\n\n**Non-blocking**\n- `risk_limit` docstring \"Caps are 0.3..0.5\" is stale. Should read 0.35..0.5.\n- No boundary test for the asymmetric rule. A box corner with faces .035/.13, which should be rejected by the guard, would pin the \"do not widen\" ceiling. Add one if this rule is touched again.\n\nNot claimed: sim clearance, near-min improvement (.197), or speed audit pass. These are pending a runtime rerun of the oncoming scenario."
+  }
+}

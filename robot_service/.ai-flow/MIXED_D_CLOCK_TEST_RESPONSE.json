@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "summary": "Sửa kỳ vọng clock của test_send_to_client_records_real_event_stamps: success có đủ call (lock_began=10, lock_wait=11, send_began=12, send_ms=13) nên mốc trong finally = 14.0, không phải 13.0. Chỉ test, không đổi app.",
+  "batch": "MIXED_D_CLOCK_TEST",
+  "mode": "response_only_not_applied",
+  "allowed_files": [
+    "AI ADAM/tests/test_subtitle_trace.py"
+  ],
+  "edits": [
+    {
+      "path": "AI ADAM/tests/test_subtitle_trace.py",
+      "operation": "replace",
+      "old_text": "    assert trace[\"outcome\"] == \"sent\"\n    assert trace[\"event_mono\"] == 13.0  # chốt trong _send_to_client, ngay sau khi send xong\n    assert trace[\"event_wall\"] == 500.0",
+      "new_text": "    assert trace[\"outcome\"] == \"sent\"\n    # success tiêu 4 mốc: 10 lock_began, 11 lock_wait, 12 send_began, 13 send_ms\n    # -> mốc chốt trong finally là call thứ 5.\n    assert trace[\"event_mono\"] == 14.0  # chốt trong finally, sau khi send xong\n    assert trace[\"event_wall\"] == 500.0"
+    }
+  ],
+  "notes": [
+    "Chỉ sửa test success: 13.0 -> 14.0 kèm comment call thật; test failure giữ 13.0 vì không có send_ms.",
+    "Không nới lỏng assertion (vẫn ==), không sửa app, không sửa FakeClock.",
+    "Chưa chạy pytest; Codex chạy guarded executor với manifest test-only."
+  ]
+}

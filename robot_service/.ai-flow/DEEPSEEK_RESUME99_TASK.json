@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "task": "repair99 teststaleproviderassert only. Read RESUME99_PLAN and actual docstring test_raw_offtopic_allows_bounded_followup_after_refusal acceptsmodel ORclarify, condition ==model doesn'trecognize actualdeepseek. Change condition to in('model','deepseek'), preserveexistingcalls assertions inbothbranches. Cloudbranch add assert no originalofftopic q in user/assistantmessages of fake.calls[-1], excludesystem. No otherapp/testassert weakening. Runtestfile+29heldout independentlyPASS98. Scope/memorysourceunchanged.",
+  "allowed_files": [
+    "AI ADAM/tests/test_communication_followup.py"
+  ],
+  "context_files": [
+    ".ai-flow/RESUME99_PLAN.md"
+  ],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        10
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        12
+      ]
+    ],
+    ".ai-flow/REVIEW.md": [
+      [
+        1,
+        12
+      ]
+    ],
+    "AI ADAM/tests/test_communication_followup.py": [
+      [
+        1,
+        40
+      ],
+      [
+        675,
+        704
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_communication_followup.py",
+        "../artifacts/session_context_20261018/review_many_constraints98.py",
+        "../artifacts/session_context_20261018/review_component_scope95.py",
+        "../artifacts/session_context_20261018/review_pinned_history95.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 120
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 12000
+}

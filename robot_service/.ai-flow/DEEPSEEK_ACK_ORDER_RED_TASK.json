@@ -1,0 +1,14 @@
+{
+ "version":1,
+ "task":"TEST ONLY RED. REPLACE existing broken test file using operation=replace exact old_text, NOT create (file already exists). Do NOT edit camera_server.py; it is allowed ONLY to provide source excerpts. Rewrite test_camera_ack_ordering.py minimal about80lines, remove all guessed callback discovery scaffolding. Use from src import camera_server (NOT import camera_server) and camera_server.config. Actual globals: _ACK_RESULTS is OrderedDict values dicts containing status; _CURRENT_TURN_SEGMENTS is LIST of dicts message_id/status; _AUDIO_ACK_CALLBACKS is list. Patch globals with fresh OrderedDict({mid:{status:playing}}), list [{message_id:mid,status:playing}], _AUDIO_ACK_CALLBACKS=[cb], _ACTIVE_PLAYING_SEGMENTS=set(), STATE=dict(camera_server.STATE), _MQTT_CLIENT=None, _RUNNING=False, fresh ACK and PLAYBACK waiter dicts holding threading.Event. mock mqtt.Client return MagicMock; call real run_camera (loop skipped), invoke assigned client.on_message with JSON terminal played/failed via subTest. Callback collects snapshot cache STATUS STRING, get_turn_segments()[0][status], each waiter.is_set, and id/status. ASSERT OUTSIDE callback exactly1 observation; callback must see original playing cache and segment, both waiters false. After handler cache[ID][status] and get_turn_segments status equal terminal, both waiters true. Current production MUST FAIL on observed terminal cache/status or already-set waiters, not setup errors. Restore globals through patch context managers. No threads/sleeps/network. Imports unittest, mock, collections.OrderedDict, json, threading, types.SimpleNamespace only. No generic adapters/discovery, no create=True, no skip, no weakened assertions. Structured edits only, max_rounds1 expected RED.",
+ "allowed_files":["AI ADAM/tests/test_camera_ack_ordering.py","AI ADAM/src/camera_server.py"],
+ "context_files":[],
+ "file_excerpts":{
+   ".ai-flow/REQUEST.md":[[1,7]],
+   ".ai-flow/PLAN.md":[[1,7]],
+   ".ai-flow/REVIEW.md":[[1,8]],
+   "AI ADAM/src/camera_server.py":[[135,179],[215,245],[702,780],[873,900],[920,926]]
+ },
+ "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-m","pytest","tests/test_camera_ack_ordering.py","-q"],"timeout_seconds":120}],
+ "max_rounds":1,"max_prompt_chars":28000
+}

@@ -1,0 +1,9 @@
+{
+ "version":1,
+ "task":"Critical B2 integration evidence: live_dialogue_probe.json third question 'Nói gọn sự khác nhau của hai ngành đó trong 2 câu.' logged resolved='...hai ngành Cơ điện tử...' despite resolver unit pass. Root: stream_answer invokes _resolve_deictic_followup BEFORE ContextResolver; deictic singular substitute wins. Minimal fix in _resolve_deictic_followup AFTER existing raw blocked/injection/offtopic guards but BEFORE singular core/active topic: if bounded plural reference regex (hai|2|ca hai|ca 2) nganh (do|nay|tren|vua neu|vua noi), delegate to self.context_resolver.resolve(question,state,explicit_entity=False), honoring needs_clarification, not active_major. No new history rules, no weakening safety. Add integration tests to test_video_dialogue_context.py: actual 3-turn sequence comparison preferences then chot then plural with 2cau; assert state.last_resolved_query has BOTH Co dien tu+Tu dong hoa and no loss, third provider call currentquestion has both; mocked provider responses clear. Also stream orphan plural clarification, injection still no provider call. Tests of just resolver insufficient. Use fixture_api exact APIs. Do not modify resolver.py or unrelated app. Return structured edits.",
+ "allowed_files":["AI ADAM/src/assistant.py","AI ADAM/tests/test_video_dialogue_context.py"],
+ "context_files":["artifacts/user_video_review_20261015/fixture_api.md"],
+ "file_excerpts":{".ai-flow/REQUEST.md":[[1,5]],".ai-flow/PLAN.md":[[1,5]],"AI ADAM/src/assistant.py":[[4745,4820]]},
+ "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_video_dialogue_context.py","tests/test_video_iuh_identity.py","tests/test_major_reference_live.py","tests/test_e2e_la1_regressions.py","-q","--tb=short"],"timeout_seconds":240}],
+ "max_rounds":2,"max_prompt_chars":28000
+}

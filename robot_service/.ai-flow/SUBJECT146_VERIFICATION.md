@@ -1,0 +1,11 @@
+# Verification146 — còn chờ full/hardware
+
+Codex full146 hoàn tất **2936PASS/132subtests/4skip cũ/158.84s/exit0**, XMLpytest_resume146_full.xml. Thêm28review_subject146checks sofull145. HashhelperC57Averifiedtrướcfreshlive146_20261019; assistant/backendgiữ145. Cho phép reload đểhardware, chưaG01–G12PASS.
+
+DeepSeek146helperonly giữ backend/assistant145/native/listener. Codexsource đã kiểm actualprimary/altprefix spans vàexactrest comparison, inputbounds/type/canonical/titleguards, strictactualcanonicalresolver. Codexfocused **262PASS21.45s**, XMLpytest_subject146_focused.xml. Full146 backendOFF đangchạy XMLpytest_resume146_full.xml; chưaPASSfull/physical. HelperSHA256C57AADBCBA95405BC26743D2C76537462CA84AE8602889FA9DF97B5413A0DE99; assistantD1FA20BB96DBE2D5964305A060B3E006902540CB55D883BB1C4A58DA20232140; backend6CA9335FDEF5D746DDFE57529B8A20EF9F567B1D11778681AF076B6365DF32ED. Scoped diffcheck chỉCRLFwarnings.
+
+New28checks: actualmultiwordprefixdisagreement/heldouts/unchangednumericpredicate/strictactualreply/archive; oldroutecardmạng+headless vẫnNone. Codexinitial3identifierpositives sensor2/sys-x/io_x saioracle: `_UNKNOWN_CORRECTION_WORD` từtrước143loạidigits/hyphen/underscore, oldgatedoesnotadmit; sửathànhnegativesgiữcontract, khôngthayappđểmởscope. XMLpytest_subject146_heldout.xml làinvalidprobeoracle lịch sử, khônggán3FAILlàregressionapp; correctedassertions nằmfull262focused.
+
+Gemini suppliedsource reviewkhôngtools/audio; đềnghịrstrip punctuation vànormalizewhitespace bịCodexbác vìvi phạmexactsuffix/sourceevidence/constraintguards, khôngcầnđểactual145pairmatch. Canonicalotherheadguardđãcó `_neutral_term_hit` trongallaltsvàsafe-span; noactualfindingởđiểmnày. Khônghứaallnames/TVnoise giải quyết. DeepSeekplanningactualaf226bfc-ddaa-4100-bd3c-3ace7173dda0/deepseek-flash2172tokens/stop/notruncation lưuDEEPSEEK_SUBJECT146_ADVISORY.json.
+
+Codextoolonlyphysical_pair thêm also-expected-heard exactoperandslist; tựkiểmPASS. Cho phépactualquotedcardhoặccàiđặt trongtrialSCADA, khôngápalias/globalcanonical/vịngữmới; khácoperandfailclosed. Headlessneutral vẫnexactrawquestionbinding, oralyeschỉactualSCADAproposal. Sourceoriginalgain1/replay.65 giữ. SaufullPASS mớifreshreload/live/hardware; allG01–G12OPEN.

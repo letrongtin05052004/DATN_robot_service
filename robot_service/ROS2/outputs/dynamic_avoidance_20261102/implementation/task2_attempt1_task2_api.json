@@ -1,0 +1,457 @@
+[
+  {
+    "turn": 0,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 3844,
+      "completion_tokens": 114,
+      "total_tokens": 3958,
+      "prompt_tokens_details": {
+        "cached_tokens": 128
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "I'll read the plan and relevant files first.",
+      "reasoning_content": "",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_ET_hO8qvV41Bfl7ZnRx0mNd1978",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"docs/superpowers/plans/2026-11-02-dynamic-avoidance.md\"}"
+          }
+        },
+        {
+          "index": 1,
+          "id": "call_01_ET_dvXqTCSn4QrJeUCuoCsj7120",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"docs/superpowers/specs/2026-11-02-dynamic-avoidance-design.md\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 5.992847219000396
+  },
+  {
+    "turn": 1,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 10210,
+      "completion_tokens": 160,
+      "total_tokens": 10370,
+      "prompt_tokens_details": {
+        "cached_tokens": 1792
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 48
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "reasoning_content": "Now read task2 files: scripts/test_dynamic_navigation.py, scripts/dynamic_scenarios.py, tests/check_dynamic_scenarios.py, scripts/analyze_avoidance_trial.py, and task1 review docs maybe.",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_AbfvMllL1795sqsEu2VI5482",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"scripts/test_dynamic_navigation.py\"}"
+          }
+        },
+        {
+          "index": 1,
+          "id": "call_01_EjOFRHErzlGiqHchtrJZ2026",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"scripts/dynamic_scenarios.py\"}"
+          }
+        },
+        {
+          "index": 2,
+          "id": "call_02_s5LFuCwLiNWt9tcHF0qh8559",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"tests/check_dynamic_scenarios.py\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 1.8987172950000968
+  },
+  {
+    "turn": 2,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 23428,
+      "completion_tokens": 218,
+      "total_tokens": 23646,
+      "prompt_tokens_details": {
+        "cached_tokens": 8320
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 28
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "reasoning_content": "Need task2: metric/scenario regressions + harness. Read analyze_avoidance_trial.py and task1 review docs for context.",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_DmrlFCSsYuMJLVtSoGx45871",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"scripts/analyze_avoidance_trial.py\"}"
+          }
+        },
+        {
+          "index": 1,
+          "id": "call_01_XDkQfgLKCxbJrvtZVocf6896",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"outputs/dynamic_avoidance_20261102/implementation/task1_review.md\"}"
+          }
+        },
+        {
+          "index": 2,
+          "id": "call_02_4PjR97tdTN4EvPWloNo60125",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"outputs/dynamic_avoidance_20261102/implementation/task1_review_round1.md\"}"
+          }
+        },
+        {
+          "index": 3,
+          "id": "call_03_kNOqcs1fKNacIgHoOR3R3756",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"outputs/dynamic_avoidance_20261102/implementation/task1_fix_instructions.md\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 2.2559877650001
+  },
+  {
+    "turn": 3,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 28159,
+      "completion_tokens": 541,
+      "total_tokens": 28700,
+      "prompt_tokens_details": {
+        "cached_tokens": 21632
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 448
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "reasoning_content": "Now understand task2 scope. Need \"metric/scenarios regressions and harness\". Files owned: scripts/test_dynamic_navigation.py, scripts/dynamic_scenarios.py, tests/check_dynamic_scenarios.py. Also analyze_avoidance_trial.py \"if has suitable metric\" — not owned per user ownership list (only 3 files). So no edit there.\n\nTask2 requirements:\n- Regression FAIL metric: standing waiting for person to leave lane FAIL; lateral shift >=.20 within 3s while person still ahead for onset; pass person <=30s in opposing/stationary scene. No contact telemetry/data missing => not PASS.\n- Regression FAIL speed: phase labels from events/state, start 1.5s and goal distance <=.6 exception; crawl outside exception FAIL, overspeed >.6 FAIL; straight 1.5m/chord dev <=.05/yaw<=.1, no projected conflict 2.5s; >=3s continuous coverage.\n- Minimal audit fix and tests GREEN.\n- controller metric use FollowPath instead of DynamicAvoidance.\n\nNeed implement minimal production (scripts) and tests first RED.\n\nCurrent harness Audit.save metrics: only clearance/perception/contact/gap. Need add proactive pass metric: reference path before encounter, signed lateral shift within 3s, pass deadline <=30s, contact telemetry requirement. Currently `avoidance_pass` uses proxy_travel_m > .3 and clearance_pass/perception_pass, no proactive lateral/onset/pass deadline. Also no speed phase metrics. `mppi_selection_messages` counts `controller` == 'DynamicAvoidance' — spec says controller metric dùng FollowPath thay DynamicAvoidance. Need change metric to FollowPath.\n\nScenarios: scenario person ngược chiều, dừng và remove. Current scenario function has crossing/opposing/balcony; stop needs hold at endpoint? Plugin supports waypoints and finite route; \"dừng\" can be achieved by route ending mid-path? But then person walks route and remains at endpoint. Need examine pedestrian plugin / motion plugin to know available fields. Let's look at src/adam_dynamic_obstacles files.",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_sLxkYV8Oi3YGRs3eZNaS9045",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"src/adam_corridor_controller/CMakeLists.txt\"}"
+          }
+        },
+        {
+          "index": 1,
+          "id": "call_01_7767LbswIHewOuqRaAHf9746",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"src/adam_bringup/config/nav2_iuh_centered.yaml\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 4.632763626999804
+  },
+  {
+    "turn": 4,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 33893,
+      "completion_tokens": 162,
+      "total_tokens": 34055,
+      "prompt_tokens_details": {
+        "cached_tokens": 26624
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 81
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "reasoning_content": "Need check dynamic speed guard controller label; maybe controller field equals FollowPath. Search for 'DynamicAvoidance' in repo. Also inspect tests and pedestrian dashboard check maybe reference. Use grep unavailable? Tools only read_file/replace/run_check. Could read likely files. But maybe can use run_check only fixed commands, no shell. Hmm limited tools. Need inspect dynamic_speed_guard.py.",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_qr1eIN5X4bdufNDMxmwP0852",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"scripts/dynamic_speed_guard.py\"}"
+          }
+        },
+        {
+          "index": 1,
+          "id": "call_01_CcCMp7lpUSiiOOpslBoG8394",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"tests/check_pedestrian_dashboard.py\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 1.9394049550001
+  },
+  {
+    "turn": 5,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 34591,
+      "completion_tokens": 3522,
+      "total_tokens": 38113,
+      "prompt_tokens_details": {
+        "cached_tokens": 32000
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 3484
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "reasoning_content": "Only owned + refs readable. tests/check_dynamic_scenarios imports dynamic_speed_guard but can't read. Fine.\n\nNeed design minimal production helpers in scripts/dynamic_scenarios.py or test_dynamic_navigation.py? Tests import from these modules. Pure helpers likely in dynamic_scenarios.py since it's scenario definitions; metric logic maybe test_dynamic_navigation.py (Audit metrics), but importing test_dynamic_navigation imports rclpy/manual_room_test at top -> tests already import circle_clearance from it (existing check does, works likely because ROS env available or manual_room_test import tolerant?). It currently imports `from dynamic_scenarios import ...` then `from manual_room_test import Backend` at top. Tests currently pass per spec 26. So importing test_dynamic_navigation works in their environment. But run_check python likely runs tests/check_dynamic_scenarios.py, so production helpers in test_dynamic_navigation importable.\n\nTask says \"minimal production writes only after failing test\". Add metrics helpers used by runtime Audit.save and tests. Avoid test-only duplication. Add pure helpers in test_dynamic_navigation.py? Runtime and regression both use them: yes. But maybe better in dynamic_scenarios.py? Metrics aren't scenarios. Put in test_dynamic_navigation.py as module-level pure functions (runtime uses). Tests import.\n\nNeed exact task2 acceptance:\nMetric additions:\n1. proactive lateral deviation: reference path before encounter; signed lateral shift/time of pass; phases identified before run. Need define helpers.\n\n2. Standing waiting person leave lane => FAIL. Test should ensure avoidance classification fails when person leaves route? Let's parse spec:\n\"Người tự rời đường không tính proactive PASS; data thiếu không PASS (Task2).\"\n\"Regression FAIL cho metric: đứng chờ người rời đường FAIL; lệch ngang>=.20 trong3s khi người vẫn phía trước đủ tiêu chí onset; vượt người<=30s scene opposing/stationary. Không có contact telemetry/data thiếu => không PASS.\"\n\nSo tests for metric classification given synthetic row data. Need helper e.g. `avoidance_metrics(rows, reference_path, deadline=30)` returning pass fields:\n- `proactive_pass`: robot lateral offset >=0.20 within 3s after onset while person ahead & still in conflict corridor.\n- `pass_deadline_pass`: time to pass person's body along reference direction <=30s (opposing/stationary).\n- `person_left_route`: if personleft lane before robot passed => not proactive.\n- `contact_telemetry`: contact_available and samples; missing => pass false.\n- `data_missing` => pass false.\n\nExisting rows have proxy_active/done, clearance, goal, etc, but no person velocity/ahead flags. Need add columns? Compute from proxy histories. Rows include proxy_x/y and sim_s; can infer person displacement. Reference path from `planned_paths` before encounter (plans list with phase outbound and sim_s). Audit currently plans captured but per-case plans reset immediately after resetting audit.rows etc, but it resets `audit.plans=[]` right before initial home; then plan subscription likely captures home plan too during setup. For proactive \"reference path before encounter\" should capture planned path just before encounter (after spawn? before goal?). At start of case, reset plans then initial Home then spawn, then goal. The first outbound plan would be after go. \"reference path immediately before encounter\" i.e. planned path at goal start before person enters. Could capture plan rows with phase 'outbound' and earliest sim time. But encounter onset when proxy active. Reference path before onset = latest plan with sim_s <= onset. In test synthetic we can pass reference path. Runtime: derive from self.plans: earliest outbound plan perhaps; need store `reference_path`.\n\nPhases identified before run: currently phase set 'outbound' and 'after_goal'. Need speed phases labels from events/state. \"phase labels từ events/state, start1.5s và goal distance<=.6 là ngoại lệ; crawl ngoài ngoại lệ FAIL, overspeed>.6 FAIL; straight1.5m/chord dev<=.05/yaw<=.1, không projected conflict2.5s; >=3s continuous coverage.\"\n\nNeed speed audit helper taking rows and events/states. Existing rows: sim_s, x,y,yaw, speed_mps, goal_distance_m; states collision monitor list with sim_s/action_type; plans. Need know RotationShim state? collision monitor state gives action_type maybe not rotation. Could use nav_w (angular cmd) as event/state to label rotation. `speed_phases(rows, states, ...)`:\n- exception: first 1.5 s of each forward phase (initial start) — \"start1.5s mỗi pha chạy tiến\"\n- brake/stop with risk or CollisionMonitor action: need guard states risk; can approximate collision_monitor states action_type != 0? Need know message semantics. CollisionMonitorState action_type likely enum values: 0 = NONE? Nav2 collision_monitor state msg fields `action_type`, `polygon_name`; action type enum STOP=0? Actually nav2_msgs CollisionMonitorState: uint8 action_type; string polygon_name. In nav2 collision monitor, ActionType enum: NONE=0? Let me recall: in collision_monitor.hpp `enum class ActionType { STOP = 0, SLOWDOWN = 1, APPROACH = 2 }` maybe. Existing yaml action_type approach. State message likely publishes active action type or NONE. Hard.\n\nTo avoid inventing wrong semantics, use rows' `final_v`/`nav_v` and explicit events passed in. Plan says \"phase labels từ events/state\". Could helper accept `events` list (production Audit records events from collision monitor and guard) and `phase` labels. But minimal.\n\nMaybe tests only use synthetic data with explicit speed values and phase labels. Task likely expects tests + harness fields. Need make robust but minimal.\n\nLet's think expected hidden tests? This is a coding task judged by reviewers likely inspecting code/tests. Need satisfy explicit regression items.\n\nLet's design pure functions in test_dynamic_navigation.py:\n\n- `segment_frame(reference_path)` or reuse. Need compute path polyline, signed lateral.\n- `proactive_metrics(rows, reference_path, onset_s, deadline=30., person_radius=.25, footprint_half_length=.27, clearance=.10)`:\n  - Find onset from rows? Acceptance: after track confirmed (proxy_active) reference path before encounter.\n  - \"lệch ngang>=.20 trong3s khi người vẫn phía trước\" — compute for rows within [onset, onset+3], signed lateral offset from reference path (side sign). Find max |offset|.\n  - Person still ahead: project person onto reference path ahead of robot? Need pass geometry. Could compute person's longitudinal position relative to robot using reference direction. \"ahead\" = along > 0. At onset, person ahead. Conflict corridor? spec lane conflict. Simplify: person still ahead of robot and not left reference corridor (lateral to path <= e.g. 0.6? conflict lane width). Since acceptance says \"trong 3s mô phỏng robot phải lệch ngang ít nhất 0,20 m so với đường đó khi người vẫn ở phía trước và chưa rời hành lang xung đột.\" So need person_ahead and person_in_conflict_lane.\n  - Person left route before robot passed -> if person lateral > corridor (say .6 m) before pass, not proactive pass. But \"Người tự rời đường không tính proactive PASS\" perhaps for scene success; acceptance: person leaving lane should not count. We should flag `person_left_lane` and set false if robot never had proactive shift.\n  - Pass: robot's longitudinal coordinate passes person + body radius + envelope + clearance along reference. `passed = robot_along >= person_along_at_onset + person_radius + footprint_half_length + clearance`. Time of pass <= deadline.\n  - Contact telemetry: require `contact_available` any and `robot_contacts` sum zero. If none available => false.\n  - data missing: rows empty, reference path <2, no proxy active => false/inconclusive not pass.\n\nReturn dict fields: `proactive_pass`, `lateral_shift_m`, `lateral_shift_within_3s`, `person_ahead_at_onset`, `onset_s`, `pass_time_s`, `passed`, `person_left_lane`, `contact_telemetry_available`, `contact_free`, `data_complete`, `pass`.\n\nBut task says \"lệch ngang>=.20 trong3s khi người vẫn phía trước đủ tiêu chí onset\". Need helper maybe `lateral_shift_within(rows, ref, onset, 3)`.\n\n- `speed_audit(rows, reference_path=None, events=(), states=(), min_speed=.3, max_speed=.6, start_grace=1.5, goal_radius=.6, straight=...)`:\n  - Label each row phase: `start` if sim_s - forward_phase_start <=1.5; `goal` if goal_distance_m<=.6; `brake` if event risk/state action around row; `turning` if rotation state/explicit. Else `steady`.\n  - Crawl: any steady row speed < .3 (except when stopped due to explicit stop event) => fail. But stationary waiting from person blocked no event? Collision monitor action could cover. Spec says braking/stopping with risk or CollisionMonitor action. If MPPI chooses low speed not exception -> fail. Good.\n  - Overspeed: any row speed > .6 (all phases incl exceptions) => fail. Note strict > .6, no tolerance.\n  - Straight segments: need >=3s continuous coverage where path ahead 1.5m deviation from chord <= .05, heading error <=.1, no projected conflict within 2.5s. Then speed 0.5-0.6 on straight samples. \"thẳng1.5m/chord dev<=.05/yaw<=.1, không projected conflict2.5s; >=3s continuous coverage.\" Could helper classify straight rows by reference path geometry and no person near? Hard.\n  \nMaybe simpler: `speed_phases` labels exceptions and steady; `straight_segments` helper over rows + reference path + conflict times; returns longest continuous 3s segment. Then audit straight speed 0.5-0.6 and coverage >=3s required (INCONCLUSIVE otherwise).\n\nEvents: rows already have `proxy_active`, `contact`. Collision monitor states give times/actions. Guard states have risk. Audit can build events in save. For projected conflict within 2.5s: use guard states risk presence? Existing guard state has `risk` list and `limit_mps`. Could define conflict time = any guard state with risk or limit. To avoid reading unavailable dynamic_speed_guard struct, use guard states we capture. In Audit.save we have self.guard_states. Use event times where `risk` non-empty or limit_mps>0? That marks speed limiting, not necessarily conflict 2.5s ahead. Spec says \"không có xung đột dự đoán trong 2,5 s\" for straight measurement; guard risk means predicted conflict. We can use any guard state within +/-? Maybe pass `conflict_times` event times.\n\nBut likely tests only synthetic and no actual Gazebo. Need functional, defensible.\n\nScenarios extension:\n- `scenario(case, person=False, loop=False)` add cases? User says extend scenario \"person ngược chiều, dừng và remove\". Current `--person` sets appearance person but same route. Add `behavior` parameter? Plan: \"mở rộng scenario person ngược chiều, dừng và remove\". Could add `--stop` / `--remove` options? Need minimal.\n\nCurrent cases fixed. For opposing person moving toward robot: waypoints [(0,3.2,11.025),(12.667,7.,11.025)] — robot home near 8,10.5 and goal pho_truong_khoa_a maybe x ~? Person starts x=3.2 and moves to 7, y 11.025, toward robot? Robot likely goes from x=8 to x=? Goal maybe 3? Existing opposing. \"person ngược chiều, dừng\" can add case `opposing_stop` where route ends at x=5.4 at t=... and then person stays. But CASES used in transport regex only crossing|opposing|balcony. Need extend regex. \"remove\" scenario = person route then remove via RPC mid-run? perhaps test scenario data field `remove_after_s` and harness removes proxy mid-encounter. Plan task3 includes remove->Home. Task2 \"mở rộng scenario person ngược chiều, dừng và remove\". Could add scenario parameter `stop=True` route destination closer and finite; `remove=True` harness calls rpc.remove when elapsed. Need not overdo.\n\nNeed minimal working diff. Let's read specs carefully for task2 only. \"Interfaces: Giữ RPC motion and Backend action ownership; mở rộng scenario person ngược chiều, dừng và remove; fixtures vật tĩnh/sudden intrusion dùng scene/harness có sẵn. Audit reference path before encounter, signed lateral shift/time of pass, phases identified before run. controller metric dùng FollowPath thay DynamicAvoidance.\"\n\nSo likely:\n- Extend scenario to accept `behavior` maybe `stop` and `remove` flags. Person opposing/stop.\n- Audit: capture reference path before encounter; signed lateral shift; time of pass; phase labels before run.\n- controller metric `FollowPath` instead of `DynamicAvoidance`.\n- Add metrics and pass conditions.\n\nNeed inspect pedestrian model plugin waypoints semantics for stop. Can't read other source (outside allowed). Could infer finite route plugin: when done, person stays at final waypoint. Existing finite route ends and stays. So opposing route naturally moves 12.667s then stops at x=7. To produce \"person đi rồi dừng\", shorten route final point perhaps. A stop flag can map final waypoint to a mid-corridor stop position e.g. (7.0,11.025) at t=8? But route speed <= max .45. Existing opposing ends at t=12.667 at x=7. For a stationary person in front, route could be [(0,4.5,11.025),(6,6.5,11.025)]? That end stays. Yet route intersects? validate.\n\nPerson \"ngược chiều\" with person appearance and max_speed maybe 0.3? Existing max_speed .45.\n\nCould add `scenario('opposing', person=True, stop=True)` that returns final waypoint not far end; `remove` flag sets `remove=False` metadata? Harness removal.\n\nBut tests can check scenario metadata.\n\nMaybe define:\n```\ndef scenario(case,loop=False,person=False,stop=False,remove=False):\n    ...\n    if stop: data['stop_at']=...; truncate waypoints at stop time\n    if remove: data['remove_after_s']=...\n```\nBut \"remove\" isn't person behavior, it's harness removal. Need deterministic: `remove_after_s` after activation; harness can schedule removal. Currently `test_dynamic_navigation` removes at cleanup. For task3 tests, harness should support remove case. Task2 mentions scenario regression only, likely data fields enough.\n\nCould instead add new cases `'opposing_stop'` and `'opposing_remove'`? But CASES and regex. The plan says \"mở rộng scenario person ngược chiều, dừng và remove\", likely parameters.\n\nLet's search outputs for other code? Not allowed. Use only files.\n\nNeed run_check python command maybe runs `python3 tests/check_dynamic_scenarios.py`? Let's check.",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_VhaBP7rnRIbCRdXAzXhP2215",
+          "type": "function",
+          "function": {
+            "name": "run_check",
+            "arguments": "{\"check\": \"python\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 24.459361692999664
+  },
+  {
+    "turn": 6,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 38208,
+      "completion_tokens": 8000,
+      "total_tokens": 46208,
+      "prompt_tokens_details": {
+        "cached_tokens": 35968
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 8000
+      }
+    },
+    "finish_reason": "length",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "reasoning_content": "Python check runs 3 suites. Good.\n\nNow TDD: write failing tests first. Need add helper functions and tests. But run RED requires tests fail before production. We can edit tests only first to call planned helpers. Yet any import missing -> error counts fail. Then implement helpers.\n\nPlan tests:\n\n1. `ProactiveMetrics`:\n   - `test_waiting_for_person_to_leave_is_not_proactive`: synthetic rows where robot stays centered and person moves laterally out of path. Expect `proactive_pass` False and maybe `person_left_lane` True.\n   - `test_lateral_shift_within_3s_while_person_ahead_passes`: rows: robot moves from x=0,y=0 to y=.25 over 2s, person ahead x=2.5 fixed, reference path straight along x. Expect proactive_pass True, lateral_shift>=.2, pass maybe separate.\n   - `test_opposing_person_must_be_passed_within_30s`: rows robot along path passes person at 10s => pass true; at 31s => false.\n   - `test_missing_contact_telemetry_is_not_pass`, `test_no_proxy_data_is_not_pass`.\n\nNeed design helper signature to make tests simple.\n\nMaybe create `avoid_metrics(rows, reference_path, *, deadline=30.)`. Rows dict fields x,y,proxy_x,proxy_y,sim_s,proxy_active,contact_available,robot_contacts. Reference path list `[[x,y],...]`.\n\nImplementation:\n- Normalize reference path (list dicts with points maybe).\n- Find onset = first row with proxy_active and proxy (also maybe row's `phase` == outbound). If none -> data_complete false.\n- `reference_path` maybe plans entry. Helper `path_points`.\n- Frame: because reference path may be curved; project onto polyline segments. Need signed lateral. Simpler use nearest segment and signed cross product. For pass use along path cumulative distance.\n- At onset, robot pose projected onto path. Person projected onto path. Need ensure person ahead along +path direction: person along > robot along.\n- Compute lateral shift from path over rows onset..onset+3 where person ahead (person along > robot along) and person inside corridor. Person corridor: abs(person lateral) <= .60? Use `conflict_width=.6` maybe passing clearance .8? Spec lane conflict. Could define `person_in_conflict_lane` if lateral distance from path <= .8 (passing clearance). But \"người vẫn ở phía trước và chưa rời hành lang xung đột\" conflict corridor maybe width based on robot+person+clearance ≈ .27+.25+.10=.62, so use `.62`? Better parameter `.8` from passing_clearance? Hmm. Use robot half width .27 + person radius .25 + .10 = .62. Expose `conflict_half_width=.62`.\n- `proactive_shift = max abs lateral` among qualifying rows. Pass if >=.20 and some row with `person_ahead` and `person_in_lane` at time of shift.\n- \"người tự rời đường không tính proactive PASS\": If person leaves lane before any shift, then if later robot shifts? Flag `person_left_lane` and require shift happened while person in lane. So if nobody in lane at shift time, no pass.\n- Pass time: first row where robot along >= person_along + person_radius + robot_half_length + clearance, with person at onset `person_along`? As person may move. For opposing, person moves toward robot, so use current person along maybe. Use max? Spec \"vượt body người (chiếu lên hướng đường tham chiếu, gồm chiều dài footprint và khoảng hở 0,10 m)\". Means robot passes body at current person position. Compute per row using person's current along; pass when robot along >= person along + person_radius + half_length + clearance. For person moving, okay. `pass_time_s = row.sim_s - onset`; pass <= deadline.\n- `contact_available`: any row with `contact_available` truthy. If none -> contact_telemetry_available False.\n- `contact_free`: no row robot_contacts>0.\n- `data_complete`: rows nonempty, reference path >=2, onset found, proxy coordinates finite.\n- `proactive_pass` maybe require contact/data? Plan says \"Không có contact telemetry/data thiếu => không PASS.\" So final `pass` combines `proactive_shift`, `pass_deadline`, `contact`, `data`. Keep individual flags.\n\nShould \"đứng chờ người rời đường FAIL\" mean `pass` false even if person left and robot eventually reached goal. Our proactive_shift false -> pass false. Good.\n\n2. Speed:\n`speed_metrics(rows, *, reference_path=None, conflict_times=(), states=(), goal_radius=.6, start_grace=1.5, min_speed=.3, max_speed=.6, straight_window=1.5, straight_dev=.05, straight_yaw=.1, straight_hold=3.)`\nMaybe two helpers: `speed_phases(rows, events, states)` and `straight_coverage(rows, reference_path, conflict_times)`.\n\nRows need speed and timestamps. Could reuse fields `speed_mps`, `goal_distance_m`, `nav_w`, `final_v`, `final_w`. Phase labels identified before run: `phase` field currently outbound/cleanup. Task says phase labels from events/state. We'll add `speed_phase` field derived.\n\nDefine `classify_speed(rows, states=(), start_grace=1.5, goal_radius=.6)`:\n- Determine forward phase start per contiguous run of speed >? The \"start 1.5s\" is start of each forward phase. Without explicit phases, use rows where previous speed low and current speed >? Simpler: treat first 1.5s of outbound phase only. Spec says mỗi pha chạy tiến. Could detect contiguous rows with `final_v>0.01` / `nav_v>0.01`; phase start when previous row not forward. Label `start` if within start_grace of such transition.\n- `goal` if goal_distance_m <= .6.\n- `brake` if event risk or collision state action near row. Events argument list of `{sim_s, kind}` or tuples. We'll have Audit build from self.guard_states (`risk` list) and self.states (`action_type != 0`? uncertain). Since tests pass explicit. Use state rows: collision monitor `action_type` maybe 0 means no action. Let's inspect ROS message definition installed? Not allowed path. Could read /opt/ros? not allowed except three headers. Hmm. But existing code records action_type. I know nav2_msgs/msg/CollisionMonitorState.msg:\n```\nuint8 action_type\nstring polygon_name\n```\nand constants in CollisionMonitor? In collision_monitor/src/collision_monitor_node.cpp: publishes state with action_type = static_cast<uint8_t>(action_type_) where enum ActionType {STOP=0, SLOWDOWN=1, APPROACH=2, NONE=3}? Let me recall. Nav2 Collision Monitor has `ActionType` enum in collision_monitor.hpp maybe `enum class ActionType {STOP, SLOWDOWN, APPROACH};`. Published `action_type_` default? `CollisionMonitorState` probably uses action type from polygon; state active? Could avoid relying.\n\nUse guard states `risk` and `limit_mps`: actual existing. `brake` if guard state near row has `risk` or `limit_mps` <=? risk list truly. `stop` if `limit_mps`<=.001. States we can map action_type != 0? Better not.\n\nBut tests can call `classify_speed` with `events` list of (sim_s, 'brake'|'rotation'). Runtime collects:\n- brake times from guard_states where risk or limit_mps>0? \"brake/stop sự kiện có risk hoặc CollisionMonitor action\". So any risk non-empty => brake. Collision state active action => brake; but without enum, record all state events as `state` and helper treat `action_type` in (0,1,2)? Hmm.\n\nMaybe simply use `risk` from guard states and explicit state rows where `polygon` non-empty. Existing state rows include polygon name always? In `state(m)` records action_type, polygon. Could be active action. Let's treat `action_type>0` as brake. If STOP is 0, missed. But guard risk likely covers stop. Could treat any state row as brake event? That over-labels rotation? But braking exceptions only forbid crawl; over-labeling brake would hide crawl. Not safe. Need know semantics. Since check_pedestrian_dashboard not readable, cannot see. We can use `action_type != 0` and `polygon` non-empty; likely okay.\n\nActually nav2 collision monitor's `CollisionMonitorState.action_type` constants likely `STOP=0`, `SLOWDOWN=1`, `APPROACH=2`, `NONE=3`? If NONE=0 more likely. Let's recall source `nav2_collision_monitor/include/nav2_collision_monitor/types.hpp`:\n```\nenum class ActionType { STOP = 0, SLOWDOWN = 1, APPROACH = 2 };\n```\nHmm message state must distinguish no action. Node publishes state only when action? `collision_monitor_state` topic probably latched at each cycle; action_type may be `STOP` even when inactive? Existing audit records state always. Not rely.\n\nSpec says phase labels from events/state. Could have helper accept `events` explicitly and runtime build `brake` from guard state risk/limit. Good enough.\n\n`classify_speed`:\n```\ndef speed_phases(rows, events=(), start_grace=1.5, goal_radius=.6):\n    rows sorted; forward_phase_start = None\n    for row:\n       moving = (row.get('final_v') or row.get('nav_v') or row.get('speed_mps') or 0) > .01\n       if moving and not prev_moving: phase_start=sim\n       phase = ...\n```\nBut exception \"start 1.5s\" should mark first 1.5s of each forward phase. If robot waits due to person then starts forward again, new start grace would hide crawl for 1.5s each restart; spec says each forward phase. okay.\n\nGoal approach `goal_distance_m <= .6`.\nRotation: `nav_w`/`final_w` > threshold (.05?) or explicit event. Spec says RotationShim/recovery rotation confirmed. A row with angular velocity but moving forward is turning exception not necessarily. For crawl, turning in place excepted. Label rotation if `abs(w)>.05 and abs(v)<.05` or event rotation. Otherwise steady.\n\nCrawl outside exceptions: steady speed <.3 => fail. But goal distance missing => data missing => inconclusive not pass. Overspeed any row >.6 => fail (even exceptions). `max_measured_speed` currently no tolerance.\n\n`straight_segments`: Need reference path + rows. For each row, sample path ahead? Define function using path polyline and row heading:\n- straight condition for row: robot heading error vs path tangent at nearest point <=.10; path from robot projection forward 1.5m has max chord deviation <=.05; no conflict within 2.5s (event times).\n- continuous coverage: consecutive rows where condition holds, each gap <=.2? Need at least 3s span. Then straight speed median/mean 0.5-0.6 and every steady straight sample in range? Spec \"thẳng đủ trống 0,5–0,6\". We can compute straight coverage duration and `straight_speed_pass` all steady straight samples inside [.5,.6].\n- If projection beyond path end? path ahead 1.5m requires enough length; use available. If <1.5m, not straight.\n- max chord deviation: for points along path 0..1.5, distance to straight chord between endpoints <=.05.\n- heading error: use row yaw if present else path tangent; compare to chord angle? \"heading error <=0.10\" likely robot heading to path. Need yaw in rows.\n- conflict times: list from person presence/guard risk. Use any event within [t, t+2.5].\n\nTest synthetic:\n- straight path x from 0 to 10, rows x 0..5 at .5 s, yaw 0, speed .55, goal_distance > .6, conflict none, final_v .55 => coverage 5s pass, speed pass.\n- crawl straight .2 => fail.\n- overspeed .61 => fail even during start? test.\n- start 1.5s at .1 then .55 => start exception, pass.\n- goal distance .5 at .1 => goal exception.\n- straight coverage <3s => incomplete, pass false.\n- reference path curved deviation >.05 => not straight => straight_pass false/inconclusive.\nMaybe enough.\n\n`controlled_metrics` combine proactive + speed? Existing `Audit.save` should compute these.\n\nHarness changes:\n- Store `reference_path` before encounter. In case setup, reset plans then home/goal. After spawn and before `commands.put(go)`, plans contains home plan only. Capture latest plan? At `audit.phase='outbound'` before goal, `audit.plans=[]` right after reset; home goal was previous, so no outbound path. When goal starts, plan arrives while person active (opposing) maybe after onset. But \"reference path immediately before encounter\": For opposing person starts active before robot goal, path plan after activation still likely conflict-free reference. For crossing person starts later. The goal plan at t start is reference before encounter, regardless of proxy active. So capture first outbound plan; okay. In save, choose earliest outbound plan with sim_s <= onset if available, else earliest outbound. But current `plan` callback stores phase current at message arrival. `phase='outbound'` set before go, so good. Need not clear plans at each case? It resets `audit.plans=[]`.\n- `plans` store points. In `save`, derive `reference_path` = first plan with phase outbound. But `Audit.save` root per case and `audit.rows`; compute.\n- Time of pass: helper.\n- Add `phase labels` to rows? At sample time, `phase` is outbound but speed phase not known until states. Could call `speed_phases(self.rows, events)` in save, add phase to row copy maybe not mutate CSV. Need \"phases identified before run\"? Acceptance says phase labels from events/state, start/goal exceptions. Maybe store `phase` already outbound; we add `speed_phases` output per row to metrics. To identify before run? Hmm phrase in plan: \"signed lateral shift/time of pass, phases identified before run.\" Could mean scenario phases known (outbound) and speed classification configured before trial. We can add `speed_phase` column in CSV after `save`? Better in `sample` derive start/goal/rotation? But brake needs guard state global. Could compute in save and write updated CSV? Simpler: metrics includes phases, rows remain raw.\n\n- `metrics.json` add:\n  - `reference_path`: maybe length / points.\n  - `proactive`: dict from helper.\n  - `speed`: dict.\n  - `mppi_selection_messages`: count `controller` == 'FollowPath'.\n  - `avoidance_pass` include metrics proactive pass and pass deadline and speed? Task says \"controller metric dùng FollowPath thay DynamicAvoidance.\" Might be mppi selection only, not whole pass. Existing `entry['avoidance_pass']` not using mppi_selection_messages. Maybe add to pass? Plan says controller metric uses FollowPath instead of DynamicAvoidance. Current `mppi_selection_messages` counts 'DynamicAvoidance' which never occurs (controller plugin named FollowPath). Change to FollowPath. Maybe require >0? Could break simulation if guard state lacks controller. But task says metric, not hard pass. Could include in `scan_sync_pass`? No.\n  - `avoidance_pass` should use proactive/proactive pass and contact telemetry. Existing clearance_pass requires contact telemetry? contact_sensor_available and robot_contact_samples; clearance_pass false if contact>0 but doesn't require availability. Plan: \"Không có contact telemetry/data thiếu => không PASS.\" Set clearance_pass require contact_sensor_available? Existing `contact_sensor_available` any. Add `and data['contact_sensor_available']`.\n  - `avoidance_pass` include `metrics['proactive_pass']`? For crossing proactive yes; opposing/stationary pass deadline. Maybe `metrics['encounter_pass']` combines. Add `data['proactive_pass']` from helper. Then entry uses it.\n  - Speed: Should speed pass gate overall? Task2 \"Regression FAIL speed...\". Probably metrics include speed_pass but not necessarily overall entry status unless spec says. Task3 verifies speed. Could add `speed_pass` to status? The profile currently expects 0.3-0.6; task2 metric should report fail. If status ignores, tests may expect `status='FAIL'` when speed crawl. But simulation acceptance does include speed; adding gate could make existing runs fail correctly. Yet speed might be noisy / exceptions. Better include `speed_pass` in metrics and `entry['status']` gates it? The plan task2 \"speed regression\" suggests yes, audit should fail. But risk overrestricting actual run; spec says all steady <0.3 FAIL. So yes gate `avoidance_pass` maybe includes speed? Actually \"avoidance\" vs speed separate but final status should require both. Add `entry['speed_pass']=metrics['speed_pass']`, status includes. However current `report['all_pass']` only checks status/home. Fine.\n  - Need `speed` metrics only on outbound rows. Use rows phase outbound. Straight ref path.\n\n- Scenarios:\n  - `scenario(case,loop=False,person=False,stop=False,remove_after_s=None)`.\n  - For `opposing` with stop: existing route [(0,3.2,11.025),(12.667,7.,11.025)] passes through robot at 8? Actually x from 3.2 to 7, y 11.025, robot home 8,10.5 then goal maybe x smaller. Person ends at 7 ahead of robot -> stopped.\n  - Add `stop` flag: truncate route at a time when person near robot? Could just route to x=6.2 at t=8 then stop. Validate start zero. data `'stop':True`, waypoints `[(0,3.2,11.025),(8.,6.0,11.025)]`. speed 2.8/8=.35 <=.45. Person stops at x=6.0. Fine.\n  - `remove_after_s`: add metadata; validate finite >0.\n  - Person opposing with appearance person. `--person` already.\n  - Need ensure `stop` only opposing? Could allow all, but \"scenario person ngược chiều, dừng và remove\" maybe `behavior` parameter. Keep simple flags.\n  - Harness add args `--stop` and `--remove-after`? Task files include test harness. Add `--stop` applies opposing? Maybe `--stop` just passes to scenario. `--remove-after` seconds triggers RPC remove during encounter. But removal mid-run affects metrics. Minimal: add CLI `--stop`, `--remove-after` float; pass to scenario; in encounter loop if proxy active and elapsed >= remove_after, call remove, mark entry, active_model=None. This enables remove scenario. But if remove before goal, robot continues. Good.\n  - Transport regex must allow names still same cases. No new cases.\n  - Validate `stop` route intersects walls etc.\n\n- `check_dynamic_scenarios.py` tests for stop/remove metadata.\n\n- Controller metric test? Could test helper `mppi_controller_ok`? Not worth. Change to FollowPath and test maybe `Audit` static? Hard. Add pure `controller_selection(guard_states)`? Runtime and test use. Could test that `selection_counts` counts FollowPath and not DynamicAvoidance. But one-use abstraction warning. It could simply be a helper used in save + test. Hmm.\n\nNeed minimal diff but enough. Let's plan functions in test_dynamic_navigation.py before Audit:\n\n```\ndef reference_path(plans, sim_s=None):\n    plans=[p for p in plans if p.get('phase')=='outbound' and len(p.get('points',[]))>=2]\n    before=[p for p in plans if sim_s is None or p['sim_s']<=sim_s]\n    return (before or plans)[0]['points'] if ...\n```\nActually if no plan before onset, first plan after onset. Fine.\n\n`path_projection(points,x,y)` -> along,signed lateral, tangent.\nCompute cumulative lengths.\n\n`avoidance_metrics(rows,ref_path,person_radius=.25,footprint_half_length=.27,clearance=.10,deadline=30.,shift=.20,window=3.,conflict_half_width=.62)`.\nRows might have `speed` etc. Onset row first with `proxy_active` and phase outbound. `sim_s` relative? Tests set absolute 0; production simulation times large; use onset offset.\n\nImplementation detail: for each row, project robot, person. `person_ahead = person_along > robot_along`. `in_lane = abs(person_lat)<=conflict_half_width`. `person_left_lane` if before pass and abs(person_lat)>conflict_half_width and not passed. Need row only where `proxy_active`? yes maybe after done true but still body, use all rows.\n\nSigned lateral shift: offset robot side relative to reference; choose max abs within window. Need qualify: person ahead and in lane at that row. `shift_row`. If shift >= .2 and qualifies -> proactive_shift true.\nPotential issue robot may shift before person active (e.g. goal path naturally offset?). Reference path is robot planned path, so lateral offset from reference path should be avoidance. Good.\n\nBut \"onsets\" maybe first `proxy_active` row after spawn; opposing active. For crossing trigger later. Use first row where proxy_active and proxy ahead? Could use first active row. Then window from onset. For crossing, person crosses from side; person may not be ahead at activation but enters ahead later. Acceptance says \"sau xác nhận track, trong 3 s mô phỏng robot phải lệch ngang\". Could use onset when proxy active, window 3s. Person ahead condition at shift. Fine.\n\n`pass_time`: relative to onset, first row robot passes current person along. If person not ahead initially? For crossing, pass not needed? Use for opposing/stationary scene. `pass_deadline` only caller compares deadline, but helper always computes. `deadline_pass = pass_time is not None and <=deadline`.\nFor crossing, pass deadline 30s could be irrelevant but robot should pass. okay.\n\nBut if person leaves lane, pass along may still happen. We require proactive shift. Fine.\n\n`data_complete`: ensure every row used has needed fields? \"data thiếu không PASS\" => require contact_available and ref and onset and finite x/y/proxy. Set false if missing contact availability, no proxy positions.\n\nContact: any row `contact_available` true and `robot_contacts` int. If no contact_available false -> pass false.\n`contact_free`: all robot_contacts ==0. \n`pass = proactive_shift and deadline_pass and contact_free and contact_telemetry_available and data_complete`.\n\nWhat about \"đứng chờ người rời đường FAIL\": robot no lateral shift, person leaves lane, eventually passes. proactive false -> pass false.\n\nSpeed helper:\n```\ndef straightness(points,row,head=1.5):\n  project; sample path from along to along+1.5; ensure >= min(1.5*0.95?).\n  chord endpoints; max distance <= .05\n  heading error: path tangent at along vs row yaw; abs remainder <= .10\n```\nBut projected path may have length < 1.5; then false.\nConflict: `conflict_times` any within `[sim_s, sim_s+2.5]`.\n`straight_coverage(rows,ref,conflict_times)` returns list of row indices satisfying; longest continuous span where successive gaps < .25 and sum/span >=3. Need \">=3s continuous coverage\": span >=3 and gaps <= .25.\n`speed_metrics`:\n- Rows sorted, only phase outbound maybe caller filters.\n- Determine starts: moving when `abs(v)>.01`; for first row moving, start=sim; on transition. But if row speed None -> data incomplete. Use `final_v` if not None else `speed_mps`. `speed_mps` from odom is ground truth. Use speed_mps. Phase exception:\n  - `start`: sim - forward_start <=1.5\n  - `goal`: goal_distance_m <=.6\n  - `brake`: any event within .3? Event list sim times; label row if event time in [sim-.5, sim+.1]? Better exact around row. Use nearest event within .25.\n  - `rotation`: abs(w) > .05 and abs(v) < .05 OR explicit 'rotation' event.\n  - else `steady`.\n- `crawl = [row for steady if v<.3]`; `overspeed = rows if v>.6`.\n- `straight_rows` indices; straight speed: among rows in continuous window and phase not start/goal/brake/rotation? Spec straight full empty 0.5-0.6. If goal proximity near end, row excluded but coverage still. Need straight speed pass for rows in segment that are steady. For each row in segment, if steady and not .5<=v<=.6 => fail. Coverage >=3.\n- `speed_pass = data_complete and not crawl and not overspeed and straight_pass`. But if no straight coverage => not pass (INCONCLUSIVE). Good.\n- `status`: 'PASS' if speed_pass else ('INCONCLUSIVE' if data missing else 'FAIL').\n\nEvents format: accept dicts with `sim_s`,`kind` or tuples maybe. Simpler list of dicts. Runtime build:\n```\nevents=[]\nfor s in self.guard_states:\n   if s.get('risk'): events.append({'sim_s':..., 'kind':'brake'})\nfor s in self.states:\n   if s.get('action_type',0) and s.get('polygon'): events.append(...)\n```\nBut guard state JSON may not have sim_s? Need inspect expected structure from dynamic_speed_guard unknown. Existing `data['predictive_limit_messages']=sum(v['limit_mps']>0 ...)`; `health` frames only some. No sim_s. Could not time-align. Could use stride? Hmm. Audit `guard` callback appends `value` with no timestamp. Could add `sim_s` when receiving? Actually guard callback can append `{'sim_s': b.node...}` or modify value. Currently just append value. Add `value['sim_s']=...`? Might affect other consumers? file local. Do it. Also `self.states` already sim_s. Then events.\n\n`states` collision action: record `action_type`; map nonzero. Risk: if `value.get('risk')` truthy. limit_mps <=.001 for stop? Risk enough.\n\n`mppi_selection_messages` change `controller` == 'FollowPath'.\n\nNeed \"phase labels identified before run\": maybe label per row `speed_phase` in save and write CSV with extra column. Could add to row copies in `save` before writing? We can classify and assign `r['speed_phase']`. But CSV written before classification currently. Reorder: in save, compute reference/events, classify, set row phase, then write CSV. That makes phases in data. Good. But `save` writes rows before metrics; restructure minimally:\n```\nrows=[r for r in self.rows if r['phase']=='outbound']\nref=...\nevents=...\nspeed=speed_metrics(rows,ref,events)\nfor row,label in zip(rows,speed['phases']): row['speed_phase']=label\n# then write CSV all self.rows\n```\nCareful `self.rows` includes cleanup rows after save; save called after goal with phase after_goal? `save` filters outbound for metrics but writes all `self.rows` currently. If we add phase to only outbound, CSV has blank speed_phase for others. Fine.\n\nBut `speed['phases']` corresponds to filtered outbound. Return labels list.\n\nAlso avoidance metrics uses rows outbound; reference path.\n\n`reference_path(plans, onset)` implementation:\n```\ndef planned_reference(plans,sim_s=None):\n    candidates=[p for p in plans if p.get('phase')=='outbound' and len(p.get('points',()))>=2]\n    before=[p for p in candidates if sim_s is None or p['sim_s']<=sim_s]\n    chosen=(before or candidates[0:1])\n    return chosen[-1]['points'] if chosen else []\n```\nFor \"before encounter\", latest plan <= onset. Since first plan at go start. If none before, earliest after.\n\nNeed handle plan points possibly dict? Current stores list lists. Fine.\n\n`circle_clearance` etc existing.\n\nScenarios stop route test. Add `stop` parameter. Need route validation: waypoints final stays. Let's choose for opposing stop final x=6.2 at t=8.0; route from 3.2 to 6.2 dist3.0/8=.375. For robot home at 8,10.5 moving to goal perhaps x=3? Person at 6.2 is ahead. Good.\nBut `stop` might be applied to `crossing`: add maybe not. Restrict `if stop and case!='opposing': raise`? User says person ngược chiều, dừng. Keep only opposing:\n```\nif stop:\n  if case!='opposing': raise ValueError('Stop behavior only opposing')\n  keys=[(0,3.2,11.025),(8.,6.2,11.025)]\n  data['stop']=True\n```\nRemove:\n```\nif remove_after_s is not None:\n  if not person: maybe allow\n  data['remove_after_s']=remove_after_s\n```\n\"person ... remove\" maybe scenario only. Validate positive finite.\n\nHarness CLI `--stop`, `--remove-after` and scenario call. Add:\n```\np.add_argument('--stop',action='store_true');p.add_argument('--remove-after',type=float)\ndata=scenario(case,person=a.person,stop=a.stop,remove_after_s=a.remove_after)\n```\nBut stop only valid opposing; default cases include crossing; if --stop with all cases raises. Could restrict to opposing when stop. Fine user can `--cases opposing --stop`. But maybe test only.\n\nDuring encounter loop:\n```\nif active_model and data.get('remove_after_s') is not None and audit.snapshot() and audit.snapshot()['elapsed']>=...:\n  rpc.call('remove',name=active_model); entry['removed']=...; active_model=None\n```\nUse `proxy['elapsed']`? That's simulation elapsed since spawn. `remove_after_s` after activation maybe elapsed. Simpler sim time. `proxy['sim_s'] - entry.get...`. But snapshot elapsed maybe. Use `proxy['elapsed']`. Add metadata. If removed, audit.detach? Need still snapshot? If remove, topic stops; keep audit.detach. But cleanup attempts remove again; set active_model None and detach. Entry mark. But this is extra. Task2 only says extend scenario remove; harness support helps task3. Add minimal.\n\nPotential issue `entry['avoidance_pass']` with `proactive_pass` for all cases; crossing person may leave lane? For crossing, person crosses lane; proactive shift should happen. Good.\n`metrics['speed_pass']` may fail due to actual data, as intended.\n\n`avoidance_pass = triggered and ... and proactive_pass and speed?` Put speed in status separately:\n```\nentry['speed_pass']=metrics.get('speed_pass') is True\nentry['status']='PASS' if avoidance_pass and accuracy_pass and scan_sync_pass and speed_pass else 'FAIL'\n```\nBut if speed data missing => INCONCLUSIVE not pass. Good.\n\n`report['all_pass']` uses status.\n\nNeed update CSV fieldnames. If rows already include speed_phase assigned, fine. But we compute after resetting? We'll set.\n\nTest test names and helper imports.\n\nLet's write tests first, run RED. Tests in tests/check_dynamic_scenarios.py. Add imports: `avoidance_metrics,speed_metrics` from test_dynamic_navigation. But importing test_dynamic_navigation imports rclpy and manual_room_test; already done for circle_clearance. Add at new class local import to avoid top changes? Existing import inside test. Use inside methods.\n\nSynthetic helper in tests:\n```\ndef row(t,x,y,px,py,**k):\n  return {'sim_s':t,'phase':'outbound','x':x,'y':y,'proxy_x':px,'proxy_y':py,'proxy_active':True,'proxy_done':False,'contact_available':True,'robot_contacts':0,'speed_mps':.55,'goal_distance_m':5.,'yaw':0.,**k}\n```\nNeed pass geometry: reference path straight [[0,0],[10,0]]. Robot rows x=t*.5, y lateral. Person ahead px=2.5 py=0. For lateral shift test rows t 0..3, robot x=0..1.5, y=.25 after .5, person x=2.5. `person along` 2.5, robot along 1.5 => ahead yes. Shift .25 -> proactive true. Pass requires robot along >= 2.5+.25+.27+.1=3.12, not reached; pass deadline false -> overall pass false. Test proactive flag separately maybe `lateral_shift_pass`. Requirement \"lệch ngang>=.20 ... đủ tiêu chí onset\" test can assert `metrics['proactive_shift']` true. Then pass test add enough rows to pass.\n\nDefine result keys: `proactive_shift`, `lateral_shift_m`, `shift_within_s`, `person_ahead_at_shift`, `person_left_lane`, `pass_time_s`, `passed_in_time`, `contact_telemetry`, `contact_free`, `data_complete`, `pass`.\n\nTest:\n- waiting: rows robot stays y=0, person moves from x=2.5,y=0 to y=1.2 over 3s (leaves lane). Ref. Expect `proactive_shift` False, `person_left_lane` True, `pass` False.\n- shift: expect `proactive_shift` True, lateral>=.2, person_ahead true.\n- pass deadline: rows robot x up to 4 by t=10, person 2.5 => passed_in_time true. Then t=31 only? Need pass time check. Build rows with pass at 31 >30 => false.\n- contact missing: shift+pass rows with contact_available False => pass False.\n- no proxy: rows proxy None? helper expects; data_complete false.\n\nSpeed tests:\n- row helper separate with speed/goal/yaw/x. Straight ref [[0,0],[20,0]].\n- `test_straight_cruise_passes`: 7 rows t=0..6, x=0..3 (v=.5), speed .55, goal_distance 10, final_v .55, yaw 0. But start grace marks first 1.5s as start; straight speed checks steady only. coverage 6s >=3. Expect `speed_pass` True.\n- `test_crawl_outside_exceptions_fails`: set some row t=3 speed .2 => `crawl_fail` or speed_pass false.\n- `test_start_and_goal_exception_do_not_fail`: rows speed .1 first 1.5 sec, then .55; last goal_distance .5 speed .1. Expect speed_pass true. But last goal row in straight segment: not steady, fine.\n- `test_overspeed_fails_even_in_exception"
+    },
+    "seconds": 53.72706579900023
+  },
+  {
+    "turn": 7,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 38225,
+      "completion_tokens": 5709,
+      "total_tokens": 43934,
+      "prompt_tokens_details": {
+        "cached_tokens": 35968
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 5545
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "Read plan/spec/task1 reviews. Task2 = metric + scenario regressions, harness audit. Write failing tests first.",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_AFkbXjWKsYBwB7SoapnN0292",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"path\": \"tests/check_dynamic_scenarios.py\", \"old\": \"from dynamic_scenarios import scenario,validate\\nfrom dynamic_speed_guard import Tracker,risk_limit,clusters\", \"new\": \"from dynamic_scenarios import scenario,validate\\nfrom dynamic_speed_guard import Tracker,risk_limit,clusters\\nfrom test_dynamic_navigation import proactive_metrics,speed_audit\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 38.159579185999974
+  },
+  {
+    "turn": 8,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 38458,
+      "completion_tokens": 3616,
+      "total_tokens": 42074,
+      "prompt_tokens_details": {
+        "cached_tokens": 36224
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 2139
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "Add failing regressions for task2 metrics and scenarios.",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_af6VJT4rH0YKKB7r1SOX2163",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"path\": \"tests/check_dynamic_scenarios.py\", \"old\": \" def test_unverified_loops_are_rejected(self):\\n  with self.assertRaises(ValueError):scenario('balcony',True)\\n\\nclass PredictiveLimits(unittest.TestCase):\", \"new\": \" def test_unverified_loops_are_rejected(self):\\n  with self.assertRaises(ValueError):scenario('balcony',True)\\n def test_opposing_person_can_stop_and_be_removed_without_new_framework(self):\\n  stop=scenario('opposing',person=True,stop=True)\\n  self.assertEqual(stop['appearance'],'person');self.assertGreater(stop['stop_after_s'],0)\\n  self.assertLessEqual(stop['waypoints'][-1][0],stop['stop_after_s']+1e-9)\\n  remove=scenario('opposing',person=True,remove_after_s=2.)\\n  self.assertEqual(remove['remove_after_s'],2.)\\n  with self.assertRaises(ValueError):validate(scenario('opposing',remove_after_s=-1.))\\n\\nclass AvoidanceMetrics(unittest.TestCase):\\n def rows(self,shift=True,speed=.8,contact=1,leave_at=None):\\n  out=[]\\n  for i in range(81):\\n   t=i*.1;x=1+speed*max(0.,t-1.)\\n   if shift and t>=1.:y=min(.25,.5*(t-1.))\\n   else:y=0.\\n   py=.9 if leave_at is not None and t>=leave_at else 0.\\n   out.append({'sim_s':t,'proxy_sim_s':t,'proxy_elapsed':max(0.,t-1.),'proxy_active':int(t>=1.),'x':x,'y':y,'yaw':0.,'proxy_x':3.,'proxy_y':py,'proxy_done':0,'contact_available':contact,'robot_contacts':0,'clearance_m':.3,'speed_mps':speed,'goal_distance_m':max(0.,10.-x),'nav_v':speed,'final_v':speed})\\n  return out\\n def test_waiting_for_person_to_leave_is_not_proactive_pass(self):\\n  r=proactive_metrics(self.rows(shift=False),[(0.,0.),(10.,0.)])\\n  self.assertFalse(r['pass']);self.assertLess(r['lateral_shift_m'],.20);self.assertIn('lateral_shift',r['failures'])\\n def test_lateral_shift_must_happen_while_person_ahead_in_conflict_lane(self):\\n  r=proactive_metrics(self.rows(leave_at=1.2),[(0.,0.),(10.,0.)])\\n  self.assertFalse(r['pass']);self.assertTrue(r['person_left_lane'])\\n def test_shift_then_pass_inside_deadline_passes(self):\\n  r=proactive_metrics(self.rows(),[(0.,0.),(10.,0.)])\\n  self.assertTrue(r['pass']);self.assertGreaterEqual(r['lateral_shift_m'],.20)\\n  self.assertLessEqual(r['pass_time_s'],30.);self.assertAlmostEqual(r['signed_shift_m'],r['lateral_shift_m'])\\n def test_shift_but_no_pass_by_deadline_fails(self):\\n  r=proactive_metrics(self.rows(speed=.02),[(0.,0.),(10.,0.)])\\n  self.assertFalse(r['pass']);self.assertIn('pass_deadline',r['failures'])\\n def test_missing_contact_telemetry_or_data_cannot_pass(self):\\n  r=proactive_metrics(self.rows(contact=0),[(0.,0.),(10.,0.)])\\n  self.assertFalse(r['pass']);self.assertIn('contact_telemetry',r['failures'])\\n  self.assertFalse(proactive_metrics([],[(0.,0.),(10.,0.)])['pass'])\\n\\nclass SpeedAudit(unittest.TestCase):\\n def rows(self,speed=.5,yaw=0.,goal=5.):\\n  return [{'sim_s':i*.1,'x':i*.05,'y':0.,'yaw':yaw,'speed_mps':speed,'goal_distance_m':goal,'nav_v':speed,'final_v':speed} for i in range(81)]\\n def test_steady_straight_speed_coverage_passes(self):\\n  r=speed_audit(self.rows(),[(0.,0.),(10.,0.)])\\n  self.assertTrue(r['pass']);self.assertGreaterEqual(r['straight_longest_s'],3.)\\n def test_start_and_goal_approach_are_declared_exceptions(self):\\n  rows=self.rows();rows[5]['speed_mps']=.1\\n  for row in rows[-20:]:row['speed_mps']=.1;row['goal_distance_m']=.5\\n  self.assertTrue(speed_audit(rows,[(0.,0.),(10.,0.)])['pass'])\\n def test_crawl_outside_exception_fails(self):\\n  rows=self.rows();rows[30]['speed_mps']=.2\\n  r=speed_audit(rows,[(0.,0.),(10.,0.)])\\n  self.assertFalse(r['pass']);self.assertIn('crawl',r['failures'])\\n def test_overspeed_fails_even_during_exception(self):\\n  rows=self.rows();rows[5]['speed_mps']=.601\\n  r=speed_audit(rows,[(0.,0.),(10.,0.)])\\n  self.assertFalse(r['pass']);self.assertIn('overspeed',r['failures'])\\n def test_brake_event_allows_slow_sample(self):\\n  rows=self.rows();rows[30]['speed_mps']=.1\\n  self.assertTrue(speed_audit(rows,[(0.,0.),(10.,0.)],[{'sim_s':3.,'kind':'brake'}])['pass'])\\n def test_missing_straight_window_or_heading_is_not_pass(self):\\n  self.assertFalse(speed_audit(self.rows(),[(0.,0.),(10.,0.)],[{'sim_s':i,'kind':'conflict'} for i in range(9)])['straight_pass'])\\n  self.assertFalse(speed_audit(self.rows(yaw=.2),[(0.,0.),(10.,0.)])['straight_pass'])\\n\\nclass PredictiveLimits(unittest.TestCase):\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 20.88582493099966
+  },
+  {
+    "turn": 9,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 40006,
+      "completion_tokens": 39,
+      "total_tokens": 40045,
+      "prompt_tokens_details": {
+        "cached_tokens": 36352
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 1
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "reasoning_content": " ",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_zcUxeVcPwW0pKWCmvBfw0758",
+          "type": "function",
+          "function": {
+            "name": "run_check",
+            "arguments": "{\"check\": \"python\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 1.5302034939995792
+  },
+  {
+    "turn": 10,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 40182,
+      "completion_tokens": 6175,
+      "total_tokens": 46357,
+      "prompt_tokens_details": {
+        "cached_tokens": 38016
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 3729
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "reasoning_content": "RED proven. Now implement helpers. Need careful pure functions and runtime integration.\n\nDesign proactive_metrics:\n\nInputs rows list of dicts with keys. Reference path list points [x,y] or dict? Use list of [x,y] from planned_paths. Need support point dict maybe. We'll normalize.\n\nNeed signed lateral relative path. Define path projection:\n```\ndef path_frame(reference):\n  cumulative segments; for point find nearest projection, along and signed lateral.\n```\nSimple function `project_path(path,x,y)` returns (along,signed,nearest distance). Iterate segments. For each, vector dx,dy, t clamp; px; cross = dx*(y-py)-dy*(x-px) ... signed left positive. Choose minimum perpendicular distance; along cumulative + t*len.\n\nFor proactive metrics:\n- rows empty -> data_complete false failures ['data'].\n- reference path <2 -> same.\n- contact telemetry = any row contact_available; contact_free = sum robot_contacts == 0. Failure if not available or contacts.\n- find onset: first row proxy_active. If none => fail 'onset'.\n- baseline reference path was \"before encounter\" in runtime; use given.\n- rows after onset up to onset+3. Compute robot projection offsets. Person projections. Need determine person ahead and conflict lane for each. Person coordinate row proxy_x/y. Along person > robot along (ahead) and person lateral <= conflict_lane (.6 maybe). Need shift >= .20 while those conditions. Onsets may have robot offset baseline nonzero; compute delta from offset at onset? \"lệch ngang ... so với đường đó\" absolute offset. But if robot already offset baseline due to path tracking, use abs offset. For signed lateral shift, choose offset at max abs. Use `max(abs(offset))`.\n- leave lane: any row from onset until pass where person lateral > conflict lane? If person_left_lane before pass => not pass. Need person_left_lane only if it happened before robot passed. Compute pass separately.\n- pass body: robot along >= person along at onset + person body radius + footprint half length .27 + clearance .10. Person remains at their along? If person moving toward robot, that threshold using onset person along is okay. For stationary stopped, yes. For person crossing? Their along maybe similar.\n- pass time: first row robot along threshold. But rows after onset maybe person left route; still robot passes. Deadline <=30.\n- person_ahead at onset: person along > robot along. If false => fail onset.\n- proactive pass: lateral shift >= .20 AND shift happened while person ahead in conflict lane AND not person_left_lane before pass AND pass and deadline and contact.\n- signed_shift sign: sign of offset where max abs; actual `signed_shift_m`.\n- failures list.\n\n\"lateral shift>=.20 trong3s khi người vẫn phía trước đủ tiêu chí onset\" — shift must be within 3s after onset. If shift reached after 3s => fail.\n\nPerson leaving route before pass: test leave_at=1.2 gives py=.9 > conflict lane .6 before pass (speed .8 at 1.2s robot x ~1.16, person at 3; pass at ~4.2s). Should set person_left_lane true and fail. Does proactive lateral shift still 0.25? yes. But failure 'person_left_lane'. Test only asserts pass false and person_left_lane.\n\nRows in test: speed=.8 even during first second and robot x starts 1 + speed*max(0,t-1) = 1 for t<1. At t=1 onset. x=1. Person x=3. pass threshold 3+.25+.27+.1=3.62. Robot reaches at t=1+2.62/0.8=4.275 <=30. lateral shift .25 by t=1.5. pass.\n\nTest shift_but_no_pass speed=.02: lateral y=.25 by 1.5. robot never pass; pass_time None; failures pass_deadline.\n\nContact missing test: contact=0, proactive true except contact => fail.\n\nSpeed audit:\nInput rows, reference path, events list dict kind/sim_s. Need output pass, failures, straight_pass, straight_longest_s, maybe total. \n\nDefine event lookup: brake event if kind contains 'brake'/'stop'/'risk'/'collision'. Turning if kind 'turn'/'rotation' or row nav_w? rows no nav_w in test. For start: first row sim_s is 0. Exception if t - rows[0].sim_s <=1.5? \"1.5 s tăng tốc đầu mỗi pha chạy tiến\" — only start of each forward phase. We don't know phases; use first sample and after long stop? Minimal: first row. Test row index5 t=.5 speed .1 => exception. Need goal distance <=.6 exception. For rows goal distance 5 normal.\n\nOverspeed: any speed > .6 regardless exception. Use > max_speed + 1e-9? Test .601 fails. Exactly .6 passes. Use >.6.\n\nCrawl: steady samples speed < .3 => fail `crawl`. Steady = not start/goal/brake/turn. Test rows[30] speed .2 -> fail. Brake event at sim_s=3, row 30 sim_s=3 -> pass.\n\nBut test rows .5, goal 5 -> no goal exception. Straight: compute path geometry. With reference straight y=0, x=i*.05, heading 0, yaw0. Need ahead 1.5m check. Path ahead 1.5 m: points at along+1.5; for last samples beyond path end maybe no coverage. We need >=3s continuous. Rows t 0..8. Robot x 0..4, path length 10. Straight window requires 1.5m ahead path within reference and chord deviation <=.05, plus heading error <=.1, no conflict 2.5s. For each row, find path point 1.5m ahead along reference; chord from robot to that point? \"đoạn đường tham chiếu phía trước 1,5 m có độ lệch khỏi dây cung <=0,05 m\" means sample reference segment next 1.5m, deviation from chord <=.05. For straight path yes. Heading error between row yaw and path tangent <=.1. Need no conflict predicted within 2.5s: events kind conflict with sim_s in [t, t+2.5] => not straight. In missing test events every integer 0..8 cause all rows blocked => straight_pass false. Need `straight_longest_s` maybe 0.\n\nAt end path, no 1.5m ahead => not straight. Rows x 0..4, path length 10, all have ahead. 8s coverage. Longest >=3. For yaw .2 -> heading >.1 all fail => straight_pass false.\n\nStraight speed 0.5-0.6: test steady .5 passes. Need assert within. If straight segment speeds .4 => fail? Not explicitly tested but implement.\n\n`straight_pass` requires longest >=3 and all straight sample speeds in [.5,.6]? and no violations. pass requires straight_pass? Task says straight speed requirement; yes overall pass should require straight_pass, except maybe no straight scene. But for generic scenes, if no straight segment, INCONCLUSIVE not pass. Task acceptance \">=3s continuous coverage\". So pass false if no 3s. Our test rows straight yes.\n\n`pass = not failures and straight_pass`. What about start/goal exception with speed .1 and goal rows; straight window remains. In test start/goal exceptions rows early and last 20; straight pass still yes. start row speed .1 but straight samples later .5. okay.\n\nCrawl failure: rows[30] .2 at t=3, not exception, all others .5. pass false.\n\nBrake event allows slow sample; straight speeds excludes? row 30 speed .1 is brake, but straight_pass requiring straight sample speeds? Should not count brake exception as speed violation. We can exclude exceptions from straight speed check; but coverage includes row. Fine.\n\nNeed determine start exception only first 1.5s and maybe each forward phase after stop. Keep first 1.5s. \"phases identified before run\" runtime labels phase via row['phase'] maybe; tests rows no phase. Could support row.get('phase') start? We'll compute.\n\nStraight path geometry:\n```\ndef _point_at(path, along):\n```\nUse projection along reference; for row determine along. Find path point at along+1.5 using `path_point_at`. Compute chord between path point at along and along+1.5? Deviation of intermediate reference points from line connecting them. Also heading tangent. heading error = abs(remainder(row yaw - atan2(dy,dx))). yaw test 0.\n\nNo projected conflict: event conflict in [t, t+2.5]. Also guard risk events runtime. Fine.\n\nSpeed samples m/s from odom. Use row speed_mps; if None => data missing -> failures 'data'. Test missing? not.\n\nRows can have `phase` from runtime. Use row phase maybe 'start'/'goal'. We'll add runtime columns.\n\nNow runtime integration in Audit:\n- store `reference_path`: path data. In Audit.save derive from self.plans. Need phases identified before run: currently phase set outbound. Add `reference_path` captured from plan before encounter. At `go` start, plans collected. `audit.plans` reset at case start then setup home plan recorded. Need reference path before encounter = last outbound plan at or before onset. `proactive_metrics` could use plans and rows; simpler in save:\n```\noutbound=[p for p in self.plans if p['phase']=='outbound']\nreference=outbound[0]['points'] if outbound else None\n```\nBut outbound first plan after goal sent (before person activation for opposing; activated before go though). \"trước encounter\" plan soon after go, before person reaches. okay. For crossing, activation triggered at x<=7.1; reference plan after go includes. Use first outbound plan. Better capture plan with minimum sim_s among outbound. Use `min(...)`.\n- metrics: `pm=proactive_metrics(rows, reference)`; `sa=speed_audit(rows, reference, events)`.\n- events from collision states: states action_type !=0? Need avoid wrong mapping. Build events:\n```\nevents=[{'sim_s':s['sim_s'],'kind':'brake'} for s in self.states if s.get('action_type') not in (0,None)]\nevents += [{'sim_s':v.get('stamp') or ...?,'kind':'brake'} ...]\n```\nguard_states may have time? guard callback value maybe no sim_s. Existing guard value has maybe? We saw speed_guard_states final limit_mps, risk. Could include rows times? Not safe. Use collision states only. Also rotation from nav_w rows? speed_audit can detect `abs(row.get('nav_w') or 0) > threshold` as turning, but tests don't. Runtime rows have nav_w. Add turning exception if abs(nav_w)>0.2 and nav_v<.05? Spec rotation while stop. But don't relax crawl broadly: only when RotationShim/recovery spinning confirmed. Hard to confirm. Use collision states and explicit row `rotation` maybe. Leave.\n\n- `data['proactive']=pm`, `data['speed']=sa`.\n- `data['proactive_pass']=pm['pass']`, `speed_pass`.\n- `mppi_selection_messages=sum(v.get('controller')=='FollowPath'...)` replace DynamicAvoidance per task.\n- `clearance_pass` should incorporate contact telemetry already.\n- `avoidance_pass` uses clearance_pass, perception_pass, proxy_travel_m>.3 currently. Need add proactive_pass, speed_pass, contact? proactive includes contact telemetry. User says \"Không có contact telemetry/data thiếu => không PASS.\" Add `contact_telemetry_pass = metrics['contact_sensor_available']`. `avoidance_pass = ... and metrics['proactive_pass'] and metrics['speed_pass'] and contact...`.\n- But speed audit may fail actual runs due strictness and missing straight etc; that's intended? Could break existing runs but tests only Python. Harness acceptance should be strict.\n\n\"phases identified before run\": add row `phase` currently Audit.phase outbound. Need per-sample speed phase labels maybe computed in save. Speed audit results include phases. Maybe add `data['speed']['phases']`. Fine.\n\n- reference path before encounter: capture `self.reference_path` in Audit before phase outbound? Add attr; set in main after audit.attach and before go? Need planned path from Nav2. Plans only after go. Could set reference when first plan arrives during outbound. The first plan may be after person starts moving. For opposing, person enabled before go, so person starts at t=0 while robot begins; first plan shortly. Reference path \"before encounter\" is first outbound path. Good enough. Add in plan callback when phase outbound and not reference_path: set. Audit has self.reference_path; reset in attach/main. Use in save.\n```\nif self.topic and self.phase=='outbound' and not self.reference_path: self.reference_path=[[...]]\n```\nBut plans appended only if self.topic. Good.\nReset `audit.reference_path=None` in attach.\n\n- scenario extension. Add `stop`/`remove_after_s` args. Need decide behavior. For opposing stop: choose route endpoint near middle at e.g. (6.5, 11.025) and stop time computed by max speed. Instead truncate existing route at a point. Existing route from 3.2 to 7 length 3.8, duration 12.667 at .3 m/s (max .45). Stop after maybe 6s => distance 1.8 => x=5.0. Add metadata `stop_after_s` and waypoints to interpolate. Simpler:\n```\nif stop:\n   if case=='opposing':\n      duration=min(8., ...)\n      keys=[(0,3.2,11.025),(8.,5.1,11.025)]\n      data['stop_after_s']=8.\n```\nBut validate speed = 1.9/8=.2375 <=.45. Person stops at x=5.1, in corridor ahead of robot from home x=8? robot goes toward x lower, yes. But harness spawn check ensures route start >1.5 from robot and route >.8. okay.\nCould implement generic truncation from existing route at stop time:\n```\ndef _truncate(keys, stop_after):\n  travel=stop_after*max_speed*0.7? \n```\nToo much. Just adjust opposing keys when stop:\n`keys=[(0,3.2,11.025),(7.5,5.2,11.025)]` with speed .266. stop_after 7.5. Person stays at x=5.2.\nBut `max_speed_mps=.45` so actual plugin speed? It may take max speed unless waypoints timing dictates speed? Motion plugin likely uses waypoint times and max speed. Use route time 7.5. Fine.\n\n`remove_after_s` metadata only and validation >=0. Harness can schedule removal. Do we need implement harness removal? Task says scenarios regressions and harness; plan mentions scenario remove. Could add in main encounter loop: if case opposing and data.get('remove_after_s') and proxy active elapsed >= remove_after_s and not removed: rpc.remove; active_model=None; trigger removal; audit continues. This tests remove->Home perhaps task3. But test scenario only checks metadata. Minimal harness support is small. Need ensure cleanup active_model None. Add variable `removed_at`; inside loop:\n```\nif data.get('remove_after_s') is not None and not removed and proxy and proxy['elapsed']>=...:\n   rpc.call('remove',name=active_model); active_model=None; removed=True; entry['remove']={...}\n```\nBut if removed, `rpc.enable` irrelevant. For case clause. Fine.\n\nScenario `remove_after_s` parameter naming. Test calls `scenario('opposing',person=True,remove_after_s=2.)`. Validate negative raises. Add `validate` check.\n\nNeed ensure person opposing scenario: existing `person=True` and `stop=True` route endpoints. For `remove_after_s`, no stop unless passed. Test only metadata.\n\nShould `scenario('opposing', stop=True)` without person? allowed. Fine.\n\nNeed `stop_after_s` expected in test >0 and last waypoint time <= stop_after_s. Use stop_after_s=7.5, last time 7.5.\n\nTest for validate(scenario('opposing',remove_after_s=-1.)) raises. validate checks `remove_after_s is not None and <0`.\n\nNow implement helpers. Need avoid imports beyond math. test_dynamic_navigation already imports math. Add functions after circle_clearance perhaps.\n\nImplement robust.\n\nLet's write code.",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_fNeVIh6e3poA6ewHSKnk6838",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"path\": \"scripts/test_dynamic_navigation.py\", \"old\": \"def circle_clearance(robot,proxy,radius=.22):\\n    dx,dy=proxy['x']-robot['x'],proxy['y']-robot['y'];c,s=math.cos(robot['yaw']),math.sin(robot['yaw'])\\n    x,y=c*dx+s*dy,-s*dx+c*dy\\n    return math.hypot(max(abs(x)-.27,0.),max(abs(y)-.26,0.))-radius\", \"new\": \"def circle_clearance(robot,proxy,radius=.22):\\n    dx,dy=proxy['x']-robot['x'],proxy['y']-robot['y'];c,s=math.cos(robot['yaw']),math.sin(robot['yaw'])\\n    x,y=c*dx+s*dy,-s*dx+c*dy\\n    return math.hypot(max(abs(x)-.27,0.),max(abs(y)-.26,0.))-radius\\n\\n\\ndef _points(path):\\n    return [(p[0],p[1]) if isinstance(p,(list,tuple)) else (p['x'],p['y']) for p in path or []]\\n\\n\\ndef project_path(path,x,y):\\n    \\\"\\\"\\\"Return (along,signed_lateral) for nearest point on reference polyline.\\\"\\\"\\\"\\n    pts=_points(path)\\n    if len(pts)<2:return None\\n    best=None;base=0.\\n    for (ax,ay),(bx,by) in zip(pts,pts[1:]):\\n        dx,dy=bx-ax,by-ay;length=math.hypot(dx,dy)\\n        if length<=0:continue\\n        t=max(0.,min(1.,((x-ax)*dx+(y-ay)*dy)/(length*length)))\\n        px,py=ax+t*dx,ay+t*dy;lateral=(dx*(y-py)-dy*(x-px))/length\\n        distance=math.hypot(x-px,y-py)\\n        if best is None or distance<best[0]:best=(distance,base+t*length,lateral)\\n        base+=length\\n    return None if best is None else (best[1],best[2])\\n\\n\\ndef path_point(path,along):\\n    pts=_points(path);base=0.;last=None\\n    for (ax,ay),(bx,by) in zip(pts,pts[1:]):\\n        dx,dy=bx-ax,by-ay;length=math.hypot(dx,dy)\\n        if length>0 and along<=base+length:\\n            t=(along-base)/length;return (ax+t*dx,ay+t*dy,math.atan2(dy,dx))\\n        base+=length;last=(bx,by,math.atan2(dy,dx)) if length>0 else last\\n    return last\\n\\n\\ndef proactive_metrics(rows,reference_path,deadline=30.,person_radius=.25,footprint=.27,clearance=.10,conflict_lane=.60):\\n    \\\"\\\"\\\"Classify a proactive encounter from synchronized audit rows.\\n\\n    Person must still be ahead in the conflict lane when robot shifts >=0.20 m\\n    within 3 s of track onset. Person leaving the lane is not proactive success.\\n    Missing rows/contact telemetry or a late pass cannot PASS.\\n    \\\"\\\"\\\"\\n    failures=[];rows=list(rows or [])\\n    if not rows or len(_points(reference_path))<2:return {'pass':False,'failures':['data'],'data_complete':False,'contact_telemetry_available':False,'person_left_lane':False,'lateral_shift_m':None,'signed_shift_m':None,'pass_time_s':None}\\n    onset=next((r for r in rows if r.get('proxy_active')),None)\\n    if onset is None:return {'pass':False,'failures':['onset'],'data_complete':False,'contact_telemetry_available':any(r.get('contact_available') for r in rows),'person_left_lane':False,'lateral_shift_m':None,'signed_shift_m':None,'pass_time_s':None}\\n    t0=onset['sim_s'];shift_window=[r for r in rows if t0<=r['sim_s']<=t0+3.]\\n    robotic=[(r,project_path(reference_path,r['x'],r['y'])) for r in rows if t0<=r['sim_s']]\\n    robotic=[(r,p) for r,p in robotic if p is not None]\\n    person_onset=project_path(reference_path,onset['proxy_x'],onset['proxy_y'])\\n    ahead=person_onset is not None and person_onset[0]>robotic[0][1][0] if robotic else False\\n    if not ahead:failures.append('onset_ahead')\\n    shifts=[]\\n    for r,p in robotic:\\n        if r['sim_s']>t0+3.:break\\n        person=project_path(reference_path,r.get('proxy_x',onset['proxy_x']),r.get('proxy_y',onset['proxy_y']))\\n        if person and person[0]>p[0] and abs(person[1])<=conflict_lane:shifts.append(p[1])\\n    shift=max(shifts,key=abs) if shifts else 0.\\n    lateral=abs(shift)\\n    if lateral<.20:failures.append('lateral_shift')\\n    need=person_onset[0]+person_radius+footprint+clearance if person_onset else None\\n    passed=next(((r,p) for r,p in robotic if need is not None and p[0]>=need),None)\\n    pass_time=passed[0]['sim_s']-t0 if passed else None\\n    if passed is None or pass_time>deadline:failures.append('pass_deadline')\\n    left=False\\n    for r,p in robotic:\\n        if passed and r['sim_s']>passed[0]['sim_s']:break\\n        person=project_path(reference_path,r.get('proxy_x',onset['proxy_x']),r.get('proxy_y',onset['proxy_y']))\\n        if person and abs(person[1])>conflict_lane:left=True;break\\n    if left:failures.append('person_left_lane')\\n    contact_available=any(r.get('contact_available') for r in rows)\\n    contact_free=all((r.get('robot_contacts') or 0)==0 for r in rows)\\n    if not contact_available:failures.append('contact_telemetry')\\n    elif not contact_free:failures.append('contact')\\n    return {'pass':not failures,'failures':failures,'data_complete':True,'contact_telemetry_available':contact_available,'contact_free':contact_free,'onset_s':t0,'person_ahead':ahead,'lateral_shift_m':lateral,'signed_shift_m':shift,'pass_time_s':pass_time,'person_left_lane':left}\\n\\n\\ndef speed_audit(rows,reference_path,events=(),min_speed=.30,max_speed=.60,start_grace=1.5,goal_radius=.60):\\n    \\\"\\\"\\\"Declared speed phases; crawl/overspeed fail, straight needs 3 s coverage.\\\"\\\"\\\"\\n    rows=list(rows or []);failures=[]\\n    if not rows:return {'pass':False,'failures':['data'],'straight_longest_s':None,'straight_pass':False}\\n    if any(r.get('speed_mps') is None for r in rows):failures.append('data')\\n    events=list(events or []);brake_times=[e['sim_s'] for e in events if e.get('kind') in ('brake','stop','risk','collision')]\\n    conflict_times=[e['sim_s'] for e in events if e.get('kind')=='conflict']\\n    start=rows[0]['sim_s'];phases=[];straight=[]\\n    for r in rows:\\n        t=r['sim_s'];speed=r.get('speed_mps')\\n        if speed is not None and speed>max_speed+1e-9:failures.append('overspeed')\\n        exception='start' if t-start<=start_grace else None\\n        if exception is None and r.get('goal_distance_m') is not None and r['goal_distance_m']<=goal_radius:exception='goal'\\n        if exception is None and any(abs(t-b)<=.25 for b in brake_times):exception='brake'\\n        if exception is None and r.get('nav_w') is not None and abs(r['nav_w'])>.20 and (speed or 0.)<.05:exception='rotation'\\n        if exception is None and r.get('phase') in ('start','brake','stop','rotation','goal'):exception=r['phase']\\n        phases.append(exception or 'steady')\\n        if exception is None and speed is not None and speed<min_speed:failures.append('crawl')\\n        p=project_path(reference_path,r['x'],r['y']);ahead=path_point(reference_path,(p[0]+1.5) if p else 0)\\n        if not p or not ahead:continue\\n        near=path_point(reference_path,p[0]);pts=[path_point(reference_path,a) for a in (p[0]+i*.1 for i in range(16))]\\n        pts=[q for q in pts if q]\\n        chord=math.dist(near[:2],ahead[:2]) if near else 0.\\n        deviation=max((abs(math.hypot(q[0]-near[0],q[1]-near[1])*math.sin(math.atan2(q[1]-near[1],q[0]-near[0])-math.atan2(ahead[1]-near[1],ahead[0]-near[0]))) for q in pts),default=0.) if chord else 0.\\n        heading=abs(math.remainder(r['yaw']-ahead[2],2*math.pi))\\n        conflict=any(t<=c<=t+2.5 for c in conflict_times)\\n        if deviation<=.05 and heading<=.10 and not conflict:\\n            straight.append((t,speed,exception))\\n    longest=0.;begin=None;last=None;previous=None\\n    for t,speed,exception in straight:\\n        if previous is None or t-previous>.25:begin=t\\n        previous=t\\n        if exception is None:longest=max(longest,t-begin)\\n        last=t\\n    straight_pass=longest>=3. and all(s is None or min_speed<=s<=max_speed or e for t,s,e in straight)\\n    if longest<3.:failures.append('straight_coverage')\\n    if not straight_pass and longest>=3.:failures.append('straight_speed')\\n    return {'pass':not failures,'failures':sorted(set(failures)),'straight_longest_s':longest,'straight_pass':straight_pass,'phases':phases}\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 35.65927344100055
+  },
+  {
+    "turn": 11,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 46384,
+      "completion_tokens": 110,
+      "total_tokens": 46494,
+      "prompt_tokens_details": {
+        "cached_tokens": 44160
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 72
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "reasoning_content": "Tool enforces production writes only after failing test. We did run failing check (ImportError). But tool says write regression and run failing check before production changes—maybe it tracks last run? We ran. Maybe because edit is to production and check did fail but tool wants run_check again immediately? Let's run python to re-confirm RED, then edit.",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_1XaKL07QeKd9d9qFqVDG1021",
+          "type": "function",
+          "function": {
+            "name": "run_check",
+            "arguments": "{\"check\": \"python\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 1.903682547000244
+  }
+]

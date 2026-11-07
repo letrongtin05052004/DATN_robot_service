@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "task": "ONLY fix testmodule import/SDKfakes so native test can execute. Exact import from src import speech_timeline as st, remove badsys.path relativeAIADAM/src and import speech_timeline. FakeSynthesizer nowuses FakeSignal butclassmissing? Add minimal actualsignal connect/emit ifneeded. TestsetupSSML mustNamMinh notHoaiMy. Fake result duration timedelta(seconds=1), matching lastoffset800ms; expectedduration1000ms; wordcount expectedunique canonicalwordends not9aliases. Keepstrictvalidatorassertions and existingtests; don't weaken tests toacceptinvaliddata. No app edits. Exactsmallreplaceonly.",
+  "allowed_files": [
+    "AI ADAM/tests/test_round2_native_timing.py"
+  ],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        1
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_round2_native_timing.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 180
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

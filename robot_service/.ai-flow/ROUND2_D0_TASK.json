@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "task": "Extend RobotWebSocketServer.send_subtitle with optional timing=None keyword. Legacy payload stays identical when timing absent. Validate timing using src.speech_timeline.validate_timing(timing, final_text); attach ONLY its normalized non-None result. Do not mutate input. If language guard replaces text with OUTPUT_LANGUAGE_FALLBACK, discard original timing unconditionally, even if its numeric indices happen to fit fallback length. Invalid timing is omitted with a bounded fixed log reason, never raw payload.\nCreate tests/test_round2_timeline_delivery.py. Construct server via __new__, capture broadcast_sync (no socket/network). Cover valid schema version1/sourceazure/UTF16 ends/visemes/hash; invalid NaN/bool/out-of-duration/out-of-text/surrogate split/count limits/missing hash; original packet remains unchanged; language replacement with small end3 must omit timing; legacy missing timing payload unchanged. Use actual class name RobotWebSocketServer. READ-ONLY reference speech_timeline.py must NOT be edited. Its public API validate_timing(timing,text)->dict or None. Small diff only.",
+  "allowed_files": [
+    "AI ADAM/src/ws_server.py",
+    "AI ADAM/tests/test_round2_timeline_delivery.py",
+    "AI ADAM/src/speech_timeline.py"
+  ],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        7
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        7
+      ]
+    ],
+    "AI ADAM/src/ws_server.py": [
+      [
+        1,
+        45
+      ],
+      [
+        355,
+        399
+      ]
+    ],
+    "AI ADAM/src/speech_timeline.py": [
+      [
+        1,
+        20
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_round2_timeline_delivery.py",
+        "tests/test_round2_native_timing.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 180
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

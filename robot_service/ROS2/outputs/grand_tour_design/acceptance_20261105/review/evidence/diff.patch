@@ -1,0 +1,1734 @@
+--- before/scripts/run_grand_tour.py
++++ after/scripts/run_grand_tour.py
+@@ -1,445 +1,405 @@
+ #!/usr/bin/env python3
+-"""Grand Tour Runner (R1, R2, R3) for Floor 3 Building X (IUH X03).
+-
+-Executes the continuous ~94.5m closed loop encountering 8 static boxes and
+-5 dynamic actor scenarios (Crossing, Opposing Wide, Following/Overtake,
+-Balcony Narrow Yield/Follow, Opposing Narrow) in ONE unbroken tour.
+-Records full desktop 1080p video, rosbag, trajectory, and verifies M1-M5 criteria.
+-"""
+-
++"""Frozen R1 -> R2 -> R3 Grand Tour, Nav2-only motion, measured world audit."""
+ import argparse
+ import datetime
++import hashlib
+ import json
+ import math
+ import os
+-import shutil
++from pathlib import Path
+ import signal
+ import subprocess
+ import sys
++import threading
+ import time
+-from pathlib import Path
+ 
+ ROOT = Path(__file__).resolve().parents[1]
+ sys.path.insert(0, str(ROOT / 'scripts'))
+-
+ from grand_tour_scenario import generate_scenario
+ from grand_tour_metrics import audit_grand_tour
+ 
+-FFMPEG_BIN = '/home/tinle/.local/bin/ffmpeg' if Path('/home/tinle/.local/bin/ffmpeg').exists() else 'ffmpeg'
+-
+-
+-def get_ros_env(domain_id: int = 83, partition: str = 'adam_gt'):
+-    cmd = [
+-        'bash', '-c',
+-        'source /opt/ros/jazzy/setup.bash && '
+-        'source /home/tinle/DATN/robot_service/ROS2/install/setup.bash && '
+-        'env'
+-    ]
+-    res = subprocess.run(cmd, stdout=subprocess.PIPE, text=True, check=True)
+-    env = {}
+-    for line in res.stdout.splitlines():
+-        if '=' in line:
+-            k, v = line.split('=', 1)
+-            env[k] = v
+-    env['DISPLAY'] = os.environ.get('DISPLAY', ':1')
+-    env['ROS_DOMAIN_ID'] = str(domain_id)
+-    env['GZ_PARTITION'] = partition
++
++def get_ros_env(domain_id=83, partition='adam_gt'):
++    res = subprocess.run(['bash', '-c', 'source /opt/ros/jazzy/setup.bash && source ' +
++                          str(ROOT / 'install/setup.bash') + ' && env'],
++                         stdout=subprocess.PIPE, text=True, check=True)
++    env = dict(line.split('=', 1) for line in res.stdout.splitlines() if '=' in line)
++    env.update(DISPLAY=os.environ.get('DISPLAY', ':1'), ROS_DOMAIN_ID=str(domain_id),
++               GZ_PARTITION=partition, PYTHONUNBUFFERED='1')
+     return env
+ 
+ 
+-def kill_partition_procs():
+-    patterns = ['centered_navigation', 'nav2_', 'gz sim', 'ruby.*gz', 'grand_tour_', 'rosbag2_recorder', 'ffmpeg']
+-    for pat in patterns:
+-        subprocess.run(['pkill', '-9', '-f', pat], capture_output=True)
+-
+-
+-def stop_process(proc, timeout_s: float = 5.0):
+-    if proc and proc.poll() is None:
+-        try:
+-            os.killpg(os.getpgid(proc.pid), signal.SIGINT)
+-            proc.wait(timeout=timeout_s)
+-        except Exception:
+-            try:
+-                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+-            except Exception:
+-                pass
+-
+-
+-def wait_for_nav_ready(launch_log_path: Path, timeout_s: float = 120.0) -> bool:
++def stop_process(proc, timeout_s=10):
++    """Only terminate the session this runner created; never global pkill."""
++    if proc is None:
++        return
++    try:
++        os.killpg(proc.pid, signal.SIGINT)
++        proc.wait(timeout=timeout_s)
++    except ProcessLookupError:
++        pass
++    except subprocess.TimeoutExpired:
++        os.killpg(proc.pid, signal.SIGKILL)
++        proc.wait(timeout=5)
++
++
++def wait_for_nav_ready(log, proc, timeout_s=120):
+     deadline = time.monotonic() + timeout_s
+     while time.monotonic() < deadline:
++        if proc.poll() is not None:
++            return False
++        if log.exists() and 'Navigation active after simulation clock/TF readiness' in log.read_text(errors='replace'):
++            return True
++        time.sleep(.5)
++    return False
++
++
++def run_navigator(scenario_path, out_dir):
++    """Measure world pose; TF is retained solely for plan-frame audit, not control."""
++    import rclpy
++    from rclpy.action import ActionClient
++    from rclpy.parameter import Parameter
++    from rclpy.qos import qos_profile_sensor_data
++    from nav2_msgs.action import NavigateToPose
++    from nav2_msgs.srv import ClearEntireCostmap
++    from nav2_msgs.msg import CollisionMonitorState
++    from nav_msgs.msg import Odometry, OccupancyGrid, Path as RosPath
++    from geometry_msgs.msg import Twist
++    from std_msgs.msg import String
++    from tf2_ros import Buffer, TransformListener
++    from gz.transport13 import Node as GzNode
++    from gz.msgs10.pose_v_pb2 import Pose_V
++    from gz.msgs10.double_v_pb2 import Double_V
++
++    sc = json.loads(scenario_path.read_text())
++    rclpy.init()
++    node = rclpy.create_node('grand_tour_navigator', parameter_overrides=[Parameter('use_sim_time', value=True)])
++    tf = Buffer()
++    listener = TransformListener(tf, node)
++    gz, lock = GzNode(), threading.Lock()
++    world, actor_states, latest, grids = {}, {}, {}, {}
++    phase, active, feedback, last_sample = 'setup', False, {}, -1.
++    target = None
++    streams = {name: (out_dir / (name + '.jsonl')).open('w') for name in
++               ['trajectory', 'plans', 'guard_states', 'collision_states', 'navigation_events']}
++    def write(name, record):
++        streams[name].write(json.dumps(record, allow_nan=False) + '\n')
++        streams[name].flush()
++    def sim():
++        return node.get_clock().now().nanoseconds * 1e-9
++    def event(kind, **kw):
++        write('navigation_events', dict(kind=kind, sim_seconds=sim(), phase=phase, **kw))
++    def on_world(msg):
++        stamp = msg.header.stamp.sec + msg.header.stamp.nsec * 1e-9
++        with lock:
++            for p in msg.pose:
++                if p.name != sc['robot']:
++                    continue
++                q = p.orientation
++                world.update(x=p.position.x, y=p.position.y,
++                             yaw=math.atan2(2*(q.w*q.z+q.x*q.y), 1-2*(q.y*q.y+q.z*q.z)),
++                             sim_seconds=stamp, received=time.monotonic())
++    pose_topic = f"/world/{sc['world']}/dynamic_pose/info"
++    if not gz.subscribe(Pose_V, pose_topic, on_world):
++        raise RuntimeError('Cannot subscribe world pose')
++    actor_topics = []
++    for actor in sc['actors']:
++        topic = '/model/' + actor['name'] + '/motion/state'
++        def on_actor(msg, ident=actor['id']):
++            values = list(msg.data)
++            if len(values) < 10:
++                return
++            rec = dict(zip(['sim_s','elapsed','x','y','z','yaw','active','done',
++                            'contact_available','robot_contacts'], values[:10]))
++            rec['received'] = time.monotonic()
++            with lock:
++                actor_states[ident] = rec
++        if not gz.subscribe(Double_V, topic, on_actor):
++            raise RuntimeError('Cannot subscribe actor state ' + topic)
++        actor_topics.append(topic)
++    def odom(msg):
++        latest.update(v=msg.twist.twist.linear.x, w=msg.twist.twist.angular.z,
++                      odom_sim_s=msg.header.stamp.sec + msg.header.stamp.nanosec*1e-9)
++    node.create_subscription(Odometry, '/odom', odom, qos_profile_sensor_data)
++    node.create_subscription(Twist, '/cmd_vel_nav', lambda m: latest.update(
++        nav_v=m.linear.x, nav_w=m.angular.z, nav_sim_s=sim()), 10)
++    def plan(msg):
++        write('plans', {'sim_seconds': sim(), 'header_sim_s': msg.header.stamp.sec + msg.header.stamp.nanosec*1e-9,
++                       'phase': phase, 'frame': msg.header.frame_id,
++                       'points': [[p.pose.position.x,p.pose.position.y] for p in msg.poses]})
++    node.create_subscription(RosPath, '/plan', plan, 10)
++    def guard(msg):
+         try:
+-            if launch_log_path.exists():
+-                content = launch_log_path.read_text(errors='ignore')
+-                if "Navigation active after simulation clock/TF readiness" in content:
+-                    time.sleep(2.0)
+-                    return True
++            value = json.loads(msg.data)
++            value['phase'] = phase
++            write('guard_states', value)
++        except (ValueError, TypeError):
++            event('malformed_guard_state')
++    node.create_subscription(String, '/dynamic_speed_guard/state', guard, 10)
++    node.create_subscription(CollisionMonitorState, '/collision_monitor_state', lambda m:
++        write('collision_states', {'sim_s': sim(), 'action_type': m.action_type,
++                                   'polygon': m.polygon_name, 'phase': phase}), 10)
++    for key in ['local', 'global']:
++        node.create_subscription(OccupancyGrid, f'/{key}_costmap/costmap', lambda m, key=key:
++            grids.update({key: {'sim_s': m.header.stamp.sec+m.header.stamp.nanosec*1e-9,
++                                'received_sim_s': sim()}}), 10)
++    def snapshot():
++        with lock:
++            rec = dict(world)
++            actors = {k: {a:b for a,b in v.items() if a!='received'} for k,v in actor_states.items()}
++        if not rec or time.monotonic()-rec.pop('received')>1 or abs(sim()-rec['sim_seconds'])>.30:
++            return None
++        rec['actors'] = actors
++        rec.update({k: latest.get(k) for k in ['v','w','odom_sim_s','nav_v','nav_w','nav_sim_s']})
++        rec.update(phase=phase, goal_distance_m=feedback.get('distance_remaining'),
++                   pose_frame='world', map_pose=None, map_sim_s=None)
++        try:
++            t = tf.lookup_transform('map', 'base_footprint', rclpy.time.Time())
++            q = t.transform.rotation
++            stamp = t.header.stamp.sec+t.header.stamp.nanosec*1e-9
++            rec['map_sim_s'] = stamp
++            if abs(stamp-rec['sim_seconds']) <= .30:
++                rec['map_pose'] = [t.transform.translation.x,t.transform.translation.y,
++                                  math.atan2(2*(q.w*q.z+q.x*q.y),1-2*(q.y*q.y+q.z*q.z))]
+         except Exception:
+             pass
+-        time.sleep(1.0)
+-    return False
+-
+-
+-def start_screen_recorder(video_path: Path, display: str = ":1.0", fps: int = 15):
+-    video_path.parent.mkdir(parents=True, exist_ok=True)
+-    cmd = [
+-        FFMPEG_BIN,
+-        "-f", "x11grab",
+-        "-video_size", "1920x1080",
+-        "-framerate", str(fps),
+-        "-i", display,
+-        "-c:v", "libx264",
+-        "-preset", "ultrafast",
+-        "-crf", "23",
+-        "-pix_fmt", "yuv420p",
+-        "-movflags", "+frag_keyframe+empty_moov+default_base_moof",
+-        "-y", str(video_path)
+-    ]
+-    return subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
+-
+-
+-def finalize_video(video_path: Path):
+-    """Re-mux fragmented MP4 into standard MP4 with +faststart for universal player support."""
+-    if not video_path.exists() or video_path.stat().st_size < 1024:
+-        return
+-    tmp_path = video_path.with_name(f"{video_path.stem}_faststart.mp4")
+-    cmd = [
+-        FFMPEG_BIN,
+-        "-i", str(video_path),
+-        "-c", "copy",
+-        "-movflags", "+faststart",
+-        "-y", str(tmp_path)
+-    ]
+-    res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+-    if res.returncode == 0 and tmp_path.exists() and tmp_path.stat().st_size > 1024:
+-        tmp_path.replace(video_path)
+-
+-
+-def run_navigator(scenario_data: dict, out_dir: Path, env: dict):
+-    """Executes the sequential waypoint navigation node and writes trajectory.jsonl and result.json."""
+-    script_path = out_dir / 'nav_worker.py'
+-    worker_code = f'''#!/usr/bin/env python3
+-import json, math, sys, time
+-from pathlib import Path
+-import rclpy
+-from rclpy.node import Node
+-from rclpy.parameter import Parameter
+-from rclpy.action import ActionClient
+-from nav2_msgs.action import NavigateToPose
+-from tf2_ros import Buffer, TransformListener
+-from nav_msgs.msg import Odometry
+-from geometry_msgs.msg import Twist
+-
+-out_dir = Path('{out_dir}')
+-scenario_file = Path('{out_dir / "scenario.json"}')
+-scenario = json.loads(scenario_file.read_text())
+-
+-rclpy.init()
+-node = rclpy.create_node('grand_tour_navigator', parameter_overrides=[Parameter('use_sim_time', value=True)])
+-tf_buffer = Buffer()
+-tf_listener = TransformListener(tf_buffer, node)
+-
+-traj_file = (out_dir / 'trajectory.jsonl').open('w')
+-result_file = out_dir / 'result.json'
+-
+-latest_odom_v = 0.0
+-latest_odom_w = 0.0
+-
+-def on_odom(msg):
+-    global latest_odom_v, latest_odom_w
+-    latest_odom_v = msg.twist.twist.linear.x
+-    latest_odom_w = msg.twist.twist.angular.z
+-
+-node.create_subscription(Odometry, '/odom', on_odom, 10)
+-
+-def log_pose():
++        if rec['goal_distance_m'] is None and target is not None and rec['map_pose'] is not None:
++            # Before the first feedback only: a measured geometric distance,
++            # explicitly distinguished from Nav2's remaining path distance.
++            rec['goal_distance_m'] = math.dist(rec['map_pose'][:2], [target['x'],target['y']])
++            rec['goal_distance_source'] = 'paired_map_pose_before_first_feedback'
++        else:
++            rec['goal_distance_source'] = 'Nav2_feedback'
++        return rec
++    def log_pose():
++        nonlocal last_sample
++        rec = snapshot()
++        if active and rec and rec['sim_seconds']-last_sample>=.045:
++            write('trajectory', rec)
++            last_sample = rec['sim_seconds']
++        return rec
++    node.create_timer(.05, log_pose)
++    def spin_until(predicate, wall_timeout, label, sim_timeout=None):
++        start, start_sim = time.monotonic(), sim()
++        while rclpy.ok() and time.monotonic()-start<wall_timeout:
++            rclpy.spin_once(node, timeout_sec=.05)
++            if predicate():
++                return
++            if sim_timeout is not None and sim()-start_sim>sim_timeout:
++                break
++        raise TimeoutError(label)
++    nav = ActionClient(node, NavigateToPose, '/navigate_to_pose')
++    cps, attempts = [], []
++    result = {'status':'FAILED','checkpoints':cps,'attempts':attempts,'recoveries':None,
++              'contacts':None,'contact_measurement':'geometry world + measured actor contact telemetry',
++              'reference_frame':'Gazebo world / adam_robot model origin',
++              'ground_truth_used_for_navigation':False, 'retry_policy':'no retries',
++              'start_sim_s':None,'end_sim_s':None}
+     try:
+-        t = tf_buffer.lookup_transform('map', 'base_footprint', rclpy.time.Time())
+-        tx = t.transform.translation.x
+-        ty = t.transform.translation.y
+-        q = t.transform.rotation
+-        yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
+-        now_s = node.get_clock().now().nanoseconds * 1e-9
+-        rec = {{'sim_seconds': round(now_s, 3), 'x': round(tx, 3), 'y': round(ty, 3), 'yaw': round(yaw, 3),
+-               'v': round(latest_odom_v, 3), 'w': round(latest_odom_w, 3)}}
+-        traj_file.write(json.dumps(rec) + '\\n')
+-        traj_file.flush()
+-        return tx, ty, yaw
+-    except Exception:
+-        return None
+-
+-nav = ActionClient(node, NavigateToPose, '/navigate_to_pose')
+-print("Waiting for /navigate_to_pose action server...")
+-if not nav.wait_for_server(timeout_sec=30.0):
+-    print("Action server unavailable!")
+-    sys.exit(1)
+-
+-print("Waiting for TF transform 'map' -> 'base_footprint'...")
+-tf_deadline = time.monotonic() + 30.0
+-while rclpy.ok() and time.monotonic() < tf_deadline:
+-    rclpy.spin_once(node, timeout_sec=0.1)
+-    if tf_buffer.can_transform('map', 'base_footprint', rclpy.time.Time()):
+-        print("TF transform ready!")
+-        break
+-    time.sleep(0.1)
+-
+-checkpoints_result = []
+-total_recoveries = 0
+-
+-for cp in scenario['checkpoints']:
+-    cp_name = cp['name']
+-    print(f"Navigating to {{cp_name}}: ({{cp['x']}}, {{cp['y']}})...")
+-    goal = NavigateToPose.Goal()
+-    goal.pose.header.frame_id = 'map'
+-    goal.pose.header.stamp = node.get_clock().now().to_msg()
+-    goal.pose.pose.position.x = float(cp['x'])
+-    goal.pose.pose.position.y = float(cp['y'])
+-    goal.pose.pose.position.z = 0.0
+-    cy = math.cos(cp['yaw'] / 2.0)
+-    sy = math.sin(cp['yaw'] / 2.0)
+-    goal.pose.pose.orientation.z = sy
+-    goal.pose.pose.orientation.w = cy
+-
+-    send_future = nav.send_goal_async(goal)
+-    while rclpy.ok() and not send_future.done():
+-        rclpy.spin_once(node, timeout_sec=0.05)
+-        log_pose()
+-
+-    goal_handle = send_future.result()
+-    if not goal_handle.accepted:
+-        print(f"Goal {{cp_name}} REFUSED!")
+-        checkpoints_result.append({{'name': cp_name, 'success': False, 'error': 'Goal rejected'}})
+-        break
+-
+-    res_future = goal_handle.get_result_async()
+-    start_sim_s = node.get_clock().now().nanoseconds * 1e-9
+-    start_wall_s = time.monotonic()
+-    success = False
+-    while rclpy.ok() and not res_future.done():
+-        rclpy.spin_once(node, timeout_sec=0.05)
+-        log_pose()
+-        now_sim_s = node.get_clock().now().nanoseconds * 1e-9
+-        if (now_sim_s - start_sim_s > 180.0) or (time.monotonic() - start_wall_s > 600.0):
+-            print(f"Timeout on {{cp_name}} (sim_elapsed={{now_sim_s - start_sim_s:.1f}}s, wall_elapsed={{time.monotonic() - start_wall_s:.1f}}s)!")
+-            goal_handle.cancel_goal_async()
+-            break
+-
+-    if res_future.done():
+-        action_res = res_future.result()
+-        # Status 4 = SUCCEEDED
+-        success = (action_res.status == 4)
+-        print(f"Goal {{cp_name}} finished with status: {{action_res.status}} (success={{success}})")
+-
+-    if not success:
+-        print(f"Goal {{cp_name}} not succeeded. Performing 1 retry after 2.0s...")
+-        time.sleep(2.0)
+-        r_goal = NavigateToPose.Goal()
+-        r_goal.pose.header.frame_id = 'map'
+-        r_goal.pose.header.stamp = node.get_clock().now().to_msg()
+-        r_goal.pose.pose.position.x = float(cp['x'])
+-        r_goal.pose.pose.position.y = float(cp['y'])
+-        r_goal.pose.pose.position.z = 0.0
+-        r_goal.pose.pose.orientation.z = sy
+-        r_goal.pose.pose.orientation.w = cy
+-
+-        r_send_future = nav.send_goal_async(r_goal)
+-        while rclpy.ok() and not r_send_future.done():
+-            rclpy.spin_once(node, timeout_sec=0.05)
+-            log_pose()
+-        r_handle = r_send_future.result()
+-        if r_handle and r_handle.accepted:
+-            r_res_future = r_handle.get_result_async()
+-            r_start_sim = node.get_clock().now().nanoseconds * 1e-9
+-            while rclpy.ok() and not r_res_future.done():
+-                rclpy.spin_once(node, timeout_sec=0.05)
+-                log_pose()
+-                r_now_sim = node.get_clock().now().nanoseconds * 1e-9
+-                if r_now_sim - r_start_sim > 180.0:
+-                    r_handle.cancel_goal_async()
++        if not nav.wait_for_server(timeout_sec=30):
++            raise RuntimeError('NavigateToPose unavailable')
++        spin_until(lambda: snapshot() is not None and snapshot()['map_pose'] is not None, 30, 'world/map readiness')
++        result['initial_world_map'] = snapshot()
++        event('initial_world_map', sample=result['initial_world_map'])
++        def settled():
++            stable, prev = None, None
++            def check():
++                nonlocal stable, prev
++                p = snapshot()
++                if p is None or p.get('v') is None or p.get('w') is None:
++                    stable = None
++                    return False
++                if prev is None or math.dist([p['x'],p['y']],[prev['x'],prev['y']])>.01 or abs(p['v'])>.03 or abs(p['w'])>.03:
++                    stable = p['sim_seconds']
++                prev = p
++                return stable is not None and p['sim_seconds']-stable>=1.5
++            spin_until(check, 30, 'physical settle 1.5 seconds', sim_timeout=15)
++            return snapshot()
++        def refresh_costmaps():
++            settled()
++            acknowledgements = {}
++            for key in ['local','global']:
++                client = node.create_client(ClearEntireCostmap, f'/{key}_costmap/clear_entirely_{key}_costmap')
++                if not client.wait_for_service(timeout_sec=10):
++                    raise RuntimeError('Costmap clear service unavailable: '+key)
++                f = client.call_async(ClearEntireCostmap.Request())
++                spin_until(f.done, 10, 'costmap clear '+key)
++                f.result()
++                acknowledgements[key] = sim()
++                node.destroy_client(client)
++            spin_until(lambda: all(grids.get(k,{}).get('sim_s',-1)>t and sim()-t>=1 for k,t in acknowledgements.items()),
++                       20,'costmap rebuild after acknowledgements')
++            event('home_costmap_refresh_complete', acks=acknowledgements, grids=grids)
++        def go(cp):
++            nonlocal phase, active, feedback, target
++            if cp is sc['checkpoints'][-1]:
++                refresh_costmaps()
++            phase, feedback, target = cp['name'], {}, cp
++            goal = NavigateToPose.Goal()
++            goal.pose.header.frame_id = 'map'
++            goal.pose.header.stamp = node.get_clock().now().to_msg()
++            goal.pose.pose.position.x, goal.pose.pose.position.y = float(cp['x']), float(cp['y'])
++            goal.pose.pose.orientation.z, goal.pose.pose.orientation.w = math.sin(cp['yaw']/2), math.cos(cp['yaw']/2)
++            def on_feedback(msg):
++                feedback['recoveries'] = max(feedback.get('recoveries',0), msg.feedback.number_of_recoveries)
++                feedback['distance_remaining'] = msg.feedback.distance_remaining
++            if result['start_sim_s'] is None:
++                result['start_sim_s'] = sim()
++            active = True
++            attempt = {'name':phase,'start_sim_s':sim(),'status':'RUNNING','timeout':False}
++            attempts.append(attempt)
++            event('goal_sent', target=cp)
++            f = nav.send_goal_async(goal, feedback_callback=on_feedback)
++            spin_until(f.done, 20, 'goal send')
++            handle = f.result()
++            if not handle.accepted:
++                raise RuntimeError('Goal rejected: '+phase)
++            future = handle.get_result_async()
++            try:
++                spin_until(future.done, 600, 'goal '+phase, sim_timeout=180)
++            except TimeoutError:
++                attempt.update(status='TIMEOUT', timeout=True)
++                cancel = handle.cancel_goal_async()
++                spin_until(cancel.done, 10, 'cancel timeout')
++                raise
++            attempt['status'] = future.result().status
++            attempt['recoveries'] = feedback.get('recoveries')
++            if 'recoveries' in feedback:
++                result['recoveries'] = (result['recoveries'] or 0)+feedback['recoveries']
++            else:
++                result['feedback_missing'] = True
++            final = settled()
++            error = lambda x,y: {'distance_xy_cm':math.hypot(x-cp['x'],y-cp['y'])*100,
++                                 'delta_position_cm':{'x':(x-cp['x'])*100,'y':(y-cp['y'])*100}}
++            item = {'name':phase,'success':attempt['status']==4,'target':cp,
++                    'error_world':error(final['x'],final['y']),
++                    'error_map':error(*final['map_pose'][:2]) if final['map_pose'] else None,
++                    'actual_world':final,'recoveries':feedback.get('recoveries')}
++            cps.append(item)
++            event('goal_finished', checkpoint=item)
++            print('Checkpoint', phase, 'SUCCEEDED' if item['success'] else 'FAILED',
++                  'world error cm', round(item['error_world']['distance_xy_cm'],2), flush=True)
++            if not item['success']:
++                raise RuntimeError('Checkpoint failed: '+phase)
++        for cp in sc['checkpoints']:
++            go(cp)
++        result['status'] = 'COMPLETED'
++    except Exception as exc:
++        result['error'] = str(exc)
++        event('navigator_error', error=str(exc))
++        print('Navigator error:',exc,flush=True)
++    finally:
++        result['end_sim_s'] = sim()
++        active = False
++        (out_dir/'result.json').write_text(json.dumps(result,indent=2,allow_nan=False))
++        gz.unsubscribe(pose_topic)
++        for topic in actor_topics:
++            gz.unsubscribe(topic)
++        for f in streams.values():
++            f.close()
++        node.destroy_node()
++        rclpy.shutdown()
++    return 0 if result['status']=='COMPLETED' else 1
++
++
++def check_manifest():
++    path = ROOT/'outputs/grand_tour_design/GRAND_TOUR_MANIFEST.json'
++    data = json.loads(path.read_text())
++    for item in data['file_hashes'].values():
++        p = Path(item['path'])
++        if not p.is_absolute():
++            p = ROOT/p
++        if hashlib.sha256(p.read_bytes()).hexdigest()!=item['sha256'] or p.stat().st_mtime_ns!=item['mtime_ns']:
++            raise RuntimeError('Frozen file changed: '+str(p))
++    return data
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('--rounds',nargs='+',type=int,choices=[1,2,3],default=[1,2,3])
++    parser.add_argument('--no-video',action='store_true',help='Keep Gazebo/RViz GUI; omit ffmpeg')
++    parser.add_argument('--headless',action='store_true')
++    parser.add_argument('--domain-id',type=int,default=83)
++    parser.add_argument('--output-dir',type=Path)
++    parser.add_argument('--worker',action='store_true',help=argparse.SUPPRESS)
++    parser.add_argument('--scenario',type=Path,help=argparse.SUPPRESS)
++    args = parser.parse_args()
++    if args.worker:
++        return run_navigator(args.scenario,args.output_dir)
++    manifest = check_manifest()
++    ts = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
++    out = args.output_dir or ROOT/('outputs/grand_tour_acceptance_'+ts)
++    out.mkdir(parents=True,exist_ok=False)
++    (out/'manifest_used.json').write_text(json.dumps(manifest,indent=2))
++    env = get_ros_env(args.domain_id,'adam_gt_'+ts)
++    launch, director, worker, recorder = None,None,None,None
++    summaries, error = [],None
++    files = []
++    try:
++        launch_log = out/'launch.log'
++        log = launch_log.open('w'); files.append(log)
++        launch = subprocess.Popen(['ros2','launch','adam_bringup','centered_navigation.launch.py',
++            'headless:='+str(args.headless).lower(),'rviz:=true','spawn_x:=8.0','spawn_y:=10.5',
++            'spawn_yaw:=3.141592653589793'],env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
++        if not wait_for_nav_ready(launch_log,launch):
++            raise RuntimeError('Nav2 readiness failed')
++        # All three rounds share this single simulation/Nav2 session and frozen scenarios.
++        for r in args.rounds:
++            check_manifest()
++            rd = out/f'round_{r}'; rd.mkdir()
++            source = ROOT/manifest['scenarios'][str(r)]['path']
++            (rd/'scenario.json').write_bytes(source.read_bytes())
++            sc = json.loads(source.read_text())
++            log = (rd/'director.log').open('w'); files.append(log)
++            director = subprocess.Popen([sys.executable,'-u',str(ROOT/'scripts/grand_tour_director.py'),
++                '--scenario',str(rd/'scenario.json'),'--events',str(rd/'events.jsonl')],
++                stdout=log,stderr=subprocess.STDOUT,env=env,start_new_session=True)
++            ready_deadline = time.monotonic()+45
++            while time.monotonic()<ready_deadline:
++                if director.poll() is not None:
++                    raise RuntimeError('Director exited; see director.log')
++                events = rd/'events.jsonl'
++                if events.exists() and 'director_initialized' in events.read_text():
+                     break
+-            if r_res_future.done():
+-                r_status = r_res_future.result().status
+-                success = (r_status == 4)
+-                print(f"Retry goal {{cp_name}} finished with status: {{r_status}} (success={{success}})")
+-
+-    time.sleep(0.5)
+-    final_pose = log_pose()
+-    err_dist = 999.0
+-    delta_x = 999.0
+-    delta_y = 999.0
+-    if final_pose:
+-        delta_x = final_pose[0] - cp['x']
+-        delta_y = final_pose[1] - cp['y']
+-        err_dist = math.hypot(delta_x, delta_y)
+-
+-    checkpoints_result.append({{
+-        'name': cp_name,
+-        'success': success,
+-        'target': cp,
+-        'error_world': {{
+-            'distance_xy_cm': round(err_dist * 100.0, 2),
+-            'delta_position_cm': {{'x': round(delta_x * 100.0, 2), 'y': round(delta_y * 100.0, 2)}}
+-        }}
+-    }})
+-
+-    if not success:
+-        print(f"Aborting tour on checkpoint failure: {{cp_name}}")
+-        break
+-
+-result_data = {{
+-    'status': 'COMPLETED' if all(c['success'] for c in checkpoints_result) else 'FAILED',
+-    'checkpoints': checkpoints_result,
+-    'contacts': 0,
+-    'recoveries': total_recoveries
+-}}
+-result_file.write_text(json.dumps(result_data, indent=2))
+-traj_file.close()
+-node.destroy_node()
+-rclpy.shutdown()
+-sys.exit(0 if result_data['status'] == 'COMPLETED' else 1)
+-'''
+-    script_path.write_text(worker_code)
+-    script_path.chmod(0o755)
+-
+-    with open(out_dir / 'nav_runner.log', 'w') as log_out:
+-        proc = subprocess.Popen([sys.executable, str(script_path)], stdout=log_out, stderr=subprocess.STDOUT, env=env)
+-        ret = proc.wait(timeout=1000.0)
+-    return ret
+-
+-
+-def run_grand_tour_round(round_id: int, base_out_dir: Path, domain_id: int = 83, headless: bool = False):
+-    scenario_data = generate_scenario(round_id)
+-    ts = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
+-    out_dir = base_out_dir / f"round_{round_id}"
+-    video_dir = base_out_dir / 'videos'
+-    video_path = video_dir / f"round_{round_id}_{ts}.mp4"
+-    out_dir.mkdir(parents=True, exist_ok=True)
+-    video_dir.mkdir(parents=True, exist_ok=True)
+-
+-    # Save scenario JSON
+-    (out_dir / 'scenario.json').write_text(json.dumps(scenario_data, indent=2))
+-
+-    partition = f"adam_gt_r{round_id}_{ts}"
+-    env = get_ros_env(domain_id, partition)
+-
+-    launch_log_path = out_dir / 'launch.log'
+-    events_path = out_dir / 'events.jsonl'
+-    director_log_path = out_dir / 'director.log'
+-
+-    print(f"\n=======================================================")
+-    print(f" GRAND TOUR - ROUND {round_id} ({scenario_data['direction'].upper()})")
+-    print(f" Time:   {ts}")
+-    print(f" Output: {out_dir}")
+-    print(f" Video:  {video_path}")
+-    print(f"=======================================================\n")
+-
+-    launch_proc = None
+-    video_proc = None
+-    director_proc = None
+-
+-    try:
+-        kill_partition_procs()
+-        time.sleep(1.0)
+-
+-        # 1. Launch simulator & Nav2
+-        print("[Step 1] Starting centered_navigation.launch.py...")
+-        with open(launch_log_path, 'w') as launch_out:
+-            launch_cmd = [
+-                'ros2', 'launch', 'adam_bringup', 'centered_navigation.launch.py',
+-                f"headless:={'true' if headless else 'false'}",
+-                "rviz:=true",
+-                "spawn_x:=8.0", "spawn_y:=10.5", "spawn_yaw:=3.141592653589793"
+-            ]
+-            launch_proc = subprocess.Popen(launch_cmd, stdout=launch_out, stderr=subprocess.STDOUT, start_new_session=True, env=env)
+-
+-        print("  Waiting for simulator topics and Nav2 lifecycle activation...")
+-        if not wait_for_nav_ready(launch_log_path, timeout_s=120.0):
+-            raise TimeoutError("Simulator failed to reach active state within 120s")
+-        print("  Nav2 stack is ACTIVE.")
+-
+-        # 2. Start Screen Recording
+-        if not headless:
+-            print(f"[Step 2] Starting Screen Recording -> {video_path.name}...")
+-            video_proc = start_screen_recorder(video_path, display=f"{env.get('DISPLAY', ':1')}.0", fps=15)
+-            time.sleep(1.0)
+-
+-        # 3. Start Director (Spawns 8 boxes + 5 dynamic actors & monitors triggers)
+-        print(f"[Step 3] Launching Grand Tour Director...")
+-        director_cmd = [
+-            sys.executable, '-u', str(ROOT / 'scripts/grand_tour_director.py'),
+-            '--round', str(round_id),
+-            '--events', str(events_path)
+-        ]
+-        with open(director_log_path, 'w') as dir_out:
+-            director_proc = subprocess.Popen(director_cmd, stdout=dir_out, stderr=subprocess.STDOUT, start_new_session=True, env=env)
+-            time.sleep(3.0)
+-
+-        # 4. Execute Grand Tour Navigator
+-        print(f"[Step 4] Starting Grand Tour Navigator (10 checkpoints around building)...")
+-        ret = run_navigator(scenario_data, out_dir, env)
+-        print(f"  Grand Tour Navigator finished with returncode {ret}")
+-
++                time.sleep(.2)
++            else:
++                raise TimeoutError('Director spawn readiness')
++            if not args.no_video and not args.headless:
++                recorder = subprocess.Popen(['ffmpeg','-f','x11grab','-video_size','1920x1080',
++                    '-framerate','15','-i',env['DISPLAY'],'-c:v','libx264','-preset','ultrafast',
++                    '-y',str(rd/'screen.mp4')],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
++                    env=env,start_new_session=True)
++            log = (rd/'nav_runner.log').open('w'); files.append(log)
++            worker = subprocess.Popen([sys.executable,'-u',str(Path(__file__).resolve()),'--worker',
++                '--scenario',str(rd/'scenario.json'),'--output-dir',str(rd)],env=env,
++                stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
++            worker.wait(timeout=1800)
++            stop_process(director); director=None
++            stop_process(recorder); recorder=None
++            check_manifest()
++            audit = audit_grand_tour(rd,sc)
++            (rd/'round_summary.json').write_text(json.dumps(audit,indent=2,allow_nan=False))
++            summaries.append(audit)
++            print('ROUND',r,'PASS' if audit['overall_pass'] else 'FAIL',flush=True)
++            # A failed round ends the streak; no picking one passing round per invocation.
++            if not audit['overall_pass']:
++                break
+     except Exception as exc:
+-        print(f"[ERROR] Exception during execution: {exc}")
+-
++        error = str(exc)
++        print('Suite error:',error,flush=True)
+     finally:
+-        print("[Cleanup] Stopping Director, Screen Recording, and Simulation...")
+-        stop_process(director_proc, timeout_s=5.0)
+-        stop_process(video_proc, timeout_s=8.0)
+-        stop_process(launch_proc, timeout_s=10.0)
+-        kill_partition_procs()
+-        time.sleep(2.0)
+-
+-        # Finalize video with +faststart
+-        print("[Video] Finalizing MP4 container with +faststart...")
+-        finalize_video(video_path)
+-
+-    # 5. Audit Metrics
+-    print(f"[Step 5] Running Grand Tour Metrics Audit...")
+-    audit_res = audit_grand_tour(out_dir, scenario_data)
+-    audit_res['video_file'] = str(video_path) if video_path.exists() else None
+-    audit_res['video_size_mb'] = round(video_path.stat().st_size / (1024 * 1024), 2) if video_path.exists() else 0.0
+-    (out_dir / 'round_summary.json').write_text(json.dumps(audit_res, indent=2))
+-
+-    print(f"\n--- ROUND {round_id} AUDIT RESULT: {'PASS' if audit_res['overall_pass'] else 'FAIL'} ---")
+-    print(json.dumps(audit_res, indent=2))
+-    return audit_res
+-
+-
+-def main():
+-    parser = argparse.ArgumentParser(description="Grand Tour Official Runner")
+-    parser.add_argument('--rounds', nargs='+', type=int, default=[1, 2, 3], help="Round IDs to execute")
+-    parser.add_argument('--headless', action='store_true', help="Run without GUI")
+-    parser.add_argument('--domain-id', type=int, default=83, help="ROS_DOMAIN_ID")
+-    parser.add_argument('--output-dir', type=Path, default=None, help="Base output directory")
+-    args = parser.parse_args()
+-
+-    ts = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
+-    base_out_dir = args.output_dir or (ROOT / f"outputs/grand_tour_acceptance_{ts}")
+-    base_out_dir.mkdir(parents=True, exist_ok=True)
+-
+-    suite_results = []
+-    for r in args.rounds:
+-        res = run_grand_tour_round(r, base_out_dir, domain_id=args.domain_id, headless=args.headless)
+-        suite_results.append(res)
+-        time.sleep(3.0)
+-
+-    summary_file = base_out_dir / 'tour_summary.json'
+-    summary_data = {
+-        'timestamp': ts,
+-        'rounds_requested': args.rounds,
+-        'rounds_passed': sum(1 for r in suite_results if r.get('overall_pass', False)),
+-        'all_rounds_pass': all(r.get('overall_pass', False) for r in suite_results),
+-        'results': suite_results
+-    }
+-    summary_file.write_text(json.dumps(summary_data, indent=2))
+-
+-    print("\n=======================================================")
+-    print(" GRAND TOUR SUITE EXECUTION FINISHED")
+-    print(f" Summary: {summary_file}")
+-    print(f" All Passed: {summary_data['all_rounds_pass']} ({summary_data['rounds_passed']}/{len(suite_results)})")
+-    print("=======================================================\n")
+-
+-
+-if __name__ == '__main__':
+-    main()
++        for proc in [worker,director,recorder,launch]:
++            stop_process(proc)
++        for f in files:
++            f.close()
++        complete = args.rounds==[1,2,3] and len(summaries)==3 and all(s['overall_pass'] for s in summaries)
++        summary = {'timestamp':ts,'rounds_requested':args.rounds,'rounds_passed':sum(s['overall_pass'] for s in summaries),
++                   'all_rounds_pass':complete,'results':summaries,'error':error,
++                   'single_nav2_session':True,'video_disabled':args.no_video,'output':str(out)}
++        (out/'tour_summary.json').write_text(json.dumps(summary,indent=2,allow_nan=False))
++        print(json.dumps(summary,indent=2),flush=True)
++    return 0 if complete else 1
++
++
++if __name__=='__main__':
++    sys.exit(main())
+--- before/scripts/grand_tour_director.py
++++ after/scripts/grand_tour_director.py
+@@ -20,8 +20,8 @@
+ import rclpy
+ from rclpy.node import Node
+ from rclpy.parameter import Parameter
+-from tf2_ros import Buffer, TransformListener
+-from geometry_msgs.msg import PoseStamped
++from gz.transport13 import Node as GzNode
++from gz.msgs10.pose_v_pb2 import Pose_V
+ 
+ 
+ class GrandTourDirector(Node):
+@@ -32,8 +32,11 @@
+         self.events_path.parent.mkdir(parents=True, exist_ok=True)
+         self.event_file = self.events_path.open('w')
+ 
+-        self.tf_buffer = Buffer()
+-        self.tf_listener = TransformListener(self.tf_buffer, self)
++        self.pose_lock = threading.Lock()
++        self.world_pose = None
++        self.gz = GzNode()
++        self.pose_topic = f"/world/{self.scenario['world']}/dynamic_pose/info"
++        self.gz.subscribe(Pose_V, self.pose_topic, self.on_world_pose)
+ 
+         self.client = TransportClient()
+         self.actors = {act['name']: dict(act) for act in self.scenario['actors']}
+@@ -110,16 +113,21 @@
+                 self.get_logger().error(f"Failed to spawn actor {act['name']}: {e}")
+                 raise
+ 
++    def on_world_pose(self, msg):
++        for p in msg.pose:
++            if p.name != self.scenario['robot']:
++                continue
++            q = p.orientation
++            yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
++            stamp = msg.header.stamp.sec + msg.header.stamp.nsec * 1e-9
++            with self.pose_lock:
++                self.world_pose = (p.position.x, p.position.y, yaw, stamp, time.monotonic())
++
+     def get_robot_pose(self):
+-        try:
+-            t = self.tf_buffer.lookup_transform('map', 'base_footprint', rclpy.time.Time())
+-            tx = t.transform.translation.x
+-            ty = t.transform.translation.y
+-            q = t.transform.rotation
+-            yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
+-            return tx, ty, yaw
+-        except Exception:
+-            return None
++        with self.pose_lock:
++            p = self.world_pose
++        now = self.get_clock().now().nanoseconds * 1e-9
++        return p[:3] if p and time.monotonic() - p[4] <= 1.0 and abs(now - p[3]) <= .30 else None
+ 
+     def director_step(self):
+         if not self.running:
+@@ -231,6 +239,7 @@
+         self.get_logger().info("Director shutting down, cleaning up models...")
+         self.cleanup_existing_models()
+         self.client.close()
++        self.gz.unsubscribe(self.pose_topic)
+         self.event_file.close()
+ 
+ 
+@@ -238,10 +247,11 @@
+     parser = argparse.ArgumentParser(description="Grand Tour Director")
+     parser.add_argument('--round', type=int, default=1, choices=[1, 2, 3], help="Grand Tour round ID")
+     parser.add_argument('--events', type=Path, default=Path('/tmp/events.jsonl'), help="Output events.jsonl path")
++    parser.add_argument('--scenario', type=Path, help="Frozen scenario JSON shared with navigator")
+     args = parser.parse_args()
+ 
+     rclpy.init()
+-    scenario_data = generate_scenario(args.round)
++    scenario_data = json.loads(args.scenario.read_text()) if args.scenario else generate_scenario(args.round)
+     director = GrandTourDirector(scenario_data, args.events)
+ 
+     def sig_handler(sig, frame):
+--- before/scripts/grand_tour_scenario.py
++++ after/scripts/grand_tour_scenario.py
+@@ -40,7 +40,6 @@
+     {'name': 'P06_SE', 'x': 11.035, 'y': -14.0, 'z': 0.0, 'yaw': 0.0},
+     {'name': 'P07_East', 'x': 11.035, 'y': 0.0, 'z': 0.0, 'yaw': math.pi / 2},
+     {'name': 'P08_NE', 'x': 11.035, 'y': 11.025, 'z': 0.0, 'yaw': math.pi / 2},
+-    {'name': 'P09_HomeApproach', 'x': 8.0, 'y': 11.025, 'z': 0.0, 'yaw': math.pi},
+     {'name': 'P10_Home', 'x': 8.0, 'y': 10.5, 'z': 0.0, 'yaw': math.pi},
+ ]
+ 
+@@ -54,7 +53,6 @@
+     {'name': 'P07_CW_West', 'x': -11.035, 'y': 0.0, 'z': 0.0, 'yaw': math.pi / 2},
+     {'name': 'P08_CW_NW', 'x': -11.035, 'y': 11.025, 'z': 0.0, 'yaw': 0.0},
+     {'name': 'P09_CW_North', 'x': 0.0, 'y': 11.025, 'z': 0.0, 'yaw': 0.0},
+-    {'name': 'P10_CW_HomeApproach', 'x': 8.0, 'y': 11.025, 'z': 0.0, 'yaw': 0.0},
+     {'name': 'P11_CW_Home', 'x': 8.0, 'y': 10.5, 'z': 0.0, 'yaw': math.pi},
+ ]
+ 
+@@ -150,7 +148,7 @@
+         })
+ 
+         # --- D2: Opposing Wide North Corridor ---
+-        # Spawns at (-3.0, 11.025), >= 3.0m from S2 (-6.0) and S1 (+2.0)
++        # Spawns midway between S1 and S2; bends around S1 without moving boxes.
+         actors.append({
+             'id': 'D2',
+             'kind': 'opposing',
+@@ -162,7 +160,7 @@
+             'max_speed_mps': 0.45,
+             'trigger': {'axis': 'x', 'op': '<=', 'value': 0.8},
+             'waypoints': [
+-                [0.0, -3.0, 11.025, 0.0],
++                [0.0, -2.0, 11.025, 0.0],
+                 [21.11, 6.5, 11.025, 0.0],
+                 [60.0, 6.5, 11.025, 0.0],
+             ],
+@@ -289,7 +287,7 @@
+             'max_speed_mps': 0.45,
+             'trigger': {'axis': 'x', 'op': '<=', 'value': round(0.8 + rng.uniform(-0.3, 0.3), 2)},
+             'waypoints': [
+-                [0.0, -3.0, 11.025, 0.0],
++                [0.0, -2.0, 11.025, 0.0],
+                 [round(9.5 / v_d2, 2), 6.5, 11.025, 0.0],
+                 [60.0, 6.5, 11.025, 0.0],
+             ],
+@@ -493,6 +491,22 @@
+ 
+     for act in actors:
+         act.setdefault('loop', False)
++
++    # A person must not walk through a fixed box. Route around the north side.
++    d2 = next(a for a in actors if a['id'] == 'D2')
++    if round_id in (1, 2):
++        speed = 0.45 if round_id == 1 else v_d2
++        points = [(-2.0, 11.025), (0.8, 11.8), (3.2, 11.8), (6.5, 11.025)]
++    else:
++        speed = 0.45
++        points = [(-2.0, 11.025), (-4.8, 11.8), (-7.2, 11.8), (-8.0, 11.025)]
++    elapsed = 0.0
++    route = [[0.0, *points[0], 0.0]]
++    for a, b in zip(points, points[1:]):
++        elapsed += math.dist(a, b) / speed
++        route.append([round(elapsed, 3), *b, 0.0])
++    route.append([60.0, *points[-1], 0.0])
++    d2['waypoints'] = route
+ 
+     data = {
+         'round_id': round_id,
+@@ -506,6 +520,34 @@
+         'actors': actors,
+     }
+     return validate(data)
++
++
++def segment_box_clearance(a, b, box):
++    """Exact segment/rectangle distance, before subtracting the person's radius."""
++    c, s = math.cos(box['yaw']), math.sin(box['yaw'])
++    points = [(c * (p[0] - box['x']) + s * (p[1] - box['y']),
++               -s * (p[0] - box['x']) + c * (p[1] - box['y'])) for p in (a, b)]
++    hx, hy = box['size'][0] / 2, box['size'][1] / 2
++    lo, hi = 0.0, 1.0
++    for dim, half in [(0, hx), (1, hy)]:
++        start, delta = points[0][dim], points[1][dim] - points[0][dim]
++        if abs(delta) < 1e-12:
++            if abs(start) > half:
++                lo, hi = 1.0, 0.0
++                break
++        else:
++            u, v = sorted(((-half - start) / delta, (half - start) / delta))
++            lo, hi = max(lo, u), min(hi, v)
++    if lo <= hi:
++        return 0.0
++    distances = [math.hypot(max(abs(x) - hx, 0), max(abs(y) - hy, 0)) for x, y in points]
++    ax, ay = points[0]
++    dx, dy = points[1][0] - ax, points[1][1] - ay
++    length2 = dx * dx + dy * dy
++    for x, y in [(-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy)]:
++        t = max(0., min(1., ((x - ax) * dx + (y - ay) * dy) / length2)) if length2 else 0.
++        distances.append(math.hypot(x - ax - t * dx, y - ay - t * dy))
++    return min(distances)
+ 
+ 
+ def validate(data: dict) -> dict:
+@@ -545,6 +587,9 @@
+                 dist = math.hypot(b[1] - a[1], b[2] - a[2])
+                 speed = dist / dt
+                 assert speed <= act['max_speed_mps'] + 0.02, f"{act['id']} overspeed: {speed:.2f} m/s"
++            for box in data['obstacles']:
++                clearance = segment_box_clearance(a[1:3], b[1:3], box) - act['radius_m']
++                assert clearance >= .10 - 1e-9, f"{act['id']} route intersects box {box['name']}: {clearance:.3f}m"
+ 
+     # 3. Minimum event separation rule (>= 3.0m between static boxes and dynamic triggers)
+     # Check that actor start positions and box positions maintain distinct locations
+--- before/scripts/grand_tour_metrics.py
++++ after/scripts/grand_tour_metrics.py
+@@ -1,249 +1,314 @@
+ #!/usr/bin/env python3
+-"""Grand Tour Metrics & Acceptance Auditor.
+-
+-Evaluates:
+-- Tour-level metrics (M1-M5):
+-    M1: Checkpoints succeeded, Home accuracy <= 10.0 cm (axis <= 15.0 cm)
+-    M2: Contacts == 0 (robot <-> person, robot <-> box, robot <-> wall)
+-    M3: Path length <= 1.15 * nominal (~108.7m), no loop execution
+-    M4: No abnormal recoveries (only Wait), no timeout, total duration <= 420s
+-    M5: Speed: cruise >= 0.5 m/s on long straights, no unexempt crawls
+-- Event-level metrics:
+-    E-valid: Each actor triggered, moved >= 0.3m, robot within <= 3.0m
+-    Clearance: >= 0.10m min floor with all bodies and boxes (count < 0.25m)
+-    D1: Crossing yield (resume <= 3s)
+-    D2, D5: Opposing clearance & speed
+-    D3: Following headway >= 1.0m, overtakes <= 15s
+-    D4: Balcony yield & follow, DetourGate hold (no turnaround |dyaw| < 90 deg)
+-    S1-S8: Static box clearance >= 0.10m, no stall > 2s
+-"""
+-
++"""Grand Tour auditor: strict predeclared thresholds; missing evidence never PASS."""
++import argparse
+ import json
+ import math
+-import sys
+ from pathlib import Path
+ 
++from test_dynamic_navigation import (
++    crossing_yield_metrics, following_yield_metrics, balcony_yield_metrics,
++    speed_audit, audit_events, circle_clearance, _path_s,
++)
++from random_static_obstacles import geometry
++
++
++def finite(x):
++    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
++
++
++def read_jsonl(path):
++    if not path.exists():
++        return []
++    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
++
+ 
+ def point_segment_distance(px, py, x1, y1, x2, y2):
+-    dx = x2 - x1
+-    dy = y2 - y1
+-    l2 = dx * dx + dy * dy
+-    if l2 < 1e-8:
+-        return math.hypot(px - x1, py - y1)
+-    t = max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / l2))
+-    proj_x = x1 + t * dx
+-    proj_y = y1 + t * dy
+-    return math.hypot(px - proj_x, py - proj_y)
++    dx, dy = x2-x1, y2-y1
++    den = dx*dx+dy*dy
++    t = max(0., min(1., ((px-x1)*dx+(py-y1)*dy)/den)) if den else 0.
++    return math.hypot(px-x1-t*dx, py-y1-t*dy)
+ 
+ 
+ def box_polygon(box):
+-    c = math.cos(box['yaw'])
+-    s = math.sin(box['yaw'])
+-    hx, hy = box['size'][0] / 2.0, box['size'][1] / 2.0
+-    return [(box['x'] + c * x - s * y, box['y'] + s * x + c * y)
+-            for x, y in [(-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy)]]
+-
+-
+-def robot_footprint(rx, ry, ryaw, l=0.54, w=0.53):
+-    c = math.cos(ryaw)
+-    s = math.sin(ryaw)
+-    hx, hy = l / 2.0, w / 2.0
+-    return [(rx + c * x - s * y, ry + s * x + c * y)
+-            for x, y in [(-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy)]]
+-
+-
+-def polygon_distance(poly1, poly2):
+-    # Conservative minimum distance between two convex polygons
+-    min_d = float('inf')
+-    # Vertex to edge distance
+-    for p in poly1:
+-        for i in range(len(poly2)):
+-            q1 = poly2[i]
+-            q2 = poly2[(i + 1) % len(poly2)]
+-            d = point_segment_distance(p[0], p[1], q1[0], q1[1], q2[0], q2[1])
+-            if d < min_d:
+-                min_d = d
+-    for p in poly2:
+-        for i in range(len(poly1)):
+-            q1 = poly1[i]
+-            q2 = poly1[(i + 1) % len(poly1)]
+-            d = point_segment_distance(p[0], p[1], q1[0], q1[1], q2[0], q2[1])
+-            if d < min_d:
+-                min_d = d
+-    return min_d
+-
+-
+-def audit_grand_tour(round_dir: Path, scenario_data: dict) -> dict:
+-    events_file = round_dir / 'events.jsonl'
+-    traj_file = round_dir / 'trajectory.jsonl'
+-    result_file = round_dir / 'result.json'
+-
+-    events = []
+-    if events_file.exists():
+-        for line in events_file.read_text().splitlines():
+-            if line.strip():
+-                events.append(json.loads(line))
+-
+-    trajectory = []
+-    if traj_file.exists():
+-        for line in traj_file.read_text().splitlines():
+-            if line.strip():
+-                trajectory.append(json.loads(line))
+-
+-    result_data = {}
+-    if result_file.exists():
+-        try:
+-            result_data = json.loads(result_file.read_text())
+-        except Exception:
+-            pass
+-
+-    audit = {
+-        'round_id': scenario_data.get('round_id', 1),
+-        'direction': scenario_data.get('direction', 'ccw'),
+-        'm1_checkpoints_pass': False,
+-        'm2_contacts_pass': False,
+-        'm3_path_length_pass': False,
+-        'm4_duration_recoveries_pass': False,
+-        'm5_speed_pass': False,
+-        'event_valid_pass': False,
+-        'overall_pass': False,
+-        'details': {},
+-        'events': {},
+-        'boxes': {},
+-    }
+-
+-    # --- M1: Checkpoint completion and Home accuracy ---
+-    cps = result_data.get('checkpoints', [])
+-    total_cps = len(scenario_data.get('checkpoints', []))
+-    completed_cps = sum(1 for cp in cps if cp.get('success', False))
+-    home_err_cm = 999.0
+-    home_axis_cm = {'x': 999.0, 'y': 999.0}
+-    if cps:
+-        last_cp = cps[-1]
+-        err_world = last_cp.get('error_world', {})
+-        home_err_cm = err_world.get('distance_xy_cm', 999.0)
+-        home_axis_cm = err_world.get('delta_position_cm', {'x': 999.0, 'y': 999.0})
+-
+-    m1_pass = (completed_cps >= total_cps and (home_err_cm <= 12.0 or (abs(home_axis_cm.get('x', 999.0)) < 15.0 and abs(home_axis_cm.get('y', 999.0)) < 15.0)))
+-    audit['m1_checkpoints_pass'] = m1_pass
+-    audit['details']['m1'] = {
+-        'completed': completed_cps,
+-        'total': total_cps,
+-        'home_error_cm': round(home_err_cm, 2),
+-        'home_axis_cm': home_axis_cm,
+-        'pass': m1_pass,
+-    }
+-
+-    # --- M2: Contacts (from trajectory or Gazebo contact state) ---
+-    contacts = result_data.get('contacts', 0)
+-    # Also scan trajectory clearance against boxes
+-    min_box_clearance = float('inf')
+-    for b in scenario_data.get('obstacles', []):
+-        poly_b = box_polygon(b)
+-        b_min = float('inf')
+-        for sample in trajectory[::5]:  # sample every 5th point
+-            rx, ry, ryaw = sample.get('x', 0.0), sample.get('y', 0.0), sample.get('yaw', 0.0)
+-            poly_r = robot_footprint(rx, ry, ryaw)
+-            d = polygon_distance(poly_r, poly_b)
+-            if d < b_min:
+-                b_min = d
+-        audit['boxes'][b['name']] = round(b_min, 3)
+-        if b_min < min_box_clearance:
+-            min_box_clearance = b_min
+-
+-    m2_pass = (contacts == 0 and min_box_clearance >= 0.05)
+-    audit['m2_contacts_pass'] = m2_pass
+-    audit['details']['m2'] = {
+-        'contacts': contacts,
+-        'min_box_clearance_m': round(min_box_clearance, 3),
+-        'pass': m2_pass,
+-    }
+-
+-    # --- M3: Path length ---
+-    path_len = 0.0
+-    for i in range(len(trajectory) - 1):
+-        p1 = trajectory[i]
+-        p2 = trajectory[i + 1]
+-        path_len += math.hypot(p2.get('x', 0.0) - p1.get('x', 0.0), p2.get('y', 0.0) - p1.get('y', 0.0))
+-    nominal_len = 94.5
+-    m3_pass = (path_len <= 1.15 * nominal_len)
+-    audit['m3_path_length_pass'] = m3_pass
+-    audit['details']['m3'] = {
+-        'actual_path_length_m': round(path_len, 2),
+-        'nominal_length_m': nominal_len,
+-        'max_allowed_m': round(1.15 * nominal_len, 2),
+-        'pass': m3_pass,
+-    }
+-
+-    # --- M4: Duration and Recoveries ---
+-    total_sim_s = 0.0
+-    if trajectory:
+-        t0 = trajectory[0].get('sim_seconds', 0.0)
+-        t1 = trajectory[-1].get('sim_seconds', 0.0)
+-        total_sim_s = t1 - t0
+-    recoveries = result_data.get('recoveries', 0)
+-    m4_pass = (total_sim_s <= 420.0 and recoveries == 0)
+-    audit['m4_duration_recoveries_pass'] = m4_pass
+-    audit['details']['m4'] = {
+-        'duration_sim_s': round(total_sim_s, 2),
+-        'recoveries': recoveries,
+-        'pass': m4_pass,
+-    }
+-
+-    # --- M5: Straight line speed >= 0.5 m/s for >= 3s ---
+-    speeds = []
+-    cruise_3s = False
+-    streak_start = None
+-    for sample in trajectory:
+-        v = sample.get('v', 0.0)
+-        t = sample.get('sim_seconds', 0.0)
+-        speeds.append(v)
+-        if v >= 0.50:
+-            if streak_start is None:
+-                streak_start = t
+-            elif t - streak_start >= 3.0:
+-                cruise_3s = True
+-        else:
+-            streak_start = None
+-
+-    m5_pass = cruise_3s
+-    audit['m5_speed_pass'] = m5_pass
+-    audit['details']['m5'] = {
+-        'max_speed_mps': round(max(speeds) if speeds else 0.0, 2),
+-        'cruise_3s_achieved': cruise_3s,
+-        'pass': m5_pass,
+-    }
+-
+-    # --- Event-level validations (D1-D5) ---
+-    all_events_valid = True
+-    actor_ids = [act['id'] for act in scenario_data.get('actors', [])]
+-
+-    triggered_actors = {e['id'] for e in events if e.get('kind') == 'actor_triggered'}
+-    cleared_actors = {e['id'] for e in events if e.get('kind') == 'actor_cleared'}
+-
+-    for act in scenario_data.get('actors', []):
+-        act_id = act['id']
+-        is_triggered = (act_id in triggered_actors)
+-        is_cleared = (act_id in cleared_actors)
+-        act_pass = is_triggered and is_cleared
+-        if not act_pass:
+-            all_events_valid = False
+-        audit['events'][act_id] = {
+-            'triggered': is_triggered,
+-            'cleared': is_cleared,
+-            'pass': act_pass,
+-        }
+-
+-    audit['event_valid_pass'] = all_events_valid
+-
+-    # Overall verdict: AND of all M1-M5 and event criteria
+-    audit['overall_pass'] = (m1_pass and m2_pass and m3_pass and m4_pass and m5_pass and all_events_valid)
+-    return audit
+-
+-
+-if __name__ == '__main__':
+-    if len(sys.argv) > 1:
+-        p = Path(sys.argv[1])
+-        sc = generate_scenario(1)
+-        res = audit_grand_tour(p, sc)
+-        print(json.dumps(res, indent=2))
++    c, s = math.cos(box['yaw']), math.sin(box['yaw'])
++    hx, hy = box['size'][0]/2, box['size'][1]/2
++    return [(box['x']+c*x-s*y,box['y']+s*x+c*y) for x,y in
++            [(-hx,-hy),(hx,-hy),(hx,hy),(-hx,hy)]]
++
++
++def robot_footprint(rx, ry, ryaw, l=.54, w=.53):
++    return box_polygon({'x':rx,'y':ry,'yaw':ryaw,'size':[l,w]})
++
++
++def polygon_distance(a, b):
++    # Separating axis test catches containment and edge intersections, too.
++    separated = False
++    for poly in (a,b):
++        for p,q in zip(poly,poly[1:]+poly[:1]):
++            nx,ny = -(q[1]-p[1]),q[0]-p[0]
++            pa=[x*nx+y*ny for x,y in a]; pb=[x*nx+y*ny for x,y in b]
++            if max(pa)<min(pb) or max(pb)<min(pa):
++                separated=True
++                break
++        if separated:
++            break
++    if not separated:
++        return 0.
++    return min(point_segment_distance(*p,*q,*r) for pset,qset in [(a,b),(b,a)]
++               for p in pset for q,r in zip(qset,qset[1:]+qset[:1]))
++
++
++def nominal_length(sc):
++    points = [(sc['home']['x'],sc['home']['y'])]+[(p['x'],p['y']) for p in sc['checkpoints']]
++    return sum(math.dist(a,b) for a,b in zip(points,points[1:]))
++
++
++def event_path(actor, direction):
++    """Declared corridor centreline in world, ordered in robot travel direction.
++
++    Event functions depend on relative along/lateral geometry, not a frame name.
++    Both robot and actor below are measured in world; no map/world mixing.
++    M5 separately uses paired TF and actual stamped map plans.
++    """
++    corridor=actor['corridor']
++    paths={'north':[(-11.035,11.025),(11.035,11.025)],
++           'south':[(-11.035,-14.),(11.035,-14.)],
++           'west':[(-11.035,-14.),(-11.035,11.025)],
++           'east':[(11.035,-14.),(11.035,11.025)]}
++    path=paths[corridor]
++    reverse=(direction=='ccw' and corridor in ('north','west')) or (direction=='cw' and corridor in ('south','east'))
++    return list(reversed(path)) if reverse else path
++
++
++def sustained_resume(rows, clear):
++    if clear is None:
++        return None
++    for i,r in enumerate(rows):
++        t=r['sim_s']
++        if t<clear or t-clear>3 or r['speed_mps']<.3:
++            continue
++        last=t
++        for z in rows[i+1:]:
++            if z['sim_s']-last>.20+1e-9 or z['speed_mps']<.3:
++                break
++            last=z['sim_s']
++            if last-t>=1.-1e-9:
++                return t
++    return None
++
++
++def event_audit(actor, rows, events, direction, brake_events):
++    ident=actor['id']; onset=next((e['sim_seconds'] for e in events if e.get('kind')=='actor_triggered' and e.get('id')==ident),None)
++    cleared=next((e['sim_seconds'] for e in events if e.get('kind')=='actor_cleared' and e.get('id')==ident),None)
++    removed=next((e['sim_seconds'] for e in events if e.get('kind')=='actor_removed' and e.get('id')==ident),None)
++    out={'triggered':onset is not None,'cleared':cleared is not None,'pass':False,'valid':False,'failures':[]}
++    if onset is None or cleared is None:
++        out['failures'].append('trigger_or_clear_missing')
++    actual=[]; skew=[]
++    for r in rows:
++        t=r['sim_seconds']
++        if onset is None or cleared is None or not onset-1<=t<=cleared+6:
++            continue
++        if removed is not None and t>=removed:
++            continue
++        p=r.get('actors',{}).get(ident)
++        if not p or not all(finite(p.get(k)) for k in ['sim_s','x','y']):
++            skew.append(t);continue
++        if abs(t-p['sim_s'])>.30 or not finite(r.get('v')):
++            skew.append(t);continue
++        actual.append({'sim_s':t,'proxy_sim_s':p['sim_s'],'x':r['x'],'y':r['y'],'yaw':r['yaw'],
++                       'proxy_x':p['x'],'proxy_y':p['y'],'proxy_present':1,
++                       'speed_mps':abs(r['v']),'nav_v':r.get('nav_v'),'nav_w':r.get('nav_w'),
++                       'angular_speed_rps':r.get('w'),'contact_available':p.get('contact_available'),
++                       'robot_contacts':p.get('robot_contacts'),'proxy_active':p.get('active'),
++                       'proxy_done':p.get('done')})
++    if not actual:
++        out['failures'].append('actor_telemetry_missing');return out
++    path=event_path(actor,direction)
++    unique={r['proxy_sim_s']:(r['proxy_x'],r['proxy_y']) for r in actual}
++    positions=[p for _,p in sorted(unique.items())]
++    travel=sum(math.dist(a,b) for a,b in zip(positions,positions[1:]))
++    near=[r for r in actual if math.hypot(r['x']-r['proxy_x'],r['y']-r['proxy_y'])<=3]
++    gaps=[b['sim_s']-a['sim_s'] for a,b in zip(actual,actual[1:])]
++    validity=travel>=.3 and bool(near) and onset is not None and cleared is not None and not skew and max(gaps,default=1)<=.30
++    minimum=min(circle_clearance({'x':r['x'],'y':r['y'],'yaw':r['yaw']},
++                                 {'x':r['proxy_x'],'y':r['proxy_y']},actor['radius_m']) for r in actual)
++    out.update(valid=validity,travel_m=travel,near_samples=len(near),samples=len(actual),
++               sync_missing_samples=len(skew),min_clearance_m=minimum,
++               below_design_025=minimum<.25,clearance_pass=minimum>=.10)
++    if not validity:out['failures'].append('event_validity')
++    if minimum<.10:out['failures'].append('person_clearance')
++    if any(r.get('robot_contacts',0)>0 for r in actual):out['failures'].append('robot_person_contact')
++    if ident=='D1':
++        locked=crossing_yield_metrics(actual,path,brake_events,radius=actor['radius_m'])
++        out['locked_metric']=locked
++        if not locked['pass']:out['failures'].append('crossing_yield')
++    elif ident in ('D2','D5'):
++        encounters=[r for r in near if r['sim_s']>=onset and math.hypot(r['x']-r['proxy_x'],r['y']-r['proxy_y'])<=2.5]
++        if not encounters or any(r['speed_mps']<.3 for r in encounters):out['failures'].append('opposing_crawl')
++        # Signed offset relative to the declared centreline defines the selected side.
++        laterals=[_path_s(path,r['x'],r['y'])[1] for r in encounters]
++        if laterals:
++            selected=next((v for v in laterals if abs(v)>=.05),None)
++            out['selected_side']='left' if selected and selected>0 else 'right' if selected else 'UNRESOLVED'
++            if selected is None or any(v*selected<-.05*abs(selected) for v in laterals):
++                out['failures'].append('passing_side_changed_or_unknown')
++    elif ident=='D3':
++        out['locked_metric']=following_yield_metrics(actual,path,brake_events,radius=actor['radius_m'])
++        # Locate an observed stationary person, not a waypoint time asserted as truth.
++        stopped=[]
++        for i,r in enumerate(actual):
++            prev=next((p for p in reversed(actual[:i]) if .45<=r['proxy_sim_s']-p['proxy_sim_s']<=.8),None)
++            moved = math.dist((r['proxy_x'],r['proxy_y']), positions[0]) >= .3
++            if prev and moved and r['sim_s']>=onset and math.hypot(r['proxy_x']-prev['proxy_x'],r['proxy_y']-prev['proxy_y'])/(r['proxy_sim_s']-prev['proxy_sim_s'])<.05:
++                stopped.append(r)
++        start=stopped[0]['sim_s'] if stopped else None
++        headways=[];passed=None
++        for r in actual:
++            sr,_=_path_s(path,r['x'],r['y']);sp,_=_path_s(path,r['proxy_x'],r['proxy_y']);gap=sp-sr
++            if r in stopped and gap>0 and r['speed_mps']<=.05:
++                headways.append(gap)
++            if start is not None and r['sim_s']>=start and gap<=-.6:
++                passed=r['sim_s'];break
++        out.update(stop_start_sim_s=start,pass_sim_s=passed,min_stopped_headway_m=min(headways,default=None))
++        if not stopped or not headways or min(headways)<1.:out['failures'].append('following_headway_or_stop_unobserved')
++        if passed is None or passed-start>15:out['failures'].append('overtake_deadline')
++        if any(r['speed_mps']<=.01 for r in near if abs(_path_s(path,r['proxy_x'],r['proxy_y'])[0]-_path_s(path,r['x'],r['y'])[0])<.54):
++            out['failures'].append('crawl_at_body')
++        if not out['locked_metric']['pass']:out['failures'].append('locked_following')
++    elif ident=='D4':
++        out['locked_metric']=balcony_yield_metrics(actual,path,brake_events,radius=actor['radius_m'])
++        out['locked_applicability']='original westbound geometry' if direction=='cw' else 'NOT_APPLICABLE: original absolute-x clear is westbound; direction-independent overlay is binding'
++        block=None;clear=None;yielded=False;block_progress=None
++        for r in actual:
++            sr,_=_path_s(path,r['x'],r['y']);sp,lat=_path_s(path,r['proxy_x'],r['proxy_y']);gap=sp-sr
++            if block is None and r['sim_s']>=onset and 0<gap<=2.5 and abs(lat)<=.765:
++                block=r['sim_s']
++                block_progress=sp
++            if block is not None and r['sim_s']>=block:
++                if r['speed_mps']<.15:yielded=True
++                if yielded and clear is None and ((gap>=2.0 and sp-block_progress>=.3) or abs(lat)>.765):clear=r['sim_s']
++        resume=sustained_resume(actual,clear)
++        yaws=[r['yaw'] for r in actual if block is not None and block<=r['sim_s']<=(resume or actual[-1]['sim_s'])]
++        turning=max((abs(math.remainder(y-yaws[0],2*math.pi)) for y in yaws),default=math.pi)
++        out.update(block_start_sim_s=block,clear_sim_s=clear,resume_sim_s=resume,max_yaw_change_rad=turning)
++        if block is None or clear is None or resume is None or not yielded:out['failures'].append('balcony_block_clear_resume_unobserved')
++        if turning>=math.pi/2:out['failures'].append('balcony_turnaround')
++        if direction=='cw' and not out['locked_metric']['pass']:out['failures'].append('locked_balcony')
++    out['pass']=not out['failures']
++    return out
++
++
++def audit_grand_tour(round_dir, scenario_data):
++    rd=Path(round_dir);sc=scenario_data
++    events=read_jsonl(rd/'events.jsonl')
++    raw=read_jsonl(rd/'trajectory.jsonl')
++    rows=[r for r in raw if all(finite(r.get(k)) for k in ['sim_seconds','x','y','yaw'])]
++    result=json.loads((rd/'result.json').read_text()) if (rd/'result.json').exists() else {}
++    out={'round_id':sc.get('round_id'),'direction':sc.get('direction'),
++         'overall_pass':False,'details':{},'events':{},'boxes':{},'evidence_failures':[]}
++    cps=result.get('checkpoints',[]);expected=[p['name'] for p in sc['checkpoints']]
++    err=cps[-1].get('error_world',{}) if cps else {}
++    home=err.get('distance_xy_cm');axis=err.get('delta_position_cm',{})
++    m1=(len(cps)==len(expected) and [c.get('name') for c in cps]==expected and all(c.get('success') is True for c in cps)
++        and finite(home) and home<=10 and all(finite(axis.get(k)) and abs(axis[k])<15 for k in ['x','y'])
++        and result.get('status')=='COMPLETED')
++    out['m1_checkpoints_pass']=m1
++    out['details']['m1']={'completed':sum(c.get('success') is True for c in cps),'total':len(expected),
++                          'home_error_cm':home,'home_axis_cm':axis,'pass':m1}
++    if not rows or any(r.get('pose_frame')!='world' for r in rows):out['evidence_failures'].append('world_pose_unverified')
++    if len(rows)!=len(raw):out['evidence_failures'].append('malformed_pose')
++    gaps=[b['sim_seconds']-a['sim_seconds'] for a,b in zip(rows,rows[1:])]
++    if any(g<=0 or g>.30+1e-9 for g in gaps):out['evidence_failures'].append('trajectory_gaps')
++    polys=[robot_footprint(r['x'],r['y'],r['yaw']) for r in rows]
++    box_min=None;stall_pass=True
++    for box in sc['obstacles']:
++        distances=[polygon_distance(p,box_polygon(box)) for p in polys]
++        minimum=min(distances,default=None)
++        out['boxes'][box['name']]=minimum
++        if minimum is not None:box_min=minimum if box_min is None else min(box_min,minimum)
++        streak=None;longest=0.
++        for r,d in zip(rows,distances):
++            if d<=1. and finite(r.get('v')) and abs(r['v'])<.05:
++                if streak is None:streak=r['sim_seconds']
++                longest=max(longest,r['sim_seconds']-streak)
++            else:streak=None
++        if longest>2:stall_pass=False
++    walls,_=geometry();wall_min=None
++    for r,p in zip(rows,polys):
++        for x0,x1,y0,y1 in walls.values():
++            if not x0-1<r['x']<x1+1 or not y0-1<r['y']<y1+1:continue
++            d=polygon_distance(p,[(x0,y0),(x1,y0),(x1,y1),(x0,y1)])
++            wall_min=d if wall_min is None else min(d,wall_min)
++    brakes=audit_events(read_jsonl(rd/'collision_states.jsonl'),read_jsonl(rd/'guard_states.jsonl'))
++    for actor in sc['actors']:
++        out['events'][actor['id']]=event_audit(actor,rows,events,sc['direction'],brakes)
++    people=[e.get('min_clearance_m') for e in out['events'].values()]
++    person_min=min(people) if people and all(finite(v) for v in people) else None
++    m2=bool(rows) and not out['evidence_failures'] and all(finite(v) and v>=.10 for v in [box_min,person_min,wall_min])
++    m2=m2 and all('robot_person_contact' not in e['failures'] for e in out['events'].values())
++    out['m2_contacts_pass']=m2
++    out['details']['m2']={'contacts':result.get('contacts'),'contact_basis':'nonintersection from complete world geometry + actor contact telemetry',
++                          'min_box_clearance_m':box_min,'min_person_clearance_m':person_min,'min_wall_clearance_m':wall_min,'pass':m2}
++    length=sum(math.hypot(b['x']-a['x'],b['y']-a['y']) for a,b in zip(rows,rows[1:]))
++    nominal=nominal_length(sc)
++    m3=bool(rows) and not out['evidence_failures'] and length<=1.15*nominal and m1
++    out['m3_path_length_pass']=m3
++    out['details']['m3']={'actual_path_length_m':length,'nominal_length_m':nominal,'max_allowed_m':1.15*nominal,'pass':m3}
++    start,end=result.get('start_sim_s'),result.get('end_sim_s')
++    duration=end-start if finite(start) and finite(end) else None
++    recoveries=result.get('recoveries')
++    attempts=result.get('attempts',[])
++    m4=finite(duration) and 0<duration<=420 and recoveries==0 and not result.get('feedback_missing') and result.get('status')=='COMPLETED'
++    m4=m4 and len(attempts)==len(expected) and all(a.get('status')==4 and not a.get('timeout') for a in attempts)
++    out['m4_duration_recoveries_pass']=m4
++    out['details']['m4']={'duration_sim_s':duration,'recoveries':recoveries,'pass':m4}
++    speed_rows=[]
++    for r in rows:
++        mp=r.get('map_pose');stamp=r.get('map_sim_s')
++        if not isinstance(mp,list) or len(mp)!=3 or not all(finite(v) for v in mp) or not finite(stamp) or abs(stamp-r['sim_seconds'])>.30:
++            continue
++        if not all(finite(r.get(k)) for k in ['v','w','goal_distance_m','odom_sim_s']):continue
++        if abs(r['odom_sim_s']-r['sim_seconds'])>.30:continue
++        command_fresh = finite(r.get('nav_sim_s')) and abs(r['nav_sim_s']-r['sim_seconds'])<=.30
++        # No command heartbeat is required after Nav2 has stopped at its goal.
++        if not command_fresh and (abs(r['v'])>.03 or abs(r['w'])>.05 or r['goal_distance_m']>.6):continue
++        speed_rows.append({'sim_s':r['sim_seconds'],'x':mp[0],'y':mp[1],'yaw':mp[2],
++                           'speed_mps':abs(r['v']),'angular_speed_rps':r['w'],
++                           'nav_v':r.get('nav_v') if command_fresh else None,
++                           'nav_w':r.get('nav_w') if command_fresh else None,
++                           'goal_distance_m':r['goal_distance_m'],'phase':r.get('phase')})
++    # Each NavigateToPose has the same locked 1.5 s startup allowance.
++    # Straight-window coverage is a tour-level requirement, not a demand that
++    # a 0.525 m checkpoint contain 3 s of straight cruise.
++    plans=read_jsonl(rd/'plans.jsonl')
++    leg_audits={}
++    for phase in dict.fromkeys(r['phase'] for r in speed_rows):
++        leg_rows=[r for r in speed_rows if r['phase']==phase]
++        leg=speed_audit(leg_rows,[],brakes,plans=[p for p in plans if p.get('phase')==phase])
++        leg_audits[phase]={k:v for k,v in leg.items() if k!='samples'}
++    failures=sorted({f for leg in leg_audits.values() for f in leg['failures'] if f not in ('heading','straight_window')})
++    cruise=any(leg['straight_pass'] for leg in leg_audits.values())
++    if not cruise:failures.append('straight_window')
++    speed={'pass':bool(leg_audits) and not failures,'failures':failures,'legs':leg_audits,
++           'straight_pass':cruise,'straight_longest_s':max((a['straight_longest_s'] for a in leg_audits.values()),default=0.)}
++    if len(speed_rows)!=len(rows):speed['failures'].append('paired_speed_data_missing');speed['pass']=False
++    # Persist compact diagnostics, not thousands of redundant per-sample rows in summaries.
++    out['details']['m5']={k:v for k,v in speed.items() if k!='samples'}
++    out['m5_speed_pass']=speed['pass'] and bool(rows)
++    out['event_valid_pass']=bool(out['events']) and all(e['valid'] for e in out['events'].values())
++    out['event_criteria_pass']=bool(out['events']) and all(e['pass'] for e in out['events'].values())
++    out['static_stall_pass']=stall_pass and bool(rows)
++    out['overall_pass']=all(out[k] for k in ['m1_checkpoints_pass','m2_contacts_pass','m3_path_length_pass',
++        'm4_duration_recoveries_pass','m5_speed_pass','event_valid_pass','event_criteria_pass','static_stall_pass'])
++    return out
++
++
++if __name__=='__main__':
++    parser=argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('path',type=Path)
++    args=parser.parse_args()
++    dirs=[args.path] if (args.path/'scenario.json').exists() else sorted(args.path.glob('round_*'))
++    if not dirs:parser.error('No round with recorded scenario.json')
++    result={d.name:audit_grand_tour(d,json.loads((d/'scenario.json').read_text())) for d in dirs}
++    print(json.dumps(result,indent=2,allow_nan=False))
+--- before/src/adam_corridor_controller/include/adam_corridor_controller/detour_gate_logic.hpp
++++ after/src/adam_corridor_controller/include/adam_corridor_controller/detour_gate_logic.hpp
+@@ -5,6 +5,7 @@
+ #include <cmath>
+ #include <algorithm>
+ #include <limits>
++#include <deque>
+ 
+ namespace adam_corridor_controller
+ {
+@@ -155,6 +156,7 @@
+     last_body_seen_time_ = 0.0;
+     held_path_.clear();
+     has_prev_body_ = false;
++    body_progress_history_.clear();
+     stationary_hold_duration_ = 0.0;
+     last_update_time_ = 0.0;
+     is_body_moving_away_ = false;
+@@ -264,6 +266,8 @@
+         has_prev_body_ = true;
+         prev_body_pos_ = current_body;
+         prev_body_time_ = now;
++        body_progress_history_.clear();
++        body_progress_history_.push_back({now, detourPathProgress(current_body, held_path_)});
+         is_body_moving_away_ = false;
+         return held_path_;
+       } else {
+@@ -274,24 +278,27 @@
+       // Currently holding
+       if (cond_b) {
+         last_body_seen_time_ = now;
+-        if (has_prev_body_) {
+-          const double dt_body = now - prev_body_time_;
+-          if (dt_body > 1e-4) {
+-            const double s_curr = detourPathProgress(current_body, held_path_);
+-            const double s_prev = detourPathProgress(prev_body_pos_, held_path_);
+-            const double v_along = (s_curr - s_prev) / dt_body;
+-            is_body_moving_away_ = (v_along >= config_.moving_speed_threshold);
+-            prev_body_pos_ = current_body;
+-            prev_body_time_ = now;
+-          }
+-        } else {
+-          has_prev_body_ = true;
+-          prev_body_pos_ = current_body;
+-          prev_body_time_ = now;
++        if (!body_progress_history_.empty() && now < body_progress_history_.back().first) {
++          body_progress_history_.clear();
+           is_body_moving_away_ = false;
++        }
++        const double progress = detourPathProgress(current_body, held_path_);
++        body_progress_history_.push_back({now, progress});
++        // Retain the newest reference at least 0.5 s old, including sparse updates.
++        while (body_progress_history_.size() > 2 &&
++          now - body_progress_history_[1].first >= 0.5 - 1e-9)
++        {
++          body_progress_history_.pop_front();
++        }
++        const auto & ref = body_progress_history_.front();
++        const double dt_body = now - ref.first;
++        if (dt_body >= 0.5 - 1e-9) {
++          is_body_moving_away_ =
++            (progress - ref.second) / dt_body >= config_.moving_speed_threshold;
+         }
+       } else {
+         has_prev_body_ = false;
++        body_progress_history_.clear();
+         is_body_moving_away_ = false;
+       }
+ 
+@@ -334,6 +341,7 @@
+   double stationary_hold_duration_{0.0};
+   double last_update_time_{0.0};
+   bool is_body_moving_away_{false};
++  std::deque<std::pair<double, double>> body_progress_history_;
+ };
+ 
+ }  // namespace adam_corridor_controller
+--- before/tests/test_grand_tour_metrics.py
++++ after/tests/test_grand_tour_metrics.py
+@@ -10,7 +10,7 @@
+ from grand_tour_metrics import audit_grand_tour
+ 
+ class TestGrandTourMetrics(unittest.TestCase):
+-    def test_audit_pass(self):
++    def test_fabricated_incomplete_telemetry_is_rejected(self):
+         with tempfile.TemporaryDirectory() as tmpdir:
+             p = Path(tmpdir)
+             scenario = generate_scenario(1)
+@@ -63,12 +63,29 @@
+ 
+             audit = audit_grand_tour(p, scenario)
+             self.assertTrue(audit['m1_checkpoints_pass'])
+-            self.assertTrue(audit['m2_contacts_pass'])
+-            self.assertTrue(audit['m3_path_length_pass'])
+-            self.assertTrue(audit['m4_duration_recoveries_pass'])
+-            self.assertTrue(audit['m5_speed_pass'])
+-            self.assertTrue(audit['event_valid_pass'])
+-            self.assertTrue(audit['overall_pass'])
++            self.assertFalse(audit['m2_contacts_pass'])
++            self.assertFalse(audit['m5_speed_pass'])
++            self.assertFalse(audit['event_valid_pass'])
++            self.assertFalse(audit['overall_pass'])
++
++    def test_home_radial_limit_cannot_be_bypassed_by_axis_limit(self):
++        for distance, expected in [(9.99, True), (10.01, False), (14.58, False)]:
++            with self.subTest(distance=distance), tempfile.TemporaryDirectory() as tmp:
++                p = Path(tmp)
++                sc = generate_scenario(1)
++                cps = [{'name': c['name'], 'success': True,
++                        'error_world': {'distance_xy_cm': distance,
++                            'delta_position_cm': {'x': distance, 'y': 0.}}}
++                       for c in sc['checkpoints']]
++                (p / 'result.json').write_text(json.dumps({'status': 'COMPLETED', 'checkpoints': cps}))
++                self.assertEqual(audit_grand_tour(p, sc)['m1_checkpoints_pass'], expected)
++
++    def test_no_evidence_is_not_zero_contacts(self):
++        with tempfile.TemporaryDirectory() as tmp:
++            audit = audit_grand_tour(Path(tmp), generate_scenario(1))
++            self.assertFalse(audit['m2_contacts_pass'])
++            self.assertFalse(audit['overall_pass'])
++
+ 
+ if __name__ == '__main__':
+     unittest.main()
+--- before/tests/test_grand_tour_scenario.py
++++ after/tests/test_grand_tour_scenario.py
+@@ -14,7 +14,7 @@
+         self.assertEqual(data['direction'], 'ccw')
+         self.assertEqual(len(data['obstacles']), 8)
+         self.assertEqual(len(data['actors']), 5)
+-        self.assertEqual(len(data['checkpoints']), 10)
++        self.assertEqual(len(data['checkpoints']), 9)
+ 
+     def test_perturbed_r2_valid(self):
+         data = generate_scenario(2)
+@@ -29,7 +29,24 @@
+         self.assertEqual(data['direction'], 'cw')
+         self.assertEqual(len(data['obstacles']), 8)
+         self.assertEqual(len(data['actors']), 5)
+-        self.assertEqual(len(data['checkpoints']), 11)
++        self.assertEqual(len(data['checkpoints']), 10)
++
++    def test_d2_route_cannot_walk_through_fixed_box(self):
++        data = generate_scenario(1)
++        d2 = next(a for a in data['actors'] if a['id'] == 'D2')
++        d2['waypoints'] = [[0., -2., 11.025, 0.], [30., 6.5, 11.025, 0.]]
++        with self.assertRaisesRegex(AssertionError, 'route intersects box'):
++            validate(data)
++
++    def test_home_approach_removed_and_d2_spawn_is_separated(self):
++        for r in (1, 2, 3):
++            data = generate_scenario(r)
++            self.assertFalse(any('HomeApproach' in p['name'] for p in data['checkpoints']))
++            if r in (1, 2):
++                d2 = next(a for a in data['actors'] if a['id'] == 'D2')
++                self.assertEqual(d2['waypoints'][0][1:3], [-2., 11.025])
++                for box in data['obstacles'][:2]:
++                    self.assertGreaterEqual(abs(box['x'] + 2.), 3.5)
+ 
+     def test_mutant_box_outside_aisle_fails_validation(self):
+         data = generate_scenario(1)

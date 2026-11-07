@@ -1,0 +1,34 @@
+{
+  "status": "success",
+  "request_id": "af226bfc-ddaa-4100-bd3c-3ace7173dda0",
+  "model": "deepseek-flash",
+  "result": {
+    "summary": "Draft 146 targets the new 145 frame (multiword setting vs card with same predicate) via a bounded leading unknown-span disagreement route, deferring the backend/caller and forbidding aliases/canonical inference. It preserves old 143 negatives and requires focused tests plus backend-OFF runs before any acceptance verdict.",
+    "evidence": [
+      "RESUME146: route only when alt differs from primary in leading unknown span; raw == headA+' '+predicate; alt == headB+' '+predicate exact",
+      "SCADA145: actual raw 'cài đặt giám sát hệ thống như thế nào'; alt 'card giám sát hệ thống như thế nào'; no headless alt",
+      "RESUME146: multiword+headless ALONE still None; same-prefix no-evidence still None; resolver returns actual canonical + original suffix preserving raw/archive"
+    ],
+    "risks": [
+      "Bounded head-span heuristic may admit pronoun/title/command heads or proper-case variants unless rejection and re.fullmatch checks are strict.",
+      "Exact-suffix predicate matching could break on internal punctuation/case/number/negation if grammar drifts from existing 132 predicate.",
+      "Confusing 141 BLC fallback (strict keys fixed) with current 145 strict-key behavior could yield wrong negative/regression expectations."
+    ],
+    "suggested_checks": [
+      "Add tests: 145 raw/alt pair resolves to actual canonical + preserved suffix; multiword headless ALONE and same-prefix no-evidence stay None.",
+      "Run old 143 33+4 heldouts (negative card/mạng, headless), neutral/caller/no/legacy suites with backend OFF.",
+      "Verify negative guards: raw blocked, scope False, existing pending, pronoun/title/command/proper-case rejection; then reloadexact hash fresh log for SCADA oral correction/raw recall."
+    ],
+    "confidence": "medium"
+  },
+  "finish_reason": "stop",
+  "usage": {
+    "prompt_tokens": 1774,
+    "completion_tokens": 398,
+    "total_tokens": 2172,
+    "prompt_cache_hit_tokens": 128,
+    "prompt_cache_miss_tokens": 1646,
+    "reasoning_tokens": 0
+  },
+  "truncations": []
+}

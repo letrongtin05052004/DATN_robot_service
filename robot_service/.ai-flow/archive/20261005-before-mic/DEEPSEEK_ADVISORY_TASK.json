@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "stage": "planning",
+  "task": "Audit regression runtime mới. Xác định vì sao câu 'Cơ điện tử và tự động hóa khác nhau như thế nào?' không gọi provider/API mà trả fallback; phân biệt scope guard, retrieval, session và output language guard. Trace một answer duy nhất từ backend qua TTS/MQTT sang Audio_service để tìm điểm có thể phát hai lần dù voice_listener.log chỉ ghi một answer, đặc biệt retry QoS1, ACK race, retained/redelivery, hai process/subscriber và queue worker. Đề xuất thay đổi nhỏ, invariant, test và telemetry liên kết turn/message. Không sửa file và không quyết định ownership/acceptance criteria.",
+  "context_files": [
+    ".ai-flow/REQUEST.md",
+    "AI ADAM/robot_backend.py",
+    "AI ADAM/src/assistant.py",
+    "AI ADAM/src/scope_guard.py",
+    "AI ADAM/src/language_policy.py",
+    "AI ADAM/src/camera_server.py",
+    "AI ADAM/src/tts_stream.py",
+    "Audio_service/main.py",
+    "Audio_service/config.py",
+    "Audio_service/audio-service.service",
+    "AI ADAM/tests/test_audio_delivery_reliability.py",
+    "Audio_service/tests/test_audio_ack_protocol.py"
+  ],
+  "max_input_chars": 28000,
+  "max_file_chars": 3000,
+  "max_output_tokens": 1600,
+  "reasoning_effort": "none"
+}

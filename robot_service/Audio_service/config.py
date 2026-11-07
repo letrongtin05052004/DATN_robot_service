@@ -1,0 +1,96 @@
+import os
+
+# MQTT broker
+MQTT_BROKER = "localhost"
+MQTT_PORT = 1883
+
+# MQTT audio topics
+MQTT_AUDIO_INPUT_TOPIC = "robot/audio/input"
+MQTT_AUDIO_OUTPUT_TOPIC = "robot/audio/output"
+MQTT_AUDIO_STATUS_TOPIC = "robot/audio/status"
+MQTT_AUDIO_ACK_TOPIC = "robot/audio/ack"
+MQTT_NAV_MOVING_TOPIC = os.getenv("ADAM_AUDIO_NAV_MOVING_TOPIC", "robot/navigation/moving")
+ACK_CACHE_SIZE = 500
+
+# ALSA devices
+# Use symbolic card ID (sndrpigooglevoi) instead of numeric index so the
+# device stays valid across reboots even if card enumeration order changes.
+ALSA_INPUT_DEVICE = "boosted_mic"
+ALSA_OUTPUT_DEVICE = "plughw:CARD=sndrpigooglevoi,DEV=0"
+
+# PyAudio capture stream. ALSA converts the physical 48 kHz stereo stream to
+# 16 kHz mono before delivering samples to Python.
+HW_SAMPLE_RATE = 16000
+HW_CHANNELS = 1
+HW_FORMAT = "S16_LE"
+
+# WAV/STT format
+SAMPLE_RATE = 16000
+CHANNELS = 1
+CHUNK_SIZE = 512
+FORMAT_SAMPLE_WIDTH = 2
+
+# Input processing
+POP_TRIM_DURATION = 0.25
+# SoX noise reduction is opt-in. It is disabled by default so SoX cannot
+# zero out low-level live speech. Set ADAM_AUDIO_NOISE_REDUCTION=1 in the
+# service environment to explicitly enable it for Pi A/B testing.
+ENABLE_NOISE_REDUCTION = os.getenv("ADAM_AUDIO_NOISE_REDUCTION", "0").strip().lower() in ("1", "true", "yes", "on")
+# Obsolete: legacy profile was generated from 48 kHz stereo audio and makes
+# SoX segfault on 16 kHz mono WAV. Kept only for reference; the recorder now
+# builds a per-instance dynamic profile instead. Do not delete the file.
+NOISE_PROF_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "noise.prof")
+SOX_NOISE_FACTOR = 0.20
+MIC_GAIN = 1.1
+
+# Voice activity detection
+SILENCE_THRESHOLD = 180
+VAD_NOISE_MULTIPLIER = 3.0
+VAD_NOISE_MARGIN = 80
+VAD_THRESHOLD_CEILING = 1200
+VAD_SPEECH_START_CHUNKS = 3
+VAD_MIN_SPEECH_VARIATION = 0.05
+VAD_MIN_SPEECH_SPREAD = 10.0
+VAD_ADAPT_ALPHA_UP = 0.02
+VAD_ADAPT_ALPHA_DOWN = 0.05
+VAD_CALIBRATION_CHUNKS = 30
+VAD_CALIBRATION_SETTLE_CHUNKS = 15
+PRE_ROLL_DURATION = 0.3
+SILENCE_DURATION = 2.2
+MIN_SPEECH_DURATION = 0.3
+# ponytail: hard 30s ceiling accommodates long speech + tail; upgrade to utterance-aware packetization later.
+MAX_SPEECH_DURATION = 30.0
+
+# Navigation motion-aware VAD profile (elevated threshold/margin against motor & wheel noise).
+NAV_LISTEN_LEASE_SECONDS = float(os.getenv("ADAM_AUDIO_NAV_LEASE_SECONDS", "3.5"))
+NAV_SILENCE_THRESHOLD = int(os.getenv("ADAM_AUDIO_NAV_SILENCE_THRESHOLD", "280"))
+NAV_VAD_NOISE_MARGIN = int(os.getenv("ADAM_AUDIO_NAV_VAD_MARGIN", "120"))
+NAV_MIN_SPEECH_DURATION = float(os.getenv("ADAM_AUDIO_NAV_MIN_SPEECH_DURATION", "0.40"))
+
+# Explicit acoustic loopback test mode (Pi speaker-to-mic at volume 0.7).
+# Opt-in via environment variable; defaults to False (production default unchanged).
+ENABLE_LOOPBACK_TEST = os.getenv("ADAM_AUDIO_LOOPBACK_TEST", "0").strip().lower() in ("1", "true", "yes", "on")
+
+# Bounded admission parameters for explicit loopback test mode ONLY.
+# In production (ENABLE_LOOPBACK_TEST=False), standard constants above remain in effect.
+LOOPBACK_SILENCE_THRESHOLD = 40
+LOOPBACK_VAD_NOISE_MULTIPLIER = 1.2
+LOOPBACK_VAD_NOISE_MARGIN = 10.0
+LOOPBACK_SPEECH_START_CHUNKS = 3
+LOOPBACK_MIN_SPEECH_VARIATION = 0.05
+LOOPBACK_MIN_SPEECH_SPREAD = 10.0
+
+# Speaker output (software gain: 1.0 = 100%)
+SPEAKER_VOLUME_BOOST = 0.5
+
+# Keep the microphone muted briefly after the final ALSA playback completes so
+# that speaker reverberation cannot immediately trigger VAD/STT.
+MIC_RESUME_COOLDOWN = 1.0
+
+# Speaker playback retry and timeout
+ALSA_PLAYBACK_RETRIES = 2
+ALSA_PLAYBACK_RETRY_DELAY = 0.2
+ALSA_PLAYBACK_TIMEOUT = 120
+FFMPEG_TIMEOUT = 60
+PLAYBACK_RETRY_WAIT_TIMEOUT = float(os.getenv("PLAYBACK_RETRY_WAIT_TIMEOUT", "1.8"))
+MAX_IN_PLACE_RETRIES = int(os.getenv("MAX_IN_PLACE_RETRIES", "2"))

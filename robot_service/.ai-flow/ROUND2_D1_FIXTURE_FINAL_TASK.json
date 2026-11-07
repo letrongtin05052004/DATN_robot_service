@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "task": "Repair actual fixture usage in test_round2_timeline_delivery.py, SOURCE read-only. Current case fixture is unittest helper, real objects are case.service.ws_server / case.service.camera_server / case.service.assistant / case.service.social_policy, NEVER case.ws_server or case.camera or case.assistant. Fix all such references. Avoid proxy aliases added tofixture; use correct paths.\nAll subtitle capture callbacks must accept first POSITIONAL text: def capture(text,**kwargs): events.append(('subtitle',{'text':text,**kwargs})). publish capture MUST return True and preserve original fixture tracking: save original=case.service.camera_server.publish_audio_to_pi.side_effect, call original(audio,**kwargs) after recording; do NOT return append's None.\nQueued fake provider metadata must provider='azure_speech', not default (assert pin thereafter). Both greeting and followup timing need nonempty visemes with id0. legacy_download test must have EXPLICIT signature without with_timing and without **kwargs; otherwise native timing SHOULD be passed. Legacy subtitle test likewise explicit text,color=None,typing=False,message_id=None, no **kwargs/timing. Test internal subtitle TypeError callcount exactlyonce; speak_text catches/logs it, do not assertraises if caller currently catches. Audio remains publishable; ensure no retry.\nFollowup test: set camera_server.STATE face_detected=True,user_emotion='happy'; patch case.service.social_policy.can_trigger/get_followup and patch case.rb.TurnAffectTracker.resolve return_value='happy' at policy boundary. Do NOT patch nonexistent case.camera/user_emotion. Actually call process_question('Cơ điện tử học gì?') and assert followup-ID text/hash same bytes and eventorder. Main answer Vietnamese, no goodbye. Use actual existing source excerpt for API. Don't skip any route. Keep WS validation tests intact.\nNew backendtests must validate metadata against actual hash and at least one validviseme. No source edits. Small exact edits or whole class replacement if fewer unique anchors, no fictitious APIs. robot_backend.py and test_deepseek_tts_delivery.py are READ-ONLY reference, never edit.",
+  "allowed_files": [
+    "AI ADAM/tests/test_round2_timeline_delivery.py",
+    "AI ADAM/tests/test_deepseek_tts_delivery.py",
+    "AI ADAM/robot_backend.py"
+  ],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    "AI ADAM/tests/test_deepseek_tts_delivery.py": [
+      [
+        1,
+        57
+      ]
+    ],
+    "AI ADAM/robot_backend.py": [
+      [
+        207,
+        235
+      ],
+      [
+        1936,
+        1970
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_round2_timeline_delivery.py",
+        "tests/test_round2_clarification_integration.py",
+        "tests/test_deepseek_tts_delivery.py",
+        "tests/test_social_followup_integration.py",
+        "tests/test_affect_tts.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 240
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

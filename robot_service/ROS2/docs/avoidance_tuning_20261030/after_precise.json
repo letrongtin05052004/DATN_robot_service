@@ -1,0 +1,163 @@
+{
+  "status": "COMPLETED",
+  "home_target_world": {
+    "x": 8.0,
+    "y": 10.5,
+    "z": 0.0,
+    "roll": 0.0,
+    "pitch": 0.0,
+    "yaw": 3.141592653589793
+  },
+  "point_target_world": {
+    "x": -5.0,
+    "y": 11.025,
+    "z": 0.0,
+    "roll": 0.0,
+    "pitch": 0.0,
+    "yaw": 3.141592653589793
+  },
+  "measurement_frame": "Gazebo world / adam_robot model origin",
+  "goal_frame": "map, geometry map aligned with Gazebo world",
+  "ground_truth_used_for_control": false,
+  "obstacle": {
+    "name": "adam_small_static_test_20261030",
+    "center_world": [
+      2.0,
+      11.025,
+      0.3
+    ],
+    "size_m": [
+      0.4,
+      0.32,
+      0.6
+    ],
+    "static": true
+  },
+  "map_file": "/home/tinle/DATN/robot_service/ROS2/install/adam_bringup/share/adam_bringup/maps/iuh_x03_measured.yaml",
+  "start_actual_world": {
+    "x": 7.899466365121432,
+    "y": 10.603486755783255,
+    "z": -2.0978120176685076e-09,
+    "roll": 2.4718826217990086e-12,
+    "pitch": 1.0513333565254586e-10,
+    "yaw": -3.099288097765652
+  },
+  "start_error_against_home": {
+    "delta_position_cm": {
+      "x": -10.053363487856792,
+      "y": 10.348675578325484,
+      "z": -2.0978120176685075e-07
+    },
+    "delta_angle_deg": {
+      "roll": 1.4162844168081587e-10,
+      "pitch": 6.023696419023145e-09,
+      "yaw": 2.4238725028988686
+    },
+    "distance_xy_cm": 14.427931370934726,
+    "distance_xyz_cm": 14.427931370934727
+  },
+  "perception_before_motion": {
+    "scan_matches_max": 6,
+    "scan_matches_total": 156,
+    "global_lethal_cells_max": 17,
+    "costmap_updates": 2
+  },
+  "point_actual_world": {
+    "x": -4.84178619088487,
+    "y": 11.022075069127695,
+    "z": -2.0978199958209405e-09,
+    "roll": -1.575822110825506e-12,
+    "pitch": 1.4115445007204815e-10,
+    "yaw": 3.123421937189697
+  },
+  "point_error": {
+    "delta_position_cm": {
+      "x": 15.821380911513039,
+      "y": -0.2924930872305609,
+      "z": -2.0978199958209405e-07
+    },
+    "delta_angle_deg": {
+      "roll": -9.028795621369817e-11,
+      "pitch": 8.087554248618458e-09,
+      "yaw": -1.0411053604546583
+    },
+    "distance_xy_cm": 15.824084370138666,
+    "distance_xyz_cm": 15.824084370138667
+  },
+  "home_actual_world": {
+    "x": 7.928543709124699,
+    "y": 10.604109424027174,
+    "z": -2.097806844719699e-09,
+    "roll": 2.147837386023495e-12,
+    "pitch": 1.0516063408872867e-10,
+    "yaw": -3.1209097244490476
+  },
+  "home_error_against_target": {
+    "delta_position_cm": {
+      "x": -7.145629087530114,
+      "y": 10.41094240271736,
+      "z": -2.097806844719699e-07
+    },
+    "delta_angle_deg": {
+      "roll": 1.2306201729955726e-10,
+      "pitch": 6.025260504203727e-09,
+      "yaw": 1.185044547732862
+    },
+    "distance_xy_cm": 12.62726164967111,
+    "distance_xyz_cm": 12.627261649671112
+  },
+  "return_error_against_start": {
+    "delta_position_cm": {
+      "x": 2.907734400326678,
+      "y": 0.062266824391876696,
+      "z": 5.172948808797469e-13
+    },
+    "delta_angle_deg": {
+      "roll": -1.85664243812586e-11,
+      "pitch": 1.5640851805821721e-12,
+      "yaw": -1.2388279551660066
+    },
+    "distance_xy_cm": 2.908401021225064,
+    "distance_xyz_cm": 2.908401021225064
+  },
+  "last_phase": "return_home_online_replanning",
+  "perception": {
+    "scan_matches_max": 76,
+    "scan_matches_total": 12309,
+    "global_lethal_cells_max": 34,
+    "costmap_updates": 115
+  },
+  "clearance_audit": {
+    "outbound_point": {
+      "min_padded_footprint_clearance_cm": 18.081463908478113,
+      "pose_at_minimum": {
+        "sim_seconds": 2829.104,
+        "phase": "outbound_point",
+        "x": 2.2791770942948366,
+        "y": 10.431352003664479,
+        "z": -2.09781150174046e-09,
+        "roll": -6.845899938168492e-11,
+        "pitch": 1.051293602395666e-10,
+        "yaw": -2.9577493639964043
+      },
+      "pass_y_world_m": 10.404056908549459,
+      "crossing_samples": 19
+    },
+    "return_home_online_replanning": {
+      "min_padded_footprint_clearance_cm": 16.529398395525867,
+      "pose_at_minimum": {
+        "sim_seconds": 2896.846,
+        "phase": "return_home_online_replanning",
+        "x": 1.6965778029977168,
+        "y": 11.597529944722806,
+        "z": -2.0978126579337827e-09,
+        "roll": -7.967118327471721e-11,
+        "pitch": 1.8559882581252705e-10,
+        "yaw": 0.2422052170303525
+      },
+      "pass_y_world_m": 11.635215844969615,
+      "crossing_samples": 19
+    }
+  },
+  "avoidance_verified": true
+}

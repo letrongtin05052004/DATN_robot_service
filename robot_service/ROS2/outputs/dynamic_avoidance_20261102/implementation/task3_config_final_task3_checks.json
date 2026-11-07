@@ -1,0 +1,12 @@
+[
+  {
+    "check": "tuning",
+    "exit_code": 1,
+    "output": "Traceback (most recent call last):\n  File \"/home/tinle/DATN/robot_service/ROS2/tests/check_scaffold.py\", line 157, in <module>\n    sys.exit(main())\n             ^^^^^^\n  File \"/home/tinle/DATN/robot_service/ROS2/tests/check_scaffold.py\", line 150, in main\n    check_navigation_tuning(ros2_root)\n  File \"/home/tinle/DATN/robot_service/ROS2/tests/check_scaffold.py\", line 127, in check_navigation_tuning\n    assert smoother[\"max_velocity\"][2] == 0.6, (\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: velocity_smoother.max_velocity[2] must stay 0.6, got 0.59\n"
+  },
+  {
+    "check": "tuning",
+    "exit_code": 0,
+    "output": "PASS: ROS2 scaffold checks succeeded.\n"
+  }
+]

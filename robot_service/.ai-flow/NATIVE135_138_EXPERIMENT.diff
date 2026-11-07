@@ -1,0 +1,220 @@
+diff --git a/AI ADAM/src/azure_stt_fallback.py b/AI ADAM/src/azure_stt_fallback.py
+index 1a55630..0924eb2 100644
+--- a/AI ADAM/src/azure_stt_fallback.py	
++++ b/AI ADAM/src/azure_stt_fallback.py	
+@@ -411,6 +411,7 @@ def _load_session_helpers():
+             canonical_correction_token,
+             detect_technical_alternative,
+             _TECH_ALT_NAME_PREFIX_RE,
++            _is_predicate_question_frame,
+         )
+     except Exception:
+         try:
+@@ -419,6 +420,7 @@ def _load_session_helpers():
+                 canonical_correction_token,
+                 detect_technical_alternative,
+                 _TECH_ALT_NAME_PREFIX_RE,
++                _is_predicate_question_frame,
+             )
+         except Exception:
+             return None
+@@ -427,6 +429,7 @@ def _load_session_helpers():
+         'canonical_correction_token': canonical_correction_token,
+         'detect_technical_alternative': detect_technical_alternative,
+         '_TECH_ALT_NAME_PREFIX_RE': _TECH_ALT_NAME_PREFIX_RE,
++        '_is_predicate_question_frame': _is_predicate_question_frame,
+     }
+ 
+ 
+@@ -488,7 +491,68 @@ def _verify_functional_subject(primary):
+         return None
+ 
+ 
+-def leading_term_wav(wav_bytes, primary, rich):
++_PRONOUN_HEADS = frozenset({'ai', 'anh', 'chị', 'em', 'ông', 'bà', 'họ', 'nó', 'tôi', 'mình', 'bạn', 'cô', 'chú', 'bác', 'người', 'who', 'what'})
++_COMPOUND_TOKENS = frozenset({'và', 'với', 'cùng', 'hoặc', 'hay', 'and', 'or'})
++
++
++def _prefix_words_valid(prefix_words):
++    if not (1 <= len(prefix_words) <= 4):
++        return None
++    if any(not isinstance(w, str) or not w.isalpha() for w in prefix_words):
++        return None
++    if len(' '.join(prefix_words)) > _HEAD_MAX_CHARS:
++        return None
++    if _SESSION_HELPERS is None:
++        return None
++    try:
++        if _SESSION_HELPERS['_TECH_ALT_NAME_PREFIX_RE'].search(' '.join(prefix_words[:-1]) + ' '):
++            return None
++    except Exception:
++        return None
++    for word in prefix_words:
++        token = word.casefold()
++        if token in _PRONOUN_HEADS or token in _COMPOUND_TOKENS:
++            return None
++        try:
++            if _SESSION_HELPERS['canonical_correction_token'](word) is not None:
++                return None
++        except Exception:
++            return None
++    return prefix_words
++
++
++def _missing_prefix_head_len(primary, flat, transcript):
++    if _SESSION_HELPERS is None:
++        return None
++    if not isinstance(primary, str) or not primary.strip():
++        return None
++    if '\n' in primary or '\r' in primary or '://' in primary or 'www.' in primary:
++        return None
++    if '\n' in transcript or '\r' in transcript or '://' in transcript or 'www.' in transcript:
++        return None
++    try:
++        if not _SESSION_HELPERS['_is_predicate_question_frame'](primary):
++            return None
++    except Exception:
++        return None
++    if len(transcript.split()) != len(flat):
++        return None
++    raw = ' '.join(primary.casefold().split()).rstrip(' .!?')
++    # ponytail: bounded native prefix evidence only; widen when eval proves another head class.
++    for length in range(1, min(_HEAD_MAX_WORDS, len(flat) - 1) + 1):
++        parts = transcript.split(None, length)
++        if len(parts) != length + 1:
++            continue
++        prefix_words = parts[:length]
++        if _prefix_words_valid(prefix_words) is None:
++            continue
++        suffix = ' '.join(parts[-1].casefold().split()).rstrip(' .!?')
++        if suffix == raw:
++            return length
++    return None
++
++
++def leading_term_wav(wav_bytes, primary, rich, *, missing_prefix=False):
+     '''Crop PCM at the real suffix word Offset; return WAV bytes or None.'''
+     pcm = _extract_pcm(wav_bytes)
+     if pcm is None:
+@@ -509,49 +573,54 @@ def leading_term_wav(wav_bytes, primary, rich):
+             return None
+         if token != word_tokens[0]:
+             return None
+-    subject = _verify_functional_subject(primary)
+-    if subject is None:
+-        return None
+-    subject_tokens = _tokenize_unicode(subject)
+-    if not subject_tokens:
+-        return None
+-    if not (_HEAD_MIN_WORDS <= len(subject_tokens) <= _HEAD_MAX_WORDS):
+-        return None
+-    if len(subject) > _HEAD_MAX_CHARS:
+-        return None
+-    if not all(t.isalpha() for t in subject_tokens):
+-        return None
+-    if _SESSION_HELPERS is not None:
+-        try:
+-            if _SESSION_HELPERS['canonical_correction_token'](subject) is not None:
++    if missing_prefix:
++        rich_head_len = _missing_prefix_head_len(primary, flat, transcript)
++        if rich_head_len is None:
++            return None
++    else:
++        subject = _verify_functional_subject(primary)
++        if subject is None:
++            return None
++        subject_tokens = _tokenize_unicode(subject)
++        if not subject_tokens:
++            return None
++        if not (_HEAD_MIN_WORDS <= len(subject_tokens) <= _HEAD_MAX_WORDS):
++            return None
++        if len(subject) > _HEAD_MAX_CHARS:
++            return None
++        if not all(t.isalpha() for t in subject_tokens):
++            return None
++        if _SESSION_HELPERS is not None:
++            try:
++                if _SESSION_HELPERS['canonical_correction_token'](subject) is not None:
++                    return None
++            except Exception:
+                 return None
+-        except Exception:
++            try:
++                if _SESSION_HELPERS['_TECH_ALT_NAME_PREFIX_RE'].search(subject.rsplit(None, 1)[0] + ' '):
++                    return None
++            except Exception:
++                return None
++        primary_tokens = _tokenize_unicode(primary)
++        if not primary_tokens:
+             return None
+-        try:
+-            if _SESSION_HELPERS['_TECH_ALT_NAME_PREFIX_RE'].search(subject.rsplit(None, 1)[0] + ' '):
++        if len(primary_tokens) <= len(subject_tokens):
++            return None
++        # Primary must start exactly at the head (no mid-sentence cut).
++        for i, token in enumerate(subject_tokens):
++            if token != primary_tokens[i]:
+                 return None
+-        except Exception:
++        suffix_primary = primary_tokens[len(subject_tokens):]
++        if not suffix_primary:
+             return None
+-    primary_tokens = _tokenize_unicode(primary)
+-    if not primary_tokens:
+-        return None
+-    if len(primary_tokens) <= len(subject_tokens):
+-        return None
+-    # Primary must start exactly at the head (no mid-sentence cut).
+-    for i, token in enumerate(subject_tokens):
+-        if token != primary_tokens[i]:
++        if len(suffix_primary) > len(rich_tokens):
++            return None
++        suffix_rich = rich_tokens[-len(suffix_primary):]
++        if suffix_primary != suffix_rich:
++            return None
++        rich_head_len = len(rich_tokens) - len(suffix_primary)
++        if not (1 <= rich_head_len <= _RICH_HEAD_MAX_WORDS):
+             return None
+-    suffix_primary = primary_tokens[len(subject_tokens):]
+-    if not suffix_primary:
+-        return None
+-    if len(suffix_primary) > len(rich_tokens):
+-        return None
+-    suffix_rich = rich_tokens[-len(suffix_primary):]
+-    if suffix_primary != suffix_rich:
+-        return None
+-    rich_head_len = len(rich_tokens) - len(suffix_primary)
+-    if not (1 <= rich_head_len <= _RICH_HEAD_MAX_WORDS):
+-        return None
+     boundary = flat[rich_head_len]['Offset']
+     head_end = max(w['Offset'] + w['Duration'] for w in flat[:rich_head_len])
+     if not (head_end <= boundary < pcm_duration_ticks):
+@@ -630,7 +699,11 @@ def transcribe_initial_evidence(wav_bytes, primary, timeout=CALLER_DEADLINE_S):
+             proposal = None
+         if proposal:
+             return result
++    used_missing_prefix = False
+     cropped = leading_term_wav(wav_bytes, primary, full)
++    if cropped is None:
++        cropped = leading_term_wav(wav_bytes, primary, full, missing_prefix=True)
++        used_missing_prefix = cropped is not None
+     if cropped is None:
+         return result
+     remaining = deadline - time.monotonic()
+@@ -642,6 +715,15 @@ def transcribe_initial_evidence(wav_bytes, primary, timeout=CALLER_DEADLINE_S):
+     canonical = _canonical_head_token(head)
+     if canonical is None:
+         return result
++    if used_missing_prefix:
++        if head.rstrip('.!?').casefold() != canonical.casefold():
++            return result
++        result['prefix_head_candidate'] = {
++            'provider': 'azure_word_prefix',
++            'observed_question': actual,
++            'proposed_term': canonical,
++        }
++        return result
+     heard = _verify_functional_subject(primary)
+     if heard is None:
+         return result
+warning: in the working copy of 'AI ADAM/src/azure_stt_fallback.py', LF will be replaced by CRLF the next time Git touches it

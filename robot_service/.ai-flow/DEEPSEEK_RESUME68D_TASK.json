@@ -1,0 +1,12 @@
+{
+ "version":1,
+ "task":"Repair68D per RESUME68D_REVIEW. Assistant ONLY fix stale proposed_term: after _confirmation=pending_confirmation_reply(raw), when None remove old _pending.proposed_term, preserveoriginalframe. Exactyes/no unchanged; new _asr_proposal canreplace. GPT independent2new_unknown tests currentlyFAIL; immutable. NEWtransporttests fix staleafter token on SECOND contextcallback, assert calls=[wav] AND collected==[] (centralguard legitimately dropsstale). Rewrite countbad/mismatch tests to ACTUALassistant.stream_answer with realcurrentpendingbio-c, unknownprimarydnc, canonicalnativePLC, revision mismatched/bool/-1; no stubassistant and no requirebackendremove optionalkwarg, corelayer validates percontract. Process transport2tests MUST mock backend.download_tts=(b'dummy',{'provider':'mock'}) I/O (existingpattern), no liveTTS/cloud. No source/testweakening/xfail, no backend/listener/helper changes. Mainpositive transport assertions unchanged. Minimal2line corefix + exacttestfixes; don't rewrite entiretests. Approvedfocusedvalidation.",
+ "allowed_files":["AI ADAM/src/assistant.py","AI ADAM/tests/test_asr_correction_confirmation_transport_20261017.py"],
+ "context_files":[".ai-flow/RESUME68D_REVIEW.md"],
+ "file_excerpts":{
+ ".ai-flow/REQUEST.md":[[1,6]],".ai-flow/PLAN.md":[[1,6]],".ai-flow/REVIEW.md":[[1,6]],
+ "AI ADAM/src/assistant.py":[[5810,5858]]
+ },
+ "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_asr_correction_confirmation_transport_20261017.py","tests/test_asr_correction_confirmation_20261017.py","tests/test_azure_stt_fallback_20261017.py","tests/test_session_transport_20261017.py","tests/test_stt_latency_feedback.py","../artifacts/session_context_20261017/review_resume68.py","--runxfail","-q","--tb=short"],"timeout_seconds":90}],
+ "max_rounds":1,"max_prompt_chars":28000
+}

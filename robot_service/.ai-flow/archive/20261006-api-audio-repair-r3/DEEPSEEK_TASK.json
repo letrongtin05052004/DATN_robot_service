@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "task": "Repair R3 source: process_question currently continues after TTS empty/timeout or publish failure, and logs 'Đã trả lời xong' even with missing segments. Track a bounded per-turn delivery_failed flag on both skip paths. At end, if true, show explicit Vietnamese subtitle that audio response is incomplete (not claimed as spoken), log partial failure, prevent social follow-up; do not claim complete success. Keep already played segments and ACK behavior. Small edits, no new dependency. Tests existing.",
+  "allowed_files": ["AI ADAM/robot_backend.py"],
+  "context_files": [],
+  "file_excerpts": {
+    "AI ADAM/robot_backend.py": [[1048, 1070], [1110, 1130], [1230, 1252], [1280, 1392]]
+  },
+  "test_commands": [{"cwd": "AI ADAM", "argv": ["D:/robot_service/AI ADAM/venv/Scripts/python.exe", "-m", "pytest", "tests/test_audio_delivery_reliability.py", "tests/test_deepseek_tts_delivery.py", "-q"], "timeout_seconds": 120}],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

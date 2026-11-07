@@ -1,0 +1,37 @@
+{
+  "status": "success",
+  "request_id": "6bacfc8d-2809-4788-8860-878b03355100",
+  "model": "deepseek-flash",
+  "result": {
+    "summary": "Generic-rule+reasoner is not yet validated: default budget 1024 caused finish=length and default-payload reasoner produced specific wrong 2R claims. Env-config-only + one generic prompt const is a legitimate next candidate only if it is offline-tested for identical output, and all 24 oracle cases pass.",
+    "evidence": [
+      "FACTUAL150_REVIEW: \"default24responses actualgeneralrep2 khẳngđịnhequalLr0oneWRONG; redundantrep2 thêm2Rthườngbốnnghiệm WRONG\".",
+      "FACTUAL150_REVIEW: \"Firstrepdegeneratefinishlength855reasoningtokens, sourcebudget1024 thiếuchỗfinal\".",
+      "FACTUAL150 REVIEW: \"generic rule REJECTED\" across 48 live calls with mathematical counterexamples."
+    ],
+    "risks": [
+      "Passing one 24-case diagnostic does not demonstrate generalization; oracle-set overfit is plausible.",
+      "Reasoner alias alone already yields reasons and wrong answers, so activation is insufficient; budget changes add latency/cost and may still truncate.",
+      "Config-only prompt const may diverge from runtime if app still reads another prompt source."
+    ],
+    "suggested_checks": [
+      "Run the exact 24 oracle cases offline through the app's own message-construction path with env-config-only + one generic prompt const at budget 2048; record finish/usage/latency.",
+      "Include public-source degenerate, unreachable, inner/outer, equal-L/r0, and redundant-joint cases; never accept substring match as pass.",
+      "Diff runtime prompt actually sent vs the expected constant (no .env read, no global writes), and confirm backend OFF/security/privacy untouched."
+    ],
+    "confidence": "medium"
+  },
+  "finish_reason": "stop",
+  "usage": {
+    "prompt_tokens": 2359,
+    "completion_tokens": 364,
+    "total_tokens": 2723,
+    "prompt_cache_hit_tokens": 128,
+    "prompt_cache_miss_tokens": 2231,
+    "reasoning_tokens": 0
+  },
+  "truncations": [],
+  "advisory_stage": "verification",
+  "mode": "live",
+  "generated_at_utc": "2026-10-19T07:18:06.5361419Z"
+}

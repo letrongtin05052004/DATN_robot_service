@@ -1,0 +1,9 @@
+# verification125 — focused PASS; full/physical pending
+
+Codex199PASS11.45s, pytest_resume125_focused.xml. DeepSeek125 DS120focusedPASS aftertwoindependentfallback/securitycases. Neitherfixtureoraclesnoracceptancelowered. Gemini rootcausereview evidence only, no successfulshelltestclaimed. Advisory123live deepseek-flash2591tokens stop no truncations.
+
+SHA256: listener8C1FA3B6ABF536D57B055E88E7B3ED4DFE810A0DE735E3A2242EE402AF4C68FD; backend0F9C1EEBAAC4A4215A86E915DE4290512EA05E880140B5CB00493A49E444C6B1; helperB824AE06D73FBBC2952D9E3C43D0BA0E43681FD1375A12BC1C095458CAB8DC86; nativeE5511CE0026B6A2D6F917825BF8A1297FA125BCB37685F622ABB70A208858E83.
+
+Native120diagnostics recoveredPLC/PythonfromactualoldWAV under6s3.781/2.985s. Integration125 separatecandidate fullraw/sid/archivecountprovider; contextbeforeafter/Googleconflict +backendrawguardfirst; actualspokenyesrequired; oldwholeAzurealternativeflow restored. ONEsharedclarifyarchive/emit/return preserved. NofakefullASRsentence/nativealiases/gain/VAD/timerchange. Scope1–4unknownhead initially2–4words ONLY, notrecognitionfixforAIdeletion/SCADA/AIoT.
+
+Full125 Codex2616PASS132subtests4oldskips161.50s exit0, pytest_resume125_full.xml, backendOFF. NextfreshphysicalPLC+oralyes+recall thenPython+oralyes+recall andbroadmatrix. AllG01–G12OPEN, factualH3FAIL notfixed. Nofinalrollout/complete.

@@ -1,0 +1,13 @@
+{
+ "version":1,
+ "task":"Repair64C per RESUME64_FEEDBACK new section. 64B applied but4regressions. Reuse ONE busy lease for dispatch when observed latch already same captured session; do not double count. Finally release captured lease and clear latch only if same session; no stuck count after exception/cancel/clarify. Preserve next-loop actual busy/audio acquisition before expiry. _on_listener_feedback touch ONLY stt_receipt with nonempty text after existing guards, not stt_final/other. Existing tests stub missing touch: add minimal _ManagerStub touch method only; do not weaken existing UI assertions. All new tests/GPT4checks immutable except append new tests. Minimal structurededits.",
+ "allowed_files":["AI ADAM/robot_backend.py","AI ADAM/tests/test_stt_latency_feedback.py"],
+ "context_files":[".ai-flow/RESUME64_FEEDBACK.md"],
+ "file_excerpts":{
+ ".ai-flow/REQUEST.md":[[1,9]],".ai-flow/PLAN.md":[[1,7]],".ai-flow/REVIEW.md":[[1,4]],
+ "AI ADAM/robot_backend.py":[[2244,2272],[2343,2363],[2405,2422],[2463,2483]],
+ "AI ADAM/tests/test_stt_latency_feedback.py":[[123,177]]
+ },
+ "test_commands":[{"cwd":".","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","artifacts/session_context_20261017/review_resume64.py","AI ADAM/tests/test_ownerless_idle_20261017.py","AI ADAM/tests/test_owner_presence.py","AI ADAM/tests/test_stt_latency_feedback.py","AI ADAM/tests/test_clarify_delivery.py","-q","--tb=short"],"timeout_seconds":180}],
+ "max_rounds":1,"max_prompt_chars":28000
+}

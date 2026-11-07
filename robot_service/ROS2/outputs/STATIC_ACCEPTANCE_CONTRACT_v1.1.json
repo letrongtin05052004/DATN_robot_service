@@ -1,0 +1,49 @@
+{
+ "contract": "STATIC_ACCEPTANCE",
+ "version": "1.1",
+ "status": "SIGNED_WITH_EXCEPTIONS",
+ "date": "2026-11-03",
+ "supersedes": "1.0",
+ "signed": {
+  "user": "A2 đi (2026-11-03, via Antigravity)",
+  "reviewer": "Claude 2026-11-03 (Option A2 recommendation in claude_option_a_review.md)",
+  "implementer": "Antigravity/Gemini 2026-11-03"
+ },
+ "config_sha256": {
+  "scripts/dynamic_speed_guard.py": "4bad70090b5050192b95c12c77efe81e68893f20563619fbe3c0b000d4aff345",
+  "build/adam_corridor_controller/libadam_predictive_critic.so": "0d74c4dc967c0bd46a3c5868417288d41e51c773390118122734bf5576624218",
+  "build/adam_corridor_controller/libadam_dynamic_prediction_layer.so": "03e35aba6ce8bcf8ddb8f125983c0c87d02b3656211d80d179e1db3bcae1e88a",
+  "src/adam_bringup/config/nav2_iuh_centered.yaml": "4044a6e6ace29e3bcd9acfa15652a5b32d75e6ab78105211022e58484e4388c4",
+  "src/adam_bringup/config/iuh_x03_waypoints.yaml": "2c966d4f9d0de9355fdcc8170296de7d0e3a16252c9c9540452710bc15d4721b",
+  "src/adam_corridor_controller/src/predictive_critic.cpp": "320fbbe49f1f250be01c3e7e5f6885c58ae352a791e361df49d0b659b5bc7a23",
+  "src/adam_corridor_controller/src/prediction_layer.cpp": "0487a31d4a2d1cd6ad7f12d9d2969ad35a0a1fec4a8f3301c061644628932137",
+  "src/adam_corridor_controller/include/adam_corridor_controller/predictive_gap.hpp": "61c9d6253052ed8617f56e45d420b4da1370fb45c261f39eb6f7bc3c6187fd77",
+  "src/adam_corridor_controller/include/adam_corridor_controller/footprint_mask.hpp": "bef6e19dcf44f524b4c5182c62bca7a1aa28bc138a3256622c4bf0297767734a"
+ },
+ "v1.1_change_log": {
+  "file": "scripts/dynamic_speed_guard.py",
+  "reason": "Option A2 implementation: suppress lateral velocity jitter in own_miss calculation when pedestrian motion is predominantly corridor-aligned (transverse <= 0.16 m/s). Prevents false imminent_close_body triggers on alternating leg strides while robot is passing, achieving speed_pass >= 0.30 m/s with zero crawl.",
+  "old_sha256": "023ec73de7833bb72072fb81b4e80821d7e5907614235964ee276841b96b10ea",
+  "new_sha256": "4bad70090b5050192b95c12c77efe81e68893f20563619fbe3c0b000d4aff345"
+ },
+ "evidence": {
+  "rehearsal_l11": "outputs/static_final_rehearsal/runs/rehearsal_l11_20261103_144553",
+  "formal_runs": [
+   "static_cruise_run2",
+   "static_cruise_run3",
+   "static_cruise_run4",
+   "static_cruise_run5"
+  ],
+  "rejected_change": "static_cruise_run6 (cruise progress-along-path, reverted)"
+ },
+ "exceptions": {
+  "E1": "straight_window both legs (plan geometry)",
+  "E2": "intermittent post-turn crawl ~1.6s (1/4 formal runs), +y heading drift, root cause unknown -> Issue P1",
+  "E3": "clearance absolute floor >=10 cm (min observed 11.18 cm)",
+  "E4": "loop misses run2 = 105 > 85"
+ },
+ "open_issues": {
+  "P1": "post RotationShim->MPPI handoff heading drift +y; first step: per-critic cost instrumentation only"
+ },
+ "invalidation": "any change to a file in config_sha256"
+}

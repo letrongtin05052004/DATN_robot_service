@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "task": "Batch1 delegated backend coding, Gemini primary reviewer. Fix ONLY test_clarify_delivery fixture to match RobotBackendService constructor/runtime. Add queue import and instance.query_queue=Queue(), instance._playing_segments=set(), mock session_manager.is_owner_absent_expired.return_value=False instead of obsolete is_expired. Camera get_turn_segments.return_value=[] if needed to represent idle. Fix any other stale fixture contract minimally after reading failures. No production edits, no deleting/weakening assertions, no skip. Preserve unrelated existing code. Whole test file must pass. Report Vietnamese.",
+  "allowed_files": ["AI ADAM/tests/test_clarify_delivery.py"],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [[1, 8]],
+    ".ai-flow/PLAN.md": [[1, 7]],
+    ".ai-flow/REVIEW.md": [[1, 12]]
+  },
+  "test_commands": [{"cwd": ".", "argv": ["D:/robot_service/AI ADAM/venv/Scripts/python.exe", "-m", "pytest", "AI ADAM/tests/test_clarify_delivery.py", "-q"], "timeout_seconds": 180}],
+  "max_rounds": 2,
+  "max_prompt_chars": 26000
+}

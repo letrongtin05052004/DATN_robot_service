@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "task": "B3 integrity + middle recall minimal repairs. assistant._remember_verified_pair MUST stop directly appending to message_history: remove entire sync block after domain_history truncation, actual stream emission records each turn once already. Two early returns technical_ellipsis and unverified bounded self-reference (~5757,5764) need session_manager.add_message('user', original/raw question consistent surrounding branches) once BEFORE _record_and_yield_text. Keep raw safety order. Extend local_archive_recall to deterministic middle-session ordinal user/assistant recall ('câu thứ 20 tôi hỏi gì', 'Adam trả lời câu thứ 20 thế nào') using complete archive, role/order preserved, safe_text mandatory each entry, no archive wholesale to cloud. Assistant recall prefix classify actual role (not from_stt or only exact 'vừa hỏi'). Keep first/last behavior and recall_meta exclusion; no unsafe/internal recall and no cloud leak. Add tests using existing fixtures in owned tests, >50pairs after eviction, middle bothroles, both earlyreturn transcript exactly pair, verified-pair remembering doesn't duplicate workinghistory or synthesize resolved user. Do not weaken tests. Only narrow anchors in large assistant, no rewrites. Ordinal indexing counts actual archived turns of requested role BEFORE safe_text filtering (unsafe turn must NOT shift later indices); selected unsafe returnsNone. Recall prefix must recognize Adam anywhere in original recall_query for assistant ordinal, not from_stt. Existing prefix from_stt isstillwrong. Assistant-only archive nevercloud. Caller recordrawuseroriginal exact once. Use testspecificquestions matching current earlyreturnbranches; no fabricated managerAPI. Add one ponytail comment documenting bounded recall/clarification grammar, its supported ceiling and upgrade to shared term catalog/relevant safe retrieval when more phrasing is needed. Do not claim unrestricted semantic recall.",
+  "allowed_files": [
+    "AI ADAM/src/assistant.py",
+    "AI ADAM/src/session_speech_context.py",
+    "AI ADAM/tests/test_round2_session_memory.py",
+    "AI ADAM/tests/test_round2_clarification_integration.py"
+  ],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    "AI ADAM/src/assistant.py": [
+      [
+        1820,
+        1880
+      ],
+      [
+        5570,
+        5665
+      ],
+      [
+        5730,
+        5785
+      ]
+    ],
+    "AI ADAM/tests/test_round2_session_memory.py": [
+      [
+        1,
+        55
+      ],
+      [
+        118,
+        160
+      ]
+    ],
+    "AI ADAM/tests/test_round2_clarification_integration.py": [
+      [
+        1,
+        80
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_round2_session_memory.py",
+        "tests/test_round2_clarification_integration.py",
+        "tests/test_round2_session_retention.py",
+        "tests/test_semantic_repair_and_memory.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 240
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

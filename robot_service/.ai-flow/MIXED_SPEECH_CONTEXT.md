@@ -1,0 +1,11 @@
+# Context brief — bốn yêu cầu sau E2E15/10
+
+User: chuẩn tiếng Việt xen danh từ/thuật ngữ tiếng Anh; giảm STT và hiện câu hỏi sớm; sửa phụ đề kẹt; regression50%hỏi ngắn nối tiếp,50%hỏi nhiều ý. Codex plan/review, Gemini backendchính, DeepSeek coding tuần tự; khôngClaude/Muse. Chưa deploy/playback; khôngđổiVision/timer5s45s/gain/VAD/noisescope.
+
+Evidence artifacts/e2e_provider_live_20261015/REPORT.md: camera retryowner_boundTrue; M1M2M3ngànhPASS; RaspberryPi→Blackberry→BlackberryPearl, M5rawRedmiAndroidcamera robot nhưngSQLitetra_cuu_phong_ban trảX03.12. Rawroute táihiện khôngLLM. Contactregex retrieval.py144 và db_tools.py phrase `in` có falsepositiveEDM trongRedmi. M2seg3..6 đủplayed/completed nhưng correctedlag25.879s/18.784s/16.886s/7.092s; khôngđủevidencequytablet pin3% làcause. CảMQTTcamera log vàcallbackACK backend ngưngtrongcửasổ đó, observerACK/Piaudio vẫn chạy. Khônggán lỗi choDeepSeek.
+
+Source: voice_listener.py625–727 _recognize_google_phrases split10–30s theoquiet>=400ms max6pieces, gọi recognize_googlevi-VN/show_all tuần tự, anypieceerrorraise khôngpartial. SpeechRecognition hiện khôngcó phrase_hints/preferred_phrases (signature chỉkey/language/pfilter/show_all/with_confidence/endpoint). Recognizer operation_timeout chưaset; worker1510+ đọcpayload→STT→repair→publish_query, robot_backend.py1271 mới gửi subtitlequestion sauprocess_question. MQTTcamera_server.py ackcallback đồngbộ cùngon_messagevision, callback trước cache/waiters theo fixraceđãtest. ws_server.py FIFOlock/client vàwait_forws.send1s cósẵn. Flutterrobot_socket_service.dart226+ tiếnđộStopwatch/Timer60ms vàmouthACK; khôngnênthêmwatchdog làmgiảcompletedkhiloa chưaACK.
+
+tts_stream.py PRONUNCIATION_MAP có PLC='Pi En Si'(saiL), CAD='Cát',SCADA='Sờ Ca Đa'; normalize bỏ toàn bộngoặcđơn làmrơi cảtênEnglish. AzureSSMLhiện chỉvi-VN-NamMinhNeural/_xml_escape(cleantext); EdgeCommunicatekhôngnhậncustomSSML. Nguồn hỏi artifacts/e2e_live_20261015/turn.py dùnggTTSvi/com.vn nên khácTTSAdam. KhôngépmọiBlackberry/Redmi thànhPi, khôngbịaEnglishtextnếuaudiochưarõ.
+
+Ưu tiênstd/native/có sẵn, exacttests. Advisorychỉđềxuất/evidence/risk, khôngquyếtownership/criteria. Cần phân biệtunit/replay/physicalPASS và providerkhônghỗtrợcode-switching/hints.

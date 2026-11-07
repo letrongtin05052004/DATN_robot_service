@@ -1,0 +1,54 @@
+{
+  "baseline": "/home/tinle/DATN/robot_service/ROS2/docs/speed_profile_20261030/run01",
+  "new_run": "/home/tinle/DATN/robot_service/ROS2/docs/full_comparison_20261030/run01",
+  "identical_targets": true,
+  "identical_scenario": true,
+  "identical_map_sha256": true,
+  "before": {
+    "mean_xy_cm": 14.384378857025276,
+    "rmse_xy_cm": 16.835183290752717,
+    "max_xy_cm": 38.86021977907163,
+    "mae_x_cm": 6.660683761541441,
+    "mae_y_cm": 9.945317939053217,
+    "max_abs_x_cm": 13.558375650749355,
+    "max_abs_y_cm": 38.856070246403725,
+    "mean_abs_yaw_deg": 1.2793465728034183,
+    "max_abs_yaw_deg": 2.4769400945544793,
+    "axis_15_pass_count": 7,
+    "mission_sim_s": 225.329,
+    "travel_m": 94.91129178925272,
+    "recoveries": 0
+  },
+  "after": {
+    "mean_xy_cm": 5.942113413347983,
+    "rmse_xy_cm": 6.241529346864283,
+    "max_xy_cm": 8.421749575399115,
+    "mae_x_cm": 2.7811281382618356,
+    "mae_y_cm": 4.275555402306982,
+    "max_abs_x_cm": 7.886333615885377,
+    "max_abs_y_cm": 8.421748301422793,
+    "mean_abs_yaw_deg": 0.5989809272718392,
+    "max_abs_yaw_deg": 1.115442351020794,
+    "axis_15_pass_count": 10,
+    "mission_sim_s": 242.61399999999998,
+    "travel_m": 95.29810314935013,
+    "recoveries": 0
+  },
+  "mean_xy_reduction_pct": 58.690510918753525,
+  "points_xy_improved": [
+    "P01_North",
+    "P02_NW",
+    "P04_SW",
+    "P05_South",
+    "P06_SE",
+    "P07_East",
+    "P08_NE",
+    "P09_HomeApproach",
+    "P10_Home"
+  ],
+  "points_xy_worse": [
+    "P03_West"
+  ],
+  "criterion": "abs(dx_cm)<15 AND abs(dy_cm)<15, evaluated after settling",
+  "method_note": "One matched before/after trial, not statistical proof or hardware validation; parameters held constant during each trial."
+}

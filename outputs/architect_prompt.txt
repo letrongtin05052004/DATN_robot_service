@@ -1,0 +1,30 @@
+Chào bạn, Anti (Gemini Host) xin trao đổi kiến trúc với Lead Architect & Critic về Case 3 IUH X03 (Following Pedestrian):
+
+1. HIỆN TRẠNG RUN THỰC NGHIỆM DIAGNOSTIC S2:
+- Toàn bộ pipeline đạt kết quả xuất sắc:
+  + script_status: PASS (all_pass: true)
+  + avoidance_pass: true, following_yield: PASS (recovery 0.05s <= 3.0s)
+  + speed_pass: true, speed_failures: [] (0 lỗi)
+  + straight_speed_streak_s: 12.7s (yêu cầu >= 3.0s)
+  + contact_samples: 0 (0 va chạm)
+  + goal_status: SUCCEEDED (sai số 6.98 cm < 10 cm), home_status: SUCCEEDED (2.08 cm)
+- DUY NHẤT một chỉ số cần tối ưu: clearance_m = 0.1996 m (đã tăng từ 0.066m lên ~0.20m, đạt sàn an toàn >= 0.10m, nhưng tiêu chí nghiệm thu khắt khe là >= 0.25 m).
+
+2. PHÂN TÍCH LOG TRAJECTORY:
+- Sự cố clearance 0.1996 m xảy ra duy nhất trong 15 samples (0.7s) tại x_robot = 1.359, x_proxy = 2.093.
+- Lúc này robot đang đi hướng Tây (cr = -1, sr = 0), robot đã vượt qua người đi bộ (rx < px, delta_x = 0.734m).
+- Tuy nhiên robot nhập làn (cut-in) trở lại tâm hành lang (y = 11.015 -> 10.945) quá sớm, khiến góc sau của robot quét gần người đi bộ đang ở y = 10.650.
+- Nguyên nhân gốc trong C++:
+  Tại predictive_critic.cpp dòng 465:
+  if(!adam_corridor_controller::passingCorridor(rx,ry,px,py,p[2],p[3],cr,sr,yaw0,radius_,preferred_committed[pi]))continue;
+  Và predictive_gap.hpp dòng 86:
+  return front >= -person_radius && front <= 4.5 && std::abs(offset) <= 1.1;
+  Với radius_ = 0.30m, ngay khi front < -0.30m (robot vượt qua người chỉ 30cm), passingCorridor trả về false, toàn bộ side_cost bị triệt tiêu ngay lập tức. MPPI không còn bị phạt lệch làn nên lập tức lượn về tim hành lang khi đuôi robot còn chưa thoát hẳn người đi bộ.
+
+3. ĐỀ XUẤT THIẾT KẾ:
+Phương án 1: Trong predictive_critic.cpp, khi track đã committed (preferred_committed[pi] == true), giữ side_cost đến khi robot đã vượt xa hơn:
+  Cụ thể tại dòng 465, thay vì gọi passingCorridor với radius_, ta kiểm tra:
+  Nếu preferred_committed[pi] == true, cho phép áp dụng side_cost đến front >= -(radius_ + 0.55) (tức -0.85m), đảm bảo đuôi robot (0.27m) và khoảng cách an toàn (0.25m+) đã hoàn toàn vượt qua người trước khi MPPI được tự do nhập làn.
+Phương án 2: Bổ sung logic giữ làn vượt (cut-in margin) vào trong predictive_gap.hpp hoặc hàm helper riêng `passingGuidanceActive(...)`. Lưu ý test_predictive_gap.cpp dòng 301 có EXPECT_FALSE(passingCorridor(0,0,-.4,0,0,vy,1,0,yaw,.30,true)); đang kiểm tra gate cơ bản của passingCorridor với person_radius=.30.
+
+Xin ý kiến Architect: Bạn đánh giá kiến trúc phương án nào tối ưu, sạch sẽ và an toàn nhất cho toàn bộ hệ thống (đặc biệt không làm gãy các test gtest hiện tại và đảm bảo clearance >= 0.25m)?

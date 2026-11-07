@@ -1,0 +1,33 @@
+--- scripts/dynamic_speed_guard.py
++++ outputs-only/static_early_retained_candidate.py
+@@ -125,6 +125,18 @@
+         else:groups.append(a)
+     return groups
+ 
++
++def body_tracks(tracks, t, bx, by):
++    # ponytail: existing Tracker retention only; no new hold or extrapolation.
++    # Fixed padded footprint plus raster half diagonal; derive if geometry changes.
++    radius = .4 + math.hypot(.27, .26) + .5 * math.hypot(.05, .05)
++    latched = [q for q in tracks if q.get('was_moving', False)]
++    early = [q for q in tracks if not q.get('was_moving', False)
++             and 0. <= t - q.get('last_center', float('nan')) < .4
++             and len(q.get('points', ())) >= 3
++             and math.isfinite(q.get('x', float('nan'))) and math.isfinite(q.get('y', float('nan')))
++             and math.hypot(q['x'] - bx, q['y'] - by) > radius]
++    return latched + early
+ 
+ def risk_limit(robot,velocity,tracks,corridor_yaw=None):
+     """Advisory only: leave room/time for MPPI lateral avoidance.
+@@ -322,9 +334,8 @@
+                 cloud.cells.append(Point(x=track['x'],y=track['y'],z=0.))
+         if not moving:cloud.cell_width=.6;cloud.cell_height=.6
+         body_cloud=GridCells();body_cloud.header=cloud.header;body_cloud.cell_width=.80;body_cloud.cell_height=.80
+-        for track in tracker.tracks:
+-            if track.get('was_moving',False):
+-                body_cloud.cells.append(Point(x=track['x'],y=track['y'],z=0.))
++        for track in body_tracks(tracker.tracks,t,base.translation.x,base.translation.y):
++            body_cloud.cells.append(Point(x=track['x'],y=track['y'],z=0.))
+         message=Float64MultiArray();message.layout.dim=[MultiArrayDimension(label='odom',size=5,stride=5)];message.data=[t]
+         for track in tracker.tracks:
+             if track.get('was_moving',False):

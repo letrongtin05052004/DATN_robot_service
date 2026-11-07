@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "task": "repair119 ONLY small exact edits <6000chars total JSON, do NOT rewritefullfile. Read RESUME119_PLAN exactbugs. Primaryfailure compare normalizedtoken vs rawWord, so allpositivefail. Fix perword normalizedtoken exact1, subjectcanonical/name guards, fullmatchheadpunctremove, richEOFvalidatebeforeexport. No testoracles/caller/deploy. Preserve default46nativechecks. Existing helperloaderdictionary neednotrewrite now, do notaddmore abstraction.",
+  "allowed_files": [
+    "AI ADAM/src/azure_stt_fallback.py"
+  ],
+  "context_files": [
+    ".ai-flow/RESUME119_PLAN.md",
+    "artifacts/session_context_20261018/review_head117.py"
+  ],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        10
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        10
+      ]
+    ],
+    ".ai-flow/REVIEW.md": [
+      [
+        1,
+        8
+      ]
+    ],
+    "AI ADAM/src/azure_stt_fallback.py": [
+      [
+        15,
+        28
+      ],
+      [
+        397,
+        627
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_azure_stt_fallback_20261017.py",
+        "../artifacts/session_context_20261018/review_native115.py",
+        "../artifacts/session_context_20261018/review_native115_heldout.py",
+        "../artifacts/session_context_20261018/review_head117.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 120
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

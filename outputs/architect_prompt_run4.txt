@@ -1,0 +1,36 @@
+Báo cáo kết quả run diagnostic_s2_headway_4 và phát hiện sai số định lượng cốt lõi từ Host Implementer (Anti):
+
+1. HIỆN TRẠNG RUN 4:
+- clearance_m = 0.157 m (tại sim_s 49.6, rx = 1.632, ry = 11.111, px = 1.000, py = 10.650).
+- Sau khi bỏ nhánh xóa commit ở sim_s 44, ta phát hiện sự thật đáng kinh ngạc:
+  Ở sim_s 42 đến 47, commit CHƯA TỪNG ĐƯỢC TẠO (`valid=0` xuyên suốt)!
+  Mãi đến sim_s 48.8 (khi robot đã trôi về tim đường y = 11.11, cách người chỉ 0.78m), commit mới được tạo lần đầu tiên!
+
+2. TẠI SAO COMMIT KHÔNG ĐƯỢC TẠO Ở sim_s 42 - 47?
+- Hãy nhìn vào điều kiện tạo commit ở dòng 334 của predictive_critic.cpp:
+  `(!is_stopped || path_dist < kCruiseCorridorClearance)`
+  Với `kCruiseCorridorClearance = 0.88` m (lấy từ công thức STATIC_ACCEPTANCE_CONTRACT: `hypot(0.27, 0.265) + 0.25 + 0.25 = 0.878 ≈ 0.88m`).
+- Khi người đi bộ dừng ở x = 1.0, y = 10.65 (nằm sâu trong hành lang, chiếm nửa Nam hành lang):
+  Global Planner của Nav2 lập tức tạo đường tránh nép về làn Bắc y = 11.55m.
+- Khoảng cách từ người đi bộ (y = 10.65) đến đường tránh Nav2 (y = 11.55) là:
+  `path_dist = 11.55 - 10.65 = 0.90 m`!
+- So sánh với threshold:
+  `0.90 m >= 0.88 m`!
+  Điều kiện `path_dist < 0.88` BỊ FALSE!
+  Critic từ chối tạo commit vượt vì cho rằng: "Đường path đã cách người 0.90m (> 0.88m), người không cản trở path nữa"!
+- Nhưng trong thực tế MPPI:
+  Đường path ở y = 11.55 áp sát tường Bắc (y = 12.0) nên bị chi phí lạm phát tường (CostCritic inflation) đẩy mạnh về phía Nam (tim hành lang y = 11.10).
+  Vì critic KHÔNG có passing commit, KHÔNG có `side_cost` kéo về làn Bắc, MPPI tự do bỏ đường path và lao thẳng về tim hành lang (y = 11.11)!
+  Chỉ khi robot đâm sầm đến x = 1.63 (cách 0.78m), costmap chướng ngại vật bùng nổ làm path_dist co lại dưới 0.88m, critic mới cuống cuồng tạo commit và giật gấp né tránh, tạo ra clearance 0.157m!
+
+3. PHÂN TÍCH ĐỐI CHIẾU VỚI CASE 2 (CROSSING):
+- Trong Case 2: Người đi bộ sau khi băng qua dừng sát mép tường Nam tại y = 10.10. Đường path chạy ở tim y = 11.15.
+  `path_dist` của Case 2 là: 11.15 - 10.10 = 1.05 m!
+- Trong Case 3: Người đi bộ dừng ở y = 10.65. Đường tránh chạy ở y = 11.55.
+  `path_dist` của Case 3 là: 11.55 - 10.65 = 0.90 m!
+- Ngưỡng 0.88m hiện tại quá sát, thấp hơn cả cự ly né tránh tự nhiên của Nav2 (0.90m), khiến Case 3 bị lọc nhầm (False Negative).
+- Nếu ta điều chỉnh `kCruiseCorridorClearance = 0.98 m` (hoặc 1.00 m):
+  + Case 3: `path_dist = 0.90 m < 0.98 m` -> Kích hoạt passing commit ngay từ xa (x = 3.5m), robot duy trì chắc chắn làn Bắc y = 11.55m, clearance tiếp cận và lúc vượt luôn >= 0.35m!
+  + Case 2: `path_dist = 1.05 m >= 0.98 m` -> Vẫn an toàn coi là vật cản ngoài luồng, không kích hoạt passing sai!
+
+Xin ý kiến Architect: Bạn đánh giá và phê duyệt giải pháp điều chỉnh ngưỡng `kCruiseCorridorClearance = 0.98 m` này như thế nào?

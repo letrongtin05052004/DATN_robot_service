@@ -1,0 +1,449 @@
+[
+  {
+    "turn": 0,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 4020,
+      "completion_tokens": 105,
+      "total_tokens": 4125,
+      "prompt_tokens_details": {
+        "cached_tokens": 1280
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "I'll start by reading the feedback file and owned source files.",
+      "reasoning_content": "",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_ET_5NcSXipT0ZAPPOJPyt4C5080",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"task1_fix_instructions.md\"}"
+          }
+        },
+        {
+          "index": 1,
+          "id": "call_01_ET_SB7zFGPlb2oydNQpIi8Z5443",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"src/adam_corridor_controller/include/adam_corridor_controller/predictive_gap.hpp\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 1.1539642240004468
+  },
+  {
+    "turn": 1,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 7580,
+      "completion_tokens": 135,
+      "total_tokens": 7715,
+      "prompt_tokens_details": {
+        "cached_tokens": 1920
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 35
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "reasoning_content": "Read the feedback doc path allowed: outputs/dynamic_avoidance_20261102/implementation/task1_fix_instructions.md. And test file, cpp.",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_95ZNPordvUBdulayzM926775",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"outputs/dynamic_avoidance_20261102/implementation/task1_fix_instructions.md\"}"
+          }
+        },
+        {
+          "index": 1,
+          "id": "call_01_bImP2AAzGyta5tuCPnYp9890",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"src/adam_corridor_controller/src/predictive_critic.cpp\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 1.0942693180004426
+  },
+  {
+    "turn": 2,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 13258,
+      "completion_tokens": 64,
+      "total_tokens": 13322,
+      "prompt_tokens_details": {
+        "cached_tokens": 5632
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 11
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "reasoning_content": "Now read the test file. It's probably long.",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_cv6xNQUSs2YDRto9Ni924148",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"src/adam_corridor_controller/test/test_predictive_gap.cpp\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 1.1458034119987133
+  },
+  {
+    "turn": 3,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 20956,
+      "completion_tokens": 2260,
+      "total_tokens": 23216,
+      "prompt_tokens_details": {
+        "cached_tokens": 11264
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 2158
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "reasoning_content": "Need to add helpers cruiseDeficitSq(vx) and cruiseActive(passing, goal_dist, hx, hy, tx, ty).\n\nRequirements:\n- cruise_cost = 100 * MEAN(max(0,(.35-vx)/.35)^2) across data.state.vx(b,i) — signed, not abs.\n- Only when passing gate TRUE AND goal distance > 1.4 AND ego heading aligns path chord normalized dot > .7.\n- passing gate exists if any preferred_valid track AND existing passingCorridor(...) including preferred_committed true/false as current loop.\n- Evaluate once outside batch.\n- Disable crossing/invalid/freeaxis/goalnear/startupturn/completedpassing.\n- Native critical physical gap 200000+ and Cost collision 1e6 beat finite cruise 100; all blocked can stop.\n- No vx_min/output clamp, guard/CollisionMonitor unchanged.\n- Fixed 100 and .35 not new params; two small pure helpers cruiseDeficitSq(vx) and cruiseActive(passing,goal_dist,hx,hy,tx,ty); production uses both; validate finite target fixed no input params.\n- Regressions in SAME existing test file before production RED.\n- Numerics: v.1 cost 51.02, v.3 cost 2.04, v.35/.5 zero; stop100 < critical fast candidate penalty at gap .09*20; reverse -.5 >100 finite; mean of sq 0,.35,.35,.35 = 25 (i.e. 100*mean = 100*0.25 = 25); gates goaldist1.4 false/crossing false/pathzero/startup90deg false/aligned true.\n- Score integration once per batch not per track duplication.\n- Log cruiseactive/cruisecost optional terms array size 6; keep others order unchanged.\n- Physical predictedGap/preferred.5/critical.1/footprint/body.8/lanecost/earlycap unchanged.\n\nNumeric check: vx=.1: deficit=(.35-.1)/.35=.7142857, sq=.510204, *100=51.0204 ✓. vx=.3: (.05/.35)^2=.020408*100=2.0408 ✓. So helper cruiseDeficitSq returns the squared deficit; cost=100*mean.\n\nMean of sq for 0,.35,.35,.35: (1+0+0+0)/4=.25, *100=25 ✓.\n\ncruiseActive signature: (passing, goal_dist, hx,hy,tx,ty) — ego heading vector (hx,hy) and path chord (tx,ty). normalized dot > .7. goal_dist > 1.4. passing bool.\n\nValidate finite: no input params... \"validatefinite targetfixednoinputparams\" — helper should reject non-finite target values? Perhaps cruiseActive returns false if any input non-finite, and cruiseDeficitSq handles non-finite vx -> maybe returns 1 (worst clamp?) Actually \"validatefinite targetfixednoinputparams\" - ensure finite. Let's make cruiseDeficitSq return max(0, ...)^2 but for non-finite vx returns 1.0 (full deficit, worst case) so cost finite. Hmm careful: 0 vx => 1. Non-finite should not poison. Lazy: if !isfinite(vx) return 1.; cruiseActive: if !finite(goal_dist,hx,hy,tx,ty) return false.\n\nActually maybe better: cruiseDeficitSq non-finite -> 0? Safety: penalizing more is safer. Test can check finite. I'll add test that non-finite returns finite.\n\nScore integration: compute once outside batch: cruise_active based on current ego heading yaw0 forward vector (cos yaw0, sin yaw0) and path_tx/path_ty; goal distance = hypot(gx-rx, gy-ry). passing gate: exists if any preferred_valid[i] && passingCorridor(rx,ry,px,py,vx,vy,cr,sr,yaw0,radius_,preferred_committed[i]).\n\nThen per batch b: cruise_cost = cruise_active ? 100*cruiseDeficitSq mean across data.state.vx(b,i) for i over steps : 0. Add to side_cost or separately. Once per batch — the mean loop per batch is fine (\"Evaluate once outside batch\" refers to gate; \"Scoreintegration onceperbatch notpertrack duplication\").\n\nWhere to add in data.costs(b): data.costs(b) += side_cost+gap_cost + cruise_cost. Keep terms array size 6 with cruise as term index 5.\n\nCritical gap penalty: at gap .09, predictivePenalty = 10000+1000*(.1-.09)=10010, *20 = 200200 > 100 stop cost. Good.\n\nReverse -.5: deficit=(.35+.5)/.35=2.4286 squared=5.898*100=589.8 > 100 finite. Good.\n\nNow check MPPI costs units: critics add weighted. Cruise 100 constant.\n\nvx tensor: data.state.vx(b,i) shape (batch, time). Good.\n\nLet me check state.hpp to confirm field names.\n\nAlso `data.state.speed.linear.x` used. Fine.\n\nNow write tests first. Test file additions:\n\n```cpp\nTEST(CruiseObjective,DeficitSquaredNumericAndSatellites){\n EXPECT_NEAR(cruiseDeficitSq(.1),.5102040816,1e-9);\n EXPECT_NEAR(100.*cruiseDeficitSq(.1),51.020408,1e-5);\n EXPECT_NEAR(100.*cruiseDeficitSq(.3),2.0408163,1e-6);\n EXPECT_DOUBLE_EQ(cruiseDeficitSq(.35),0.);\n EXPECT_DOUBLE_EQ(cruiseDeficitSq(.5),0.);\n EXPECT_DOUBLE_EQ(cruiseDeficitSq(.0),1.);\n EXPECT_GT(100.*cruiseDeficitSq(-.5),100.);\n EXPECT_TRUE(std::isfinite(100.*cruiseDeficitSq(-.5)));\n EXPECT_TRUE(std::isfinite(cruiseDeficitSq(std::nan(\"\"))));\n // Mean over samples: stopping on one of four samples is 25, not 100.\n const double mean=(cruiseDeficitSq(0.)+cruiseDeficitSq(.35)+cruiseDeficitSq(.35)+cruiseDeficitSq(.35))/4.;\n EXPECT_NEAR(100.*mean,25.,1e-12);\n // A stopped sample must stay below the critical physical gap penalty at .09m.\n EXPECT_LT(100.*cruiseDeficitSq(0.),20.*predictivePenalty(.09,.5,.10));\n // and the collision term still dominates any cruise cost.\n EXPECT_GT(20.*predictivePenalty(.09,.5,.10),100.);\n}\n```\n\nWait critical numeric given: penalty at gap .09 *20 = 10010*20=200200. Fine.\n\nGate tests:\n\n```cpp\nTEST(CruiseObjective,GatesPassingGoalDistanceAndPathAlignment){\n // No passing subject: cruise stays off, even stopped and goal far.\n EXPECT_FALSE(cruiseActive(false,10.,1.,0.,-1.,0.));\n // Goal within 1.4m: stop is allowed near the goal.\n EXPECT_FALSE(cruiseActive(true,1.4,1.,0.,-1.,0.));\n EXPECT_TRUE(cruiseActive(true,1.401,1.,0.,-1.,0.));\n // Crossing body / free axis has no path chord: no cruise preference.\n EXPECT_FALSE(cruiseActive(true,10.,1.,0.,0.,0.));\n // Startup 90deg heading mismatch: path forward -x, ego forward +y.\n EXPECT_FALSE(cruiseActive(true,10.,0.,1.,-1.,0.));\n EXPECT_FALSE(cruiseActive(true,10.,0.,1.,1.,0.));\n EXPECT_TRUE(cruiseActive(true,10.,-1.,0.,-1.,0.));\n // Small course error inside the .7 cosine still cruises.\n EXPECT_TRUE(cruiseActive(true,10.,-1.,.10,-1.,0.));\n EXPECT_FALSE(cruiseActive(true,10.,-1.,-1.,-1.,0.));  // reversed path\n EXPECT_FALSE(cruiseActive(true,std::nan(\"\"),1.,0.,-1.,0.));\n}\n```\n\nCheck .7 normalized dot: dot = (-1*.1... let's compute: h=(-1,.10), t=(-1,0). dot=1, |h|=1.00499, |t|=1 => 0.995 > .7 true. Reversed: h=(-1,-1), t=(-1,0): dot=1, norms 1.414 => .7071 > .7 → true! Oops. borderline. Use h=(-1,-1.2)? dot=1 norm 1.562 => .64 false. Let me use startup 90deg (0,1) vs (-1,0): dot=0 false. And reversed path exactly: h=(1,0) t=(-1,0) dot=-1 false. Use that instead. Keep simple.\n\nNow gate integration test in production? Existing tests are on pure helpers only; there's no critic harness. So gate test is helper-level.\n\nAlso \"Scoreintegration onceperbatch notpertrack duplication\" — can't test without MPPI harness. Provide reasoning in report.\n\nNow the term array size 6, log keep others order unchanged; add terms[5]=cruise_cost. The log line total add terms[5]. Test only helper-level.\n\nLet's check state.hpp for vx field accessor — data.state.vx(b,i) used? Confirm type Eigen. Read it.",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_37E0O2X7hBoZ5G8ZH9MV7720",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"/opt/ros/jazzy/include/nav2_mppi_controller/models/state.hpp\"}"
+          }
+        },
+        {
+          "index": 1,
+          "id": "call_01_UFu2uxfJ8D1vFrWx9jvJ8476",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"/opt/ros/jazzy/include/nav2_mppi_controller/critic_data.hpp\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 13.03981804400064
+  },
+  {
+    "turn": 4,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 24546,
+      "completion_tokens": 931,
+      "total_tokens": 25477,
+      "prompt_tokens_details": {
+        "cached_tokens": 21120
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 72
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "Add regressions first (RED):",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_LIvOsaTv6g4UeoKwe21h2655",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"path\": \"src/adam_corridor_controller/test/test_predictive_gap.cpp\", \"old\": \"TEST(PassingState,CommitSurvivesReplanAndTrackNoiseButExpiresAndResets){\", \"new\": \"TEST(CruiseObjective,DeficitSquaredIsSignedAndBounded){\\n // Signed vx: reverse is a bigger deficit than standing still, never abs().\\n EXPECT_NEAR(cruiseDeficitSq(.1),.5102040816,1e-9);\\n EXPECT_NEAR(100.*cruiseDeficitSq(.1),51.0204,1e-4);\\n EXPECT_NEAR(100.*cruiseDeficitSq(.3),2.0408,1e-4);\\n EXPECT_DOUBLE_EQ(cruiseDeficitSq(.35),0.);\\n EXPECT_DOUBLE_EQ(cruiseDeficitSq(.5),0.);\\n EXPECT_DOUBLE_EQ(cruiseDeficitSq(0.),1.);\\n // Reversing pays more than stopping but stays finite.\\n EXPECT_GT(cruiseDeficitSq(-.5),cruiseDeficitSq(0.));\\n EXPECT_TRUE(std::isfinite(100.*cruiseDeficitSq(-.5)));\\n EXPECT_GT(100.*cruiseDeficitSq(-.5),100.);\\n EXPECT_TRUE(std::isfinite(cruiseDeficitSq(std::nan(\\\"\\\"))));\\n // Mean of squared deficits, not worst sample: three samples at target.\\n const double mean=(cruiseDeficitSq(0.)+cruiseDeficitSq(.35)+cruiseDeficitSq(.35)+cruiseDeficitSq(.35))/4.;\\n EXPECT_NEAR(100.*mean,25.,1e-12);\\n // A fully stopped candidate stays under the critical physical gap term.\\n EXPECT_LT(100.*cruiseDeficitSq(0.),20.*predictivePenalty(.09,.5,.10));\\n EXPECT_NEAR(20.*predictivePenalty(.09,.5,.10),200200.,1e-9);\\n}\\n\\nTEST(CruiseObjective,GatesPassingGoalDistanceAndPathAlignment){\\n // No passing subject: no cruise objective, stopping is allowed.\\n EXPECT_FALSE(cruiseActive(false,10.,1.,0.,-1.,0.));\\n // Goal within 1.4m: stop at the goal.\\n EXPECT_FALSE(cruiseActive(true,1.4,1.,0.,-1.,0.));\\n EXPECT_TRUE(cruiseActive(true,1.401,1.,0.,-1.,0.));\\n // Crossing/free-axis body has no path chord.\\n EXPECT_FALSE(cruiseActive(true,10.,1.,0.,0.,0.));\\n // Startup 90deg heading error and a reversed path chord both stay off.\\n EXPECT_FALSE(cruiseActive(true,10.,0.,1.,-1.,0.));\\n EXPECT_FALSE(cruiseActive(true,10.,1.,0.,-1.,0.));\\n EXPECT_TRUE(cruiseActive(true,10.,-1.,0.,-1.,0.));\\n EXPECT_TRUE(cruiseActive(true,10.,-1.,.10,-1.,0.));\\n // Non-finite target data never enables the cruise term.\\n EXPECT_FALSE(cruiseActive(true,std::nan(\\\"\\\"),1.,0.,-1.,0.));\\n EXPECT_FALSE(cruiseActive(true,10.,std::nan(\\\"\\\"),0.,-1.,0.));\\n EXPECT_FALSE(cruiseActive(true,10.,1.,0.,std::nan(\\\"\\\"),0.));\\n}\\n\\nTEST(PassingState,CommitSurvivesReplanAndTrackNoiseButExpiresAndResets){\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 4.856135485999403
+  },
+  {
+    "turn": 5,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 25479,
+      "completion_tokens": 38,
+      "total_tokens": 25517,
+      "prompt_tokens_details": {
+        "cached_tokens": 22528
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "reasoning_content": "",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_ET_kdvukTCKw4bXoPINvFM27664",
+          "type": "function",
+          "function": {
+            "name": "run_check",
+            "arguments": "{\"check\": \"cpp\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 0.9717464029999974
+  },
+  {
+    "turn": 6,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 30576,
+      "completion_tokens": 1461,
+      "total_tokens": 32037,
+      "prompt_tokens_details": {
+        "cached_tokens": 23424
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 915
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "RED confirmed (helpers missing). Implement helpers:",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_9aDw63HohMcNjCKz2Gpz8163",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"path\": \"src/adam_corridor_controller/include/adam_corridor_controller/predictive_gap.hpp\", \"old\": \"inline double passingHeadingPenalty(double yaw,double axis_yaw,double lateral,double lane=.75){\\n const double blend=std::clamp((lateral-(lane-.30))/.20,0.,1.);\\n return blend*(1.-std::cos(yaw-axis_yaw));\\n}\\n}\", \"new\": \"inline double passingHeadingPenalty(double yaw,double axis_yaw,double lateral,double lane=.75){\\n const double blend=std::clamp((lateral-(lane-.30))/.20,0.,1.);\\n return blend*(1.-std::cos(yaw-axis_yaw));\\n}\\n// Finite cruise objective: lane cost alone lets a slow sample keep the short\\n// horizon gap open, so the robot crawls through the whole encounter. The\\n// deficit is SIGNED: reversing pays more than standing still. Non-finite speed\\n// falls back to a full deficit so a bad sample never gets cruise for free.\\ninline double cruiseDeficitSq(double vx){\\n // ponytail: fixed .35 m/s target (weight 100 in the critic); parameterize\\n // only if the robot's cruise speed changes.\\n if(!std::isfinite(vx))return 1.;\\n const double x=std::max(0.,(.35-vx)/.35);\\n return x*x;\\n}\\n// Cruise stays off unless a preferred passing subject is active, the goal is\\n// still far, and the robot already points down the path chord. Goal approach,\\n// startup turns, crossing/free-axis bodies and all-blocked cases can stop.\\ninline bool cruiseActive(bool passing,double goal_dist,double hx,double hy,double tx,double ty){\\n const double nh=std::hypot(hx,hy),nt=std::hypot(tx,ty);\\n if(!std::isfinite(goal_dist)||!std::isfinite(nh)||!std::isfinite(nt))return false;\\n if(!passing||goal_dist<=1.4||nh<1e-6||nt<1e-6)return false;\\n return (hx*tx+hy*ty)/(nh*nt)>.7;\\n}\\n}\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 7.952173569001388
+  },
+  {
+    "turn": 7,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 31206,
+      "completion_tokens": 1126,
+      "total_tokens": 32332,
+      "prompt_tokens_details": {
+        "cached_tokens": 28544
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 582
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "reasoning_content": "Now score integration. Need: passing gate bool evaluated once outside batch.\n\nInsert after passingCorridor-based loop (after preferred arrays filled), before deadline block:\n\n```cpp\n  // Cruise gate is scored once per cycle, not per track or per candidate.\n  bool passing=false;\n  for(size_t pi=0;pi<tracks.size()&&!passing;++pi){\n   const auto & p=tracks[pi];\n   if(!preferred_valid[pi])continue;\n   const double cr=preferred_cr[pi],sr=preferred_sr[pi];\n   if(cr==0.&&sr==0.)continue;\n   const double px=p[0]+p[2]*age,py=p[1]+p[3]*age;\n   passing=adam_corridor_controller::passingCorridor(rx,ry,px,py,p[2],p[3],cr,sr,yaw0,radius_,preferred_committed[pi]);\n  }\n  const bool cruise_active=adam_corridor_controller::cruiseActive(\n    passing,std::hypot(gx-rx,gy-ry),std::cos(yaw0),std::sin(yaw0),path_tx,path_ty);\n```\n\nNote goal distance: use goal (data.goal.position) distance from robot. Yes.\n\nThen in batch loop, compute cruise cost after side_cost/gap_cost:\n\n```cpp\n   double cruise_cost=0.;\n   if(cruise_active){\n    double deficit=0.;\n    for(size_t i=0;i<steps;++i)deficit+=adam_corridor_controller::cruiseDeficitSq(data.state.vx(b,i));\n    cruise_cost=100.*deficit/std::max<size_t>(steps,1);\n   }\n```\n\nterms array size 6; data.costs(b)+= side_cost+gap_cost+cruise_cost. Note cost addition order: currently `static_cast<float>(side_cost+gap_cost)`. Add cruise inside same cast: `static_cast<float>(side_cost+gap_cost+cruise_cost)` — keeps others unchanged bit-identically when cruise 0? Adding 0.0 to a double sum doesn't change value; fine.\n\nterms[b] = {native,gap_cost,dbg_deficit,dbg_heading,dbg_overshoot,cruise_cost}; terms vector type array<double,6>. Logs: update terms log with cruise and total includes 6.\n\nAlso log cruiseactive; \"Logcruiseactive/cruisecost optionaltermsarraysize6\" — add to the terms line: `cruise=%d/%.2f`. Keep others order unchanged.\n\nDeclaration: `std::vector<std::array<double,6>> terms(batches);`\n\nEdit.",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_PQX3ZEov8NKMh7YgXVpe0362",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"new\": \"  // One deadline per track, from the measured current speed (not a sampled\", \"old\": \"  // One deadline per track, from the measured current speed (not a sampled\", \"path\": \"src/adam_corridor_controller/src/predictive_critic.cpp\"}"
+          }
+        },
+        {
+          "index": 1,
+          "id": "call_01_EU2I45J4rQbI9bkWDtaG2533",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"path\": \"src/adam_corridor_controller/src/predictive_critic.cpp\", \"old\": \"  // One deadline per track, from the measured current speed (not a sampled\\n  // tensor): the deficit is graded where the observed body line reaches the\", \"new\": \"  // Cruise gate: one physical passing subject with a valid preferred lane and\\n  // the existing corridor gate. Crossing/invalid/free-axis bodies never enable\\n  // it, so all-blocked candidates stay free to stop.\\n  bool passing=false;\\n  for(size_t pi=0;pi<tracks.size()&&!passing;++pi){\\n   const auto & p=tracks[pi];\\n   if(!preferred_valid[pi])continue;\\n   const double cr=preferred_cr[pi],sr=preferred_sr[pi];\\n   if(cr==0.&&sr==0.)continue;\\n   const double px=p[0]+p[2]*age,py=p[1]+p[3]*age;\\n   passing=adam_corridor_controller::passingCorridor(\\n     rx,ry,px,py,p[2],p[3],cr,sr,yaw0,radius_,preferred_committed[pi]);\\n  }\\n  // Evaluated once per cycle, outside the batch loop. Goal-far, path-aligned\\n  // and passing only: goal approach and startup turns may still stop.\\n  const bool cruise_active=adam_corridor_controller::cruiseActive(\\n    passing,std::hypot(gx-rx,gy-ry),std::cos(yaw0),std::sin(yaw0),path_tx,path_ty);\\n  // One deadline per track, from the measured current speed (not a sampled\\n  // tensor): the deficit is graded where the observed body line reaches the\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 5.861112017000778
+  },
+  {
+    "turn": 8,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 32476,
+      "completion_tokens": 575,
+      "total_tokens": 33051,
+      "prompt_tokens_details": {
+        "cached_tokens": 30208
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 5
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "reasoning_content": "Now batch loop edits.",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_262HABxov6Pun8OYPU6t3218",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"new\": \"  // Debug decomposition only: [native preexisting, gap, deficit, heading,\\n  // overshoot, cruise]. Values are accumulated separately so score arithmetic\\n  // order and float rounding stay bit-identical.\\n  std::vector<std::array<double,6>> terms(batches);\", \"old\": \"  // Debug decomposition only: [native preexisting, gap, deficit, heading,\\n  // overshoot]. Values are accumulated separately so score arithmetic order\\n  // and float rounding stay bit-identical.\\n  std::vector<std::array<double,5>> terms(batches);\", \"path\": \"src/adam_corridor_controller/src/predictive_critic.cpp\"}"
+          }
+        },
+        {
+          "index": 1,
+          "id": "call_01_9QxVSa3lNokl0dPFJxGb4405",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"new\": \"   const double gap_cost=weight_*(maximum+.25*sum/std::max<size_t>(count,1));\\n   // Finite cruise objective, once per batch: mean of the squared signed\\n   // deficit across the whole candidate. A stop pays 100, far below the native\\n   // critical gap (200000+) and CostCritic collision (1e6), so clearance wins.\\n   double cruise_cost=0.;\\n   if(cruise_active){\\n    double deficit=0.;\\n    for(size_t i=0;i<steps;++i)deficit+=adam_corridor_controller::cruiseDeficitSq(data.state.vx(b,i));\\n    cruise_cost=100.*deficit/std::max<size_t>(steps,1);\\n   }\\n   const double native=data.costs(b);\\n   terms[b]={native,gap_cost,dbg_deficit,dbg_heading,dbg_overshoot,cruise_cost};\\n   data.costs(b)+=static_cast<float>(side_cost+gap_cost+cruise_cost);\\n  }\", \"old\": \"   const double gap_cost=weight_*(maximum+.25*sum/std::max<size_t>(count,1));\\n   const double native=data.costs(b);\\n   terms[b]={native,gap_cost,dbg_deficit,dbg_heading,dbg_overshoot};\\n   data.costs(b)+=static_cast<float>(side_cost+gap_cost);\\n  }\", \"path\": \"src/adam_corridor_controller/src/predictive_critic.cpp\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 3.0515208470005746
+  },
+  {
+    "turn": 9,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 33194,
+      "completion_tokens": 434,
+      "total_tokens": 33628,
+      "prompt_tokens_details": {
+        "cached_tokens": 30976
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "reasoning_content": "",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_ET_N5biyov4aNU6L8u7prtF5429",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"new\": \"  RCLCPP_INFO_THROTTLE(logger_,*clock_,1000,\\\"ADAM terms valid=%d dk=%zu lane=%.2f native=%.2f gap=%.2f def=%.2f head=%.2f over=%.2f cruise=%d/%.2f total=%.2f\\\",\\n    preferred_valid[0]?1:0,deadline[0],preferred_distances[0],terms[best][0],terms[best][1],terms[best][2],terms[best][3],terms[best][4],\\n    cruise_active?1:0,terms[best][5],terms[best][0]+terms[best][1]+terms[best][2]+terms[best][3]+terms[best][4]+terms[best][5]);\", \"old\": \"  RCLCPP_INFO_THROTTLE(logger_,*clock_,1000,\\\"ADAM terms valid=%d dk=%zu lane=%.2f native=%.2f gap=%.2f def=%.2f head=%.2f over=%.2f total=%.2f\\\",\\n    preferred_valid[0]?1:0,deadline[0],preferred_distances[0],terms[best][0],terms[best][1],terms[best][2],terms[best][3],terms[best][4],\\n    terms[best][0]+terms[best][1]+terms[best][2]+terms[best][3]+terms[best][4]);\", \"path\": \"src/adam_corridor_controller/src/predictive_critic.cpp\"}"
+          }
+        },
+        {
+          "index": 1,
+          "id": "call_01_ET_QsaaqInR6qkum1ANV0Wf3727",
+          "type": "function",
+          "function": {
+            "name": "run_check",
+            "arguments": "{\"check\": \"cpp\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 2.2863081060004333
+  },
+  {
+    "turn": 10,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 38480,
+      "completion_tokens": 251,
+      "total_tokens": 38731,
+      "prompt_tokens_details": {
+        "cached_tokens": 31104
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 113
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "Test-side error: that case had reversed heading. Fix:",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_j5cAP3x0HVfKSHwLPwHo2437",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"new\": \" EXPECT_TRUE(cruiseActive(true,1.401,-1.,0.,-1.,0.));\", \"old\": \" EXPECT_TRUE(cruiseActive(true,1.401,1.,0.,-1.,0.));\", \"path\": \"src/adam_corridor_controller/test/test_predictive_gap.cpp\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 2.297057104000487
+  },
+  {
+    "turn": 11,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 38700,
+      "completion_tokens": 38,
+      "total_tokens": 38738,
+      "prompt_tokens_details": {
+        "cached_tokens": 36352
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "reasoning_content": "",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_ET_p7tP6KImKMAfHJqe7Glz3744",
+          "type": "function",
+          "function": {
+            "name": "run_check",
+            "arguments": "{\"check\": \"cpp\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 1.2072237200009113
+  }
+]

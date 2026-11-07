@@ -1,0 +1,13 @@
+{
+ "version":1,
+ "task":"DeepSeek final D trace integration fixes: WS logs mustcarry actualeventwall/mono timestamps capturedinsideperclientsend/finally, not sampledaftergather slowpeer. Preservequeue/lock/senddurations/semantics. Restore camera ACK legacy log contract '[Avatar MQTT] Pi ACK: msg_id=ID status=played' (validID/statusunquoted) andappendrecv_wall/mono: tools/e2e_la1_acoustic_run.py179 and tools/e2e_la1_evidence.py44 dependexactprefix. ValidateIDstrictASCIIlettersdigits_- max128 beforeunquotedlog, invalidsentinel preventslogforgery; knownstatusesonlyotherwiseunknown, no arbitraryrawpayload. TestactualfakeMQTTon_message emission andexistingcollectorcontract plusinvalidIDnoinjection; keep callbackbeforecache/waiter/order/FIFO, no fakeplayed. OnlysourceWS/camera instrumentation andtests. No newscope.",
+ "allowed_files":["AI ADAM/src/ws_server.py","AI ADAM/src/camera_server.py","AI ADAM/tests/test_subtitle_trace.py"],
+ "context_files":[],
+ "file_excerpts":{
+  ".ai-flow/PLAN.md":[[1,8]],".ai-flow/REQUEST.md":[[1,7]],".ai-flow/REVIEW.md":[[1,5]],
+  "AI ADAM/src/ws_server.py":[[28,51],[137,223]],
+  "AI ADAM/src/camera_server.py":[[1,51],[768,819]]
+ },
+ "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_subtitle_trace.py","tests/test_subtitle_ack_latency.py","tests/test_camera_ack_ordering.py","tests/test_mouth_sync_and_gesture_e2e.py","tests/test_communication_live_runner.py","-q","--tb=short"],"timeout_seconds":180}],
+ "max_rounds":1,"max_prompt_chars":28000
+}

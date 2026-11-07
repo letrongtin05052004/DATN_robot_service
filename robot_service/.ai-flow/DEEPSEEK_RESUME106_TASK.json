@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "task": "CHỈ1LINE sửa NameError tại detect_technical_alternative. Source105 gọi `_TECH_ALT_SPAN_WORD_RE.fullmatch(heard_span)` nhưng symbolKHÔNGđịnhnghĩa. Thay bằng `re.fullmatch(r'\\w+(?:\\s+\\w+){1,3}', heard_span)` ngaytạiđó. Importređãcó. Khôngthêmconstant/helper, khôngđổiđiềukiện2–4token/otherguards/detectorlegacy/tests/backend. Chạyapprovedfocused288checks hiện20faildoNameError. Chỉ1linecode, reportactualvalidation. XemRESUME106_PLAN.",
+  "allowed_files": [
+    "AI ADAM/src/session_speech_context.py"
+  ],
+  "context_files": [
+    ".ai-flow/RESUME106_PLAN.md"
+  ],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        10
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        12
+      ]
+    ],
+    ".ai-flow/REVIEW.md": [
+      [
+        1,
+        12
+      ]
+    ],
+    "AI ADAM/src/session_speech_context.py": [
+      [
+        1,
+        12
+      ],
+      [
+        922,
+        952
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "../artifacts/session_context_20261018/review_technical_alternative100.py",
+        "tests/test_asr_correction_confirmation_20261017.py",
+        "tests/test_asr_correction_confirmation_transport_20261017.py",
+        "tests/test_academic_context_generalization_20261017.py",
+        "tests/test_session_context_20261017.py",
+        "tests/test_session_transport_20261017.py",
+        "tests/test_stt_technical_entities.py",
+        "tests/test_stt_major_conflict.py",
+        "tests/test_unknown_correction_and_user_recall_20261017.py",
+        "../artifacts/session_context_20261018/review_gemini104_boundaries.py",
+        "../artifacts/session_context_20261017/review_resume75.py",
+        "../artifacts/session_context_20261018/review_resume78.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 120
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 14000
+}

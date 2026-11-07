@@ -1,0 +1,250 @@
+--- before_fix
++++ static_speed_runner
+@@ -10,12 +10,31 @@
+ from pathlib import Path
+ import threading
+ import time
++from collections import deque
+ from test_balcony_home_route import HOME, error_against
+ from obstacle_audit import obstacle_clearance
+ from test_dynamic_navigation import speed_audit
+ 
+ POINT={'x':-5.,'y':11.025,'z':0.,'roll':0.,'pitch':0.,'yaw':math.pi}
+ 
++
++
++def command_at(history,t):
++    return next((c for c in reversed(history) if 0<=t-c[0]<=.15),None)
++
++def odom_error(r,previous):
++    if r['frame']!='odom' or r['child']!='base_footprint':return 'frame'
++    if not all(math.isfinite(r[k]) for k in ['sim_s','received','vx','vy']):return 'nonfinite'
++    if r['sim_s']<=0 or r['sim_s']>r['received']:return 'stamp'
++    if previous is not None and r['sim_s']<=previous:return 'order'
++    return None
++
++def coverage_ok(times,bounds,errors):
++    if errors or len(times)<2 or not bounds or 'end' not in bounds:return False
++    values=[bounds['start'],bounds['end'],*times]
++    return (all(math.isfinite(t) for t in values) and bounds['end']>=bounds['start'] and
++            0<=times[0]-bounds['start']<=.15+1e-9 and 0<=bounds['end']-times[-1]<=.15+1e-9 and
++            all(0<b-a<=.15+1e-9 for a,b in zip(times,times[1:])))
+ 
+ def main():
+     parser = argparse.ArgumentParser(description=__doc__)
+@@ -51,9 +70,10 @@
+     state, trace, action_states = {}, [], {}
+     phase = 'readiness'
+     yield_events,command_trace,planned_paths=[],[],[]
+-    raw_odom, leg_times = [], {}
++    raw_odom, leg_times, extraction_errors = [], {}, {}
++    cmd_history=deque(maxlen=100)
++    last_odom={}
+     action_running = False
+-    last_cmd_nav = {'t': -math.inf, 'v': None, 'w': None}
+     perception={'scan_matches_max':0,'scan_matches_total':0,'global_lethal_cells_max':0,'costmap_updates':0}
+     obstacle={'name':'adam_small_static_test_20261030','center_world':[2.,11.025,.3],'size_m':[.4,.32,.6],'static':True}
+     active = None
+@@ -131,28 +151,20 @@
+         command_trace.append({'sim_seconds':node.get_clock().now().nanoseconds*1e-9,
+             'phase':phase,'linear':msg.linear.x,'angular':msg.angular.z})
+     def on_cmd_nav(msg):
+-        last_cmd_nav['t'] = node.get_clock().now().nanoseconds * 1e-9
+-        last_cmd_nav['v'] = msg.linear.x
+-        last_cmd_nav['w'] = msg.angular.z
++        cmd_history.append((node.get_clock().now().nanoseconds*1e-9,msg.linear.x,msg.angular.z))
+     def on_odom(msg):
+-        if not action_running or phase not in ['outbound_point', 'return_home_online_replanning']:
+-            return
+-        t_sim = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+-        start_t = leg_times.get(phase, {}).get('start')
+-        if start_t is None or t_sim < start_t:
+-            return
+-        now_s = node.get_clock().now().nanoseconds * 1e-9
+-        dt = now_s - last_cmd_nav['t']
+-        fresh = (0. <= dt <= 0.15)
+-        raw_odom.append({
+-            'sec': msg.header.stamp.sec,
+-            'nanosec': msg.header.stamp.nanosec,
+-            'sim_s': t_sim,
+-            'speed_mps': math.hypot(msg.twist.twist.linear.x, msg.twist.twist.linear.y),
+-            'phase': phase,
+-            'nav_v': last_cmd_nav['v'] if fresh else None,
+-            'nav_w': last_cmd_nav['w'] if fresh else None
+-        })
++        if not action_running or phase not in ['outbound_point','return_home_online_replanning']:return
++        t=msg.header.stamp.sec+msg.header.stamp.nanosec*1e-9
++        r={'sec':msg.header.stamp.sec,'nanosec':msg.header.stamp.nanosec,'sim_s':t,
++           'received':node.get_clock().now().nanoseconds*1e-9,'frame':msg.header.frame_id,
++           'child':msg.child_frame_id,'vx':msg.twist.twist.linear.x,'vy':msg.twist.twist.linear.y,'phase':phase}
++        r['error']=odom_error(r,last_odom.get(phase));last_odom[phase]=t
++        c=command_at(cmd_history,t)
++        r.update(speed_mps=math.hypot(r['vx'],r['vy']),nav_v=c[1] if c else None,
++                 nav_w=c[2] if c else None,cmd_receipt_sim_s=c[0] if c else None,
++                 cmd_age_s=t-c[0] if c else None)
++        raw_odom.append(r)
++        if r['error']:extraction_errors.setdefault(phase,[]).append({'sim_s':t,'error':r['error']})
+     def on_plan(msg):
+         if phase in ['outbound_point','return_home_online_replanning'] and msg.poses:
+             planned_paths.append({'sim_seconds':node.get_clock().now().nanoseconds*1e-9,
+@@ -335,75 +347,92 @@
+                     'crossing_samples':len(at_obstacle)}
+         report['clearance_audit']=clearance
+         report['avoidance_verified']=len(clearance)==2 and all(v['min_padded_footprint_clearance_cm']>0 and v['crossing_samples']>0 for v in clearance.values())
+-        leg_audits = {}
+-        for leg in ['outbound_point', 'return_home_online_replanning']:
+-            times = leg_times.get(leg)
+-            samples = [s for s in raw_odom if s['phase'] == leg and times and times['start'] <= s['sim_s'] <= times.get('end', math.inf)]
+-            rows = []
+-            missing_tf = False
+-            for s in samples:
+-                try:
+-                    stamp = rclpy.time.Time(seconds=s['sec'], nanoseconds=s['nanosec'])
+-                    t = tf.lookup_transform('map', 'base_footprint', stamp).transform
+-                    q = t.rotation
+-                    yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
+-                    target = POINT if leg == 'outbound_point' else HOME
+-                    dist = math.hypot(t.translation.x - target['x'], t.translation.y - target['y'])
+-                    rows.append({
+-                        'sim_s': s['sim_s'],
+-                        'speed_mps': s['speed_mps'],
+-                        'x': t.translation.x,
+-                        'y': t.translation.y,
+-                        'yaw': yaw,
+-                        'goal_distance_m': dist,
+-                        'nav_v': s['nav_v'],
+-                        'nav_w': s['nav_w']
+-                    })
+-                except Exception:
+-                    missing_tf = True
+-            plan = next((p['points'] for p in planned_paths if p['phase'] == leg and p.get('frame') in ('map', '/map')), [])
+-            if times and len(rows) >= 2:
+-                head_gap = rows[0]['sim_s'] - times['start']
+-                tail_gap = times.get('end', rows[-1]['sim_s']) - rows[-1]['sim_s']
+-                max_gap = max(rows[i]['sim_s'] - rows[i - 1]['sim_s'] for i in range(1, len(rows)))
+-                coverage_valid = not missing_tf and head_gap <= 0.15 and tail_gap <= 0.15 and max_gap <= 0.15
+-            else:
+-                head_gap = (rows[0]['sim_s'] - times['start']) if (times and rows) else math.inf
+-                tail_gap = math.inf
+-                max_gap = math.inf
+-                coverage_valid = False
+-            audit = speed_audit(rows, plan, events=())
+-            leg_audits[leg] = {
+-                'coverage': {
+-                    'valid': coverage_valid,
+-                    'sample_count': len(rows),
+-                    'head_gap_s': head_gap,
+-                    'tail_gap_s': tail_gap,
+-                    'max_gap_s': max_gap,
+-                    'missing_tf': missing_tf
+-                },
+-                'audit': audit,
+-                'rows': rows
++        try:
++            leg_audits = {}
++            speed_file=args.output.with_name(args.output.stem+'_speed.json')
++            speed_file.write_text(json.dumps({'all_speed_pass':False,'raw_odom':raw_odom,'leg_times':leg_times,'errors':extraction_errors,'status':'EXTRACTION_PENDING'},indent=2))
++            for leg in ['outbound_point', 'return_home_online_replanning']:
++                times = leg_times.get(leg)
++                samples = [s for s in raw_odom if s['phase'] == leg and times and times['start'] <= s['sim_s'] <= times.get('end', math.inf)]
++                rows = []
++                errors=list(extraction_errors.get(leg,[]))
++                missing_tf = False
++                for s in samples:
++                    if s.get('error'):continue
++                    try:
++                        stamp = rclpy.time.Time(seconds=s['sec'], nanoseconds=s['nanosec'])
++                        t = tf.lookup_transform('map', 'base_footprint', stamp).transform
++                        q = t.rotation
++                        yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
++                        target = POINT if leg == 'outbound_point' else HOME
++                        dist = math.hypot(t.translation.x - target['x'], t.translation.y - target['y'])
++                        rows.append({
++                            'sim_s': s['sim_s'],
++                            'speed_mps': s['speed_mps'],
++                            'x': t.translation.x,
++                            'y': t.translation.y,
++                            'yaw': yaw,
++                            'goal_distance_m': dist,
++                            'nav_v': s['nav_v'],
++                            'nav_w': s['nav_w'],
++                            'cmd_receipt_sim_s':s['cmd_receipt_sim_s'],
++                            'cmd_age_s':s['cmd_age_s']
++                        })
++                    except Exception as exc:
++                        missing_tf = True
++                        errors.append({'sim_s':s['sim_s'],'error':type(exc).__name__,'message':str(exc),'raw':s})
++                plan = next((p['points'] for p in planned_paths if p['phase'] == leg and p.get('frame') in ('map', '/map')), [])
++                if times and len(rows) >= 2:
++                    head_gap = rows[0]['sim_s'] - times['start']
++                    tail_gap = times.get('end', rows[-1]['sim_s']) - rows[-1]['sim_s']
++                    max_gap = max(rows[i]['sim_s'] - rows[i - 1]['sim_s'] for i in range(1, len(rows)))
++                    coverage_valid = coverage_ok([r['sim_s'] for r in rows],times,errors)
++                else:
++                    head_gap = (rows[0]['sim_s'] - times['start']) if (times and rows) else math.inf
++                    tail_gap = math.inf
++                    max_gap = math.inf
++                    coverage_valid = False
++                audit = speed_audit(rows, plan, events=())
++                leg_audits[leg] = {
++                    'coverage': {
++                        'valid': coverage_valid,
++                        'sample_count': len(rows),
++                        'head_gap_s': head_gap,
++                        'tail_gap_s': tail_gap,
++                        'max_gap_s': max_gap,
++                        'missing_tf': missing_tf
++                    },
++                    'audit': audit,
++                    'errors':errors,
++                    'bounds':times,
++                    'rows': rows
++                }
++            all_speed_pass = (
++                report.get('status') == 'COMPLETED'
++                and report.get('avoidance_verified') is True
++                and all(la['coverage']['valid'] and la['audit']['pass'] for la in leg_audits.values())
++            )
++            report['speed_audit'] = {
++                'all_speed_pass': all_speed_pass,
++                'legs': {k: {'coverage': v['coverage'], 'audit': v['audit']} for k, v in leg_audits.items()}
+             }
+-        all_speed_pass = (
+-            report.get('status') == 'COMPLETED'
+-            and report.get('avoidance_verified') is True
+-            and all(la['coverage']['valid'] and la['audit']['pass'] for la in leg_audits.values())
+-        )
+-        report['speed_audit'] = {
+-            'all_speed_pass': all_speed_pass,
+-            'legs': {k: {'coverage': v['coverage'], 'audit': v['audit']} for k, v in leg_audits.items()}
+-        }
+-        args.output.with_name(args.output.stem + '_speed.json').write_text(json.dumps({
+-            'all_speed_pass': all_speed_pass,
+-            'legs': leg_audits,
+-            'raw_odom': raw_odom
+-        }, indent=2) + '\n')
+-        args.output.with_name(args.output.stem+'_trajectory.json').write_text(json.dumps(recorded, indent=2)+'\n')
+-        save()
+-        gz.unsubscribe(topic)
+-        node.destroy_node()
+-        rclpy.shutdown()
++            args.output.with_name(args.output.stem + '_speed.json').write_text(json.dumps({
++                'all_speed_pass': all_speed_pass,
++                'legs': leg_audits,
++                'raw_odom': raw_odom,
++                'leg_times':leg_times,
++                'errors':extraction_errors
++            }, indent=2) + '\n')
++            args.output.with_name(args.output.stem+'_trajectory.json').write_text(json.dumps(recorded, indent=2)+'\n')
++            save()
++        except BaseException as exc:
++            report['speed_audit']={'all_speed_pass':False,'error':type(exc).__name__,'message':str(exc)}
++            save()
++            raise
++        finally:
++            gz.unsubscribe(topic)
++            node.destroy_node()
++            rclpy.shutdown()
+ 
+ 
+ if __name__ == '__main__':

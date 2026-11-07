@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "task": "C0 final focused correction, reason carefully. Current tests were generated this task and contain contradictory fixtures, NOT accepted baseline. Replace test file with small correct tests covering same safety/synthesis behavior (can delete malformed generated expectations, cannot drop substantive coverage). Source tiny fixes ONLY: import importlib (used but never imported); validate_timing reject text not str; REMOVE bogus scan rejecting all valid UTF16 surrogate PAIRS (emoji valid, lone surrogates encode fails). build_timeline validate both inputstrings encode via tryexcept before mapping. timeout numeric hugeint use safe_positive_float. synthesis tail use build_timeline instead of duplicating mapping+validation; fixed failure reason. Do not change canonical mapping other than defensive encoding; existing prefix table correct.\nDo not edit tests. Remaining fixture repair nextbatch.",
+  "allowed_files": [
+    "AI ADAM/src/speech_timeline.py"
+  ],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        1
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_round2_native_timing.py",
+        "-q",
+        "--tb=short",
+        "-k",
+        "text_none or version_bool or hugeint"
+      ],
+      "timeout_seconds": 180
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

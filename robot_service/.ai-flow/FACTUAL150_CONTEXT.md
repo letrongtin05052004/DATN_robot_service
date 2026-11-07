@@ -1,0 +1,11 @@
+# Factual H3 — khảo sát read-only, chưa cho phép sửa app
+
+Current expert prompt `AI ADAM/src/assistant.py` rules1–13: Vietnamese/concise/IUH privacy/voice-only/context/keep operands and constraints; chưa có rule kiểm miền/biên/suy biến. `_deepseek_messages` dùng expert prompt khi domain synthesis; internal retrieval sources bị clear trước cloud request để không gửi dữ liệu nội bộ. Không bypass privacy hoặc thêm tài liệu web vào nội bộ IUH để ép factual.
+
+`math131_provider_comparison.json` là16calls diagnostic, không E2E. Baseline general planar2R nói inner/outerboundary đều2nghiệmchập1; thiếu exception equalL/r0. Generic rule cũ kiểm giảthiết/đơnvị/miền/biên/suybiến vẫn bỏ exception trong câu general, nhưng explicit equalL/r0 trả đúngq2pi/q1free/vôsố. UnequalL1/.4 r.3 unreachable và r.6/1.4 unique đúng. Không gọi prompt-only fixPASS.
+
+Nguồn đọc HTTP20019/10: https://motion.cs.illinois.edu/RoboticSystems/InverseKinematics.html, derivation planar2R. Với L1,L2>0, positiononly/unlimitedrevolute/modulo2pi: cosq2=(r²-L1²-L2²)/(2L1L2). |L1-L2|<r<L1+L2 có2isolated; outerr=L1+L2 unique; innerr=|L1-L2|>0 unique; equalL/r0 thìq2pi,q1arbitrary infinite. Góc/giới hạn/hướng thêm làm đổi bài toán.
+
+Gemini supplied-evidence review: broad rule vẫn có thể hallucinate; curated grounded knowledge có thể giúp nếu reuse được retrieval, nhưng không được coi tài liệu là bảo đảm output đúng. Không tạo solver/parser/router cho1clip. Gợi ý thử cơ cấu khác không được áp nguyên điều kiện2R cho wrist3R/PR/RP. Bác “0 dòng appcode” cho việc đổi app prompt và “dứt điểm hallucination”: đều là claim không đúng.
+
+Đề xuất thí nghiệm trước scope/appdiff: so baseline với generic derivation-check rule không nhắc2R/đápán: trước kết luận số nghiệm/cấu hình, kiểm phương trình chi phối và sự độc lập ràng buộc ở điểm kỳ dị; phân biệt nghiệm cô lập với họ nghiệm liên tục và góc cộng vòng. Kiểm general2R không mớm trường hợp, explicitdegenerate, unreachable, inner/outer, robot thiếu topology phải nêu giảthiết; heldout wormgear selflock phụthuộcma sát/gócnâng, inertiaJ/N², PIDwindup. Live3repeats cóoracle toán/nguồn, khôngtest chỉsubstring/promptstring. Nếu generic không đủ, khảo sát đường grounded domain context existing trước viết thêm module. H3/G08/G10OPEN.

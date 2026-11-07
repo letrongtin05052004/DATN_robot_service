@@ -1,0 +1,68 @@
+--- outputs/dynamic_avoidance_20261102/implementation/leg_fix_before_leg_center_candidate.py
++++ outputs/dynamic_avoidance_20261102/implementation/leg_center_candidate.py
+@@ -21,6 +21,7 @@
+         if abs((u[0]*v[0]+u[1]*v[1])/(lu*lv))>.3:continue
+         e1=max(abs(u[0]*(p[1]-a[1])-u[1]*(p[0]-a[0]))/lu for p in part[:i+1])
+         e2=max(abs(v[0]*(p[1]-b[1])-v[1]*(p[0]-b[0]))/lv for p in part[i:])
++        # ponytail: .05 threshold ambiguity in corner fit residual vs raw edge noise; 0.012 ceiling avoids false corner detection on curved proxy returns
+         if max(e1,e2)<.012:return True
+     return False
+ 
+@@ -64,7 +65,7 @@
+ def clusters(points,origin=(0.,0.),meta=None):
+     groups=[];legs=[];part=[];last=None
+     def set_meta(k,v):
+-        if meta is not None:
++        if isinstance(meta,dict):
+             if k in meta and meta[k]!=v:meta[k]=None
+             elif k not in meta:meta[k]=v
+     for point in points+[None]:
+@@ -201,31 +202,34 @@
+             is_new=False
+             if options:
+                 _,i=min(options);track=self.tracks[i];used.add(i)
++                prev_last=track['last']
+             else:
+                 track={'points':deque(maxlen=25),'vx':0.,'vy':0.,'born':t,'x':x,'y':y,'pair':None}
+                 is_new=True
+-            track['points'].append((t,x,y));track['last']=t;track['last_center']=t
++                prev_last=None
++            track['raw']=(t,x,y)
+             cx,cy=x,y
+-            m=meta.get((x,y)) if meta is not None else None
+-            # Validate metadata structure and values
+-            m_valid=m is not None and isinstance(m,tuple) and all(isinstance(p,tuple) and len(p)==2 and math.isfinite(p[0]) and math.isfinite(p[1]) for p in m)
++            m=meta.get((x,y)) if isinstance(meta,dict) else None
++            m_valid=m is not None and isinstance(m,tuple) and len(m) in (1,2) and all(isinstance(p,tuple) and len(p)==2 and type(p[0]) in (int,float) and type(p[1]) in (int,float) and not isinstance(p[0],bool) and not isinstance(p[1],bool) and math.isfinite(p[0]) and math.isfinite(p[1]) for p in m)
+             if m_valid and len(m)==2:
+                 o1=(m[0][0]-x,m[0][1]-y);o2=(m[1][0]-x,m[1][1]-y)
+                 if math.hypot(*o1)<=.16 and math.hypot(*o2)<=.16:
+                     if not is_new:
+                         track['pair']=(t,o1,o2)
+-            elif m_valid and len(m)==1:
++            elif m_valid and len(m)==1 and not is_new:
+                 p_mem=track.get('pair')
+-                if p_mem is not None:
++                if p_mem is not None and isinstance(p_mem,tuple) and len(p_mem)==3 and type(p_mem[0]) in (int,float) and not isinstance(p_mem[0],bool) and math.isfinite(p_mem[0]):
+                     p_t,o1,o2=p_mem
+-                    if 0.<=t-p_t<=.4:
+-                        dt=t-track['points'][-2][0] if len(track['points'])>=2 else 0.
+-                        px=track['x']+track['vx']*dt;py=track['y']+track['vy']*dt
+-                        c1=(px+o1[0],py+o1[1]);c2=(px+o2[0],py+o2[1])
+-                        d1=math.hypot(x-c1[0],y-c1[1]);d2=math.hypot(x-c2[0],y-c2[1])
+-                        if abs(d2-d1)>.05:
+-                            chosen=o1 if d1<d2 else o2
+-                            cx,cy=x-chosen[0],y-chosen[1]
++                    if isinstance(o1,tuple) and len(o1)==2 and isinstance(o2,tuple) and len(o2)==2 and all(type(v) in (int,float) and not isinstance(v,bool) and math.isfinite(v) for v in o1+o2) and math.hypot(*o1)<=.16 and math.hypot(*o2)<=.16:
++                        if 0.<=t-p_t<=.4:
++                            dt=t-prev_last if prev_last is not None else 0.
++                            px=track['x']+track['vx']*dt;py=track['y']+track['vy']*dt
++                            c1=(px+o1[0],py+o1[1]);c2=(px+o2[0],py+o2[1])
++                            d1=math.hypot(x-c1[0],y-c1[1]);d2=math.hypot(x-c2[0],y-c2[1])
++                            if abs(d2-d1)>.05:
++                                chosen=o1 if d1<d2 else o2
++                                cx,cy=x-chosen[0],y-chosen[1]
++            track['points'].append((t,cx,cy));track['last']=t;track['last_center']=t
+             track['x'],track['y']=cx,cy
+             history=[p for p in track['points'] if t-p[0]<=1.]
+             if len(history)>=4 and history[-1][0]-history[0][0]>=.3:

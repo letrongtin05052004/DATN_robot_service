@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "task": "Rewrite ONLY speech_timeline.py minimal <=230lines via exactreplace fullmodule/body. Currenthelper unsafe; allfindings mandatory. Replace guessed difflib alignment with deterministic existingnormalizer: lazy import normalize_tts_text insidebuild/mapping (avoids importcycle); require spoken_text exactly equals normalize_tts_text(display_text). For display==spoken plain path works. Build monotonically increasing canonical token prefixend table using existingnormalize_tts_text(displayprefix), align SDKwordevents sequentially in spoken_text (NFC matching with NFCcursor), map to earliest canonicalprefixend covering spokenwordend, merge sameend events keeping firstoffset. Prefixnormalization neverduplicatepronunciationmap, no unknown arbitraryspokenaccepted. Canonicaltokens include roomcodeX10.01 aswhole; punctuation/repeatedterms/UnicodeNFD rawUTF16mustremaincorrect; unsafeambiguousmapping failclosed. No generalforcedalignment guessing. Sourcewordoffsets mustfinite/nonnegative/ordered evenif merged, textmissing find==-1 fails. Strictvalidator JSON number exacttypes notbool/notnumericstrings, version exactint1, end/id exactints (no fraction/infcoercion), duration0<finite<=300000, offset0<=...<=duration monotonic, wordendstrictincreasing validUTF16boundary, rejectrawsurrogates/nonstrtext, hash exactly64lowerhex including all0valid and -aaa invalid, nonemptywords<=4096/visemes<=20000 id0..21. Validate malformedcontainers upfront, no TypeError/KeyError, outputwordrows offset/end only. Synthesis oneSDKrequest audio_configNone, no voice_name=ssml, set_property(PropertyId.SpeechServiceResponse_RequestWordBoundary,'true'), formatAudio16Khz128KBitRateMonoMp3; sameSSMLNamMinh/canonicaltext and metadata from sameaudio. Boundedtimeoutfinite0<timeout<=30 no bool. Wrap setup/start safely, one completioneventwait with monotonicdeadline ordaemonworkerfutureget; callbacks closed onreturn and boundedcount, stopasync ontimeout/cancel no blocking. Fixedreasonstrings only, NEVER raw exception/error_details/key logs. Native audio_duration musttimedelta.total_seconds (no guessed numericunit). Validcompleteaudio+None timing withreason if noevents; no partialaudio ontimeout/error. Keep synthesize_timed/build_timeline/validate_timing publicsignatures. Tests currentnativefiles maystillneedsfixturealignment reporthonestly, do not weakenimplementation toaccommodatebadfixtures.",
+  "allowed_files": [
+    "AI ADAM/src/speech_timeline.py"
+  ],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        1
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_round2_native_timing.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 180
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

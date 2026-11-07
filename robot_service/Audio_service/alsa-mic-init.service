@@ -1,0 +1,13 @@
+[Unit]
+Description=Initialize INMP441 microphone on ALSA card sndrpigooglevoi
+After=sound.target
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/sleep 2
+ExecStart=/usr/bin/arecord -D boosted_mic -c 1 -r 16000 -f S16_LE -d 1 /dev/null
+ExecStart=/usr/bin/amixer -c sndrpigooglevoi sset 'Mic Boost' 10dB
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

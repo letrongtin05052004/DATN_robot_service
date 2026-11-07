@@ -1,0 +1,9 @@
+# repair141 — strict actual token bị normalized fallback bypass
+
+Chốt acceptance: raw aliasBLC không được inferenceLLM, pending vẫn chờ actualcanonical. Sau rawresolverNone, missing_subject tagged + nonconfirmation explicit/bare reply dùng existing `_adjacent_clarify` giữpending, không rơi xuống normalizedPLC thành câu mới. Yes/no cancellation cũ giữ, không thêmtimer/retryloop. Tối thiểu chặn normalizedfallback và ưu tiên existingclarify khi strictreplybịreject.
+
+Physical140scada1 đã flush180.075s/2validWAV/12ACK/4outputs; actualrawcard outside-scopeFAIL, recall đúngraw only. BackendOFF sauHTTPinactive/idle và commandline20900/4692verified, không cònbackend. PiMQTT/audio giữ.
+
+Codex actualassistant repro offline: review_neutral140_heldout.py 2FAIL/39PASS1.61s, XMLpytest_neutral140_assistant_probe.xml. Raw `BLC` và `Ý tôi là BLC` đều bị normalizePLC rồi helper được gọi lại với cleaned_question, khôi phục `PLC giám sát hệ thống như thế nào`. Helperstrictactualtoken không đủ vì caller cho normalizedfallback. Đâyfindingtíchhợpchưađượctesttrongfull140, khôngchebằng2816PASS.
+
+DeepSeek solewriter assistant only, phạm vi pending correction block quanh5995–6015. Không cho fallback normalized cleaned_question khi pending có key missing_subject. Existing raw resolver vẫn phải chạy choactualcanonical. Giữ mọi legacy pending behavior; không thay globalBLC alias/normalization, không bỏ tests cũ, không sửahelper/backend/native/listener/VAD/timer/gain/IPA. Nếu rawreject sauđó còn vào LLMdomain do normalizedPLC thì phải giữpending/câu hỏi lại neutralngắn theo existing caller, không thực thi inferredpredicate và không claim resolved. Testnegative state.last_resolved_query khôngPLC+raw và khôngLLMcallsnhờmissing-subjectpending nếu cóthể, khônghạoracle. Saufocused Codexactualreview/fullbackendOFF. Unknownsubjectcardclarification làbatch142 riêng sau141PASS, chưascope implementation.

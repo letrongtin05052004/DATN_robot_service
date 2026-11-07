@@ -1,0 +1,12 @@
+{
+ "version":1,
+ "task":"Repair63B ONE LINE bug in newpredicate: speech_ctx._AVAILABILITY_SLOT is compiled VIETNAMESE ACCENTED regex \\bcó\\s+(học|dạy|môn|học\\s+phần) TERM không, flagsIGNORECASE. Your code searches accent-stripped n, impossiblematch. Search original question instead ofn ONLY for this newcompiledregex call. Keep electronics_field/device checks using normalizedn. Native compiledpattern.search(question) simplest. No other changes. All5newfailedtests must pass, do not weaken tests.",
+ "allowed_files":["AI ADAM/src/assistant.py"],
+ "context_files":[],
+ "file_excerpts":{
+  ".ai-flow/REQUEST.md":[[1,7]],".ai-flow/PLAN.md":[[1,9]],".ai-flow/REVIEW.md":[[1,9]],
+  "AI ADAM/src/assistant.py":[[268,288]]
+ },
+ "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_explicit_correction_context_20261017.py","tests/test_academic_context_generalization_20261017.py","tests/test_session_context_20261017.py","tests/test_session_transport_20261017.py","tests/test_scope_routing.py","tests/test_technical_name_language_20261017.py","tests/test_round2_clarification_integration.py","tests/test_communication_topics.py","-q","--tb=short"],"timeout_seconds":180}],
+ "max_rounds":1,"max_prompt_chars":28000
+}

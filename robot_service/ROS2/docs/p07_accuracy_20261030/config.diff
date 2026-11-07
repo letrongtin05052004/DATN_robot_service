@@ -1,0 +1,37 @@
+--- docs/p07_accuracy_20261030/nav2_before.yaml	2026-10-30 22:43:58.763511635 +0700
++++ src/adam_bringup/config/nav2_iuh_centered.yaml	2026-10-30 22:45:44.930104862 +0700
+@@ -1,10 +1,13 @@
+ amcl:
+   ros__parameters:
+     use_sim_time: true
+-    alpha1: 0.2
+-    alpha2: 0.2
+-    alpha3: 0.2
+-    alpha4: 0.2
++    # Simulation profile: wheel velocity + relative IMU yaw in EKF.
++    # Audit: <4 cm aligned odom drift over the 95 m trial, not raw wheel pose.
++    # Real hardware must use independently measured motion noise.
++    alpha1: 0.001
++    alpha2: 0.001
++    alpha3: 0.001
++    alpha4: 0.001
+     alpha5: 0.2
+     base_frame_id: base_footprint
+     beam_skip_distance: 0.5
+@@ -85,12 +88,13 @@
+       required_movement_radius: 0.2
+       movement_time_allowance: 15.0
+     general_goal_checker:
+-      stateful: true
++      stateful: false
+       plugin: nav2_controller::SimpleGoalChecker
+-      xy_goal_tolerance: 0.1
+-      yaw_goal_tolerance: 0.035
++      xy_goal_tolerance: 0.04
++      yaw_goal_tolerance: 0.025
+     FollowPath:
+       plugin: adam_corridor_controller::Controller
++      stateful: false
+       # Cruise up to 0.60; controller caps turns/avoidance to 0.30-0.50.
+       # Safety, acceleration, goal approach and in-place rotation may be slower.
+       desired_linear_vel: 0.60

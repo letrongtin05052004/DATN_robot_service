@@ -1,0 +1,11 @@
+import pathlib,json,tomllib,urllib.request
+root=pathlib.Path.cwd();out=root/'outputs/dynamic_avoidance_20261102/implementation'
+cfg=tomllib.loads((pathlib.Path.home()/'.codex/config.toml').read_text())['model_providers']['9router']
+code=(root/'scripts/dynamic_speed_guard.py').read_text().split('def risk_limit')[0]
+prompt="""Principal ROS2 architect. ALL singleframe geometry proposals so far rejected by actualfixtures/counterexamples; see rulingbelow. Need fundamentally justified minimum next step, not another threshold. Provenstaticbox fitcenterjitter -> OLS .1523 -> sticky was_moving -> current .8m lethal envelope -> StartOccupied. Must retain CV/MPPI, criticalradii, watchdogs, emergencyrawCollisionMonitor. Root hypothesis: validate candidate fittedcenter velocity against actual rawsupport displacement across existing1sCVwindow (staticfacets stationary inodom whilefittedcentermoves). Stdlib smallcloud translation/registration, noML. But ICP mayunderestimate realmovingcylinder tangentialmotion/occlusion so require evidence and do not blindlyveto uncertainperson. Alternative minimum modelselection actualrawsupportcirclepairvsorthogonalbox also notproven. Provide decisive architecture judgement and smallest falsifiable experiment with true .15-.6m/s walkers/stopped/movingtoward/obliquelegs; no sourcepatchclaimedworking. Need maintainobservedhumanenvelopewhenstopped, cannot turnoffstickybody orshrinkradius. If identifiable onlyusingtemporaldata saywhichobservable. Return concise finalanswer, max~1500words.
+"""+code+'\nRULING\n'+(out/'static_classifier_ruling.md').read_text()
+body={'model':'cc/claude-opus-5-5','messages':[{'role':'user','content':prompt}],'max_tokens':12000,'reasoning_effort':'low','stream':False}
+req=urllib.request.Request(cfg['base_url']+'/chat/completions',headers={**cfg.get('http_headers',{}),'Content-Type':'application/json'},data=json.dumps(body).encode())
+with urllib.request.urlopen(req,timeout=600) as r:d=json.JSONDecoder().raw_decode(r.read().decode())[0]
+(out/'claude_box_temporal_architect.md').write_text(d['choices'][0]['message']['content'])
+print('Review saved; provider model:',d.get('model'),'finish:',d['choices'][0].get('finish_reason'),'chars:',len(d['choices'][0]['message'].get('content') or ''))

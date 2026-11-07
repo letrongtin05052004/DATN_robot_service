@@ -1,0 +1,26 @@
+# Paired-leg center experiment preflight
+
+**SPEC PASS for bounded OFFLINE experiment only. QUALITY conditional PASS with minimal corrections below. No product implementation/runtime approval.** Reviewed principal claude_stopped_body_decision.md, actual clusters/Tracker and stopped_leg_branches.json. No edits/tests/sim actions by reviewer.
+
+## Evidence boundary
+
+New replay artifact99 frames: branch counts62pair,26single_leg,6arc/proxy; all94 matched published centers equal raw replay cluster centers exactly. No missing TF in extracted set. Representative paired center~(4.35,−.53), alternate single centers~(4.41,−.44)/(4.28,−.62) directly demonstrate changing measurement semantics for one apparent body track. Overall bag116 transport-loss report still limits completeness; zero extraction missing_tf is not lossless-bag guarantee.
+
+This justifies testing whether recent pair offsets stabilize single-leg body center. It does NOT confirm exact144.8/145.1 old failure branch (raw scans unavailable), layer exclusivity or that compensation fixes that old event. New repeat had no optimizer failure but still startup crawl and gap.24097<root.25 gate: remains FAIL. Remove impossible old144.89 “must clear footprint” acceptance from this fresh-bag experiment; report available timestamps and any aligned raster geometry only, no synthesized old scan evidence.
+
+## Minimal experiment contract
+
+- Preserve public clusters list-of-tuples API and plain1s OLS/EMA.5 formulas, all existing association/dedupe/retention gates, radii and CV model. Offline candidate may accept optional metadata dict **keyed by exact emitted raw center tuple**, containing branch and leg coordinates. Tracker sorts centers by residual; parallel metadata arrays/prefix padding would silently misalign unless carried with sort, so exact-key dict preferable. Same-key conflicting metadata must fail ambiguous/raw fallback rather than overwrite ownership. Unknown arc/proxy/new single cases unchanged.
+- Only already-matched same track may store fresh true-pair offsets or compensate single. Existing .40 match must pass on raw measurement first. Pair timestamp must satisfy0<=t−pair_stamp<=.4; clear pair memory on tracker rewind/gap/reset/new track. Identity choice uses predicted center+stored offsets, gap between nearest and second-nearest>.05; otherwise raw fallback. Validate finite metadata and pair-derived offset<=.16; assert alone is not trust-boundary handling. Optional metadata malformed=>raw, no dropped observation.
+- Correct raw storage: preserve actual unmodified center/leg observation separately before compensation; compensated x/y must not overwrite that evidence. Keep track count/born/confirmation semantics explicit. Raw association/dedupe unchanged is intent, not guaranteed outcome: earlier compensation changes future residual prediction and existing updated-center dedupe. Measure no birth/drop/switch rather than claim impossible.
+- Raw leg inside.4 disk is necessary local containment evidence, **not full-body safety guarantee**. A center shift can uncover opposite body/other leg or move body envelope toward another obstacle. Pair offsets themselves may reflect gait/cross-person mistaken pairing. No semantic static suppression/body removal, no radius shrinking or hiding points. OLS formula unchanged does not imply velocity unchanged when inputs change.
+
+## Gates / counterexamples (one replay and small self-check)
+
+Replay old vs candidate on same available bag preserving ordering, stamps, TF and missing messages; output per-scan branch,raw/pair/compensated center,offset age/leg identity confidence,track identity/born,vx/vy,raw-leg containment and any synchronized physical-body/footprint overlap evidence available. Compare center jumps and stopped segment spread, not just agreement with last pair (pair is reference, not ground truth). Report published .4disk coverage of all observed supporting leg returns where available; raw-lead containment alone insufficient for claim “person cannot be hidden”.
+
+Principal velocity-difference<=.05 and no new track births/drops can be experiment gates, not established safety limits. Check crossing component remains above existing.18 veto when baseline exceeds it; near-threshold/slow movers must not be flattened or sign-flipped. Confirmation age unchanged for matched IDs. If any gate fails, stop/offline reject; no product patch.
+
+Minimal counterexamples: fast1.2m/s alternating-leg occlusion; walk-stop-single; perpendicular crossing; unseen/new single unchanged; equidistant ambiguous identity raw; expired/future/rewound pair raw/reset; nearby two-person association/pair contamination; sudden heading/gait offset change. Also metadata sorting/dedup collision case to catch center-to-branch misbinding. Use existing dependencies/assert checks, no framework redesign.
+
+A successful offline run supports center-estimation hypothesis on recorded data, not physical certification or navigation fix. Root/principal decides any later source experiment with full body/CM and strict gap>=.25/speed gates unchanged. No need reproduce unavailable first-failure scan before learning from directly measured newer branch jumps, but preserve that causal limitation in conclusions.

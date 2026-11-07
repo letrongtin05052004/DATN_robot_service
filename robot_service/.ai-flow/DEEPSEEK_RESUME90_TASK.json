@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "task": "repair90 per RESUME90_PLAN. Sole capture_pending term extraction: if _QUOTE_RE finds quotedspans in assistant_text, select exactly ONE distinct casefold-deduped stripped quote bounded-occurring in user_question. Zero/multiple eligible ->returnNone, no fallback prose after thuậtngữ. Repeatedsamequote valid. Noquotes -> existing _parse_heard_term + boundedvalidation unchanged. Preserve all request/indicator/session/pending original guards; no newhelper abstraction/signature or literalaliases. Do not modify ASR/parsercomparison/grammar/IPA/config or tests. Baseline11FAIL1PASS actual. Minimal structured edit; run approvedvalidation.",
+  "allowed_files": ["AI ADAM/src/session_speech_context.py"],
+  "context_files": [".ai-flow/RESUME90_PLAN.md", "artifacts/session_context_20261018/review_pending90.py"],
+  "file_excerpts": {".ai-flow/REQUEST.md": [[1,10]], ".ai-flow/PLAN.md": [[1,10]], ".ai-flow/REVIEW.md": [[1,12]], "AI ADAM/src/session_speech_context.py": [[220,310]]},
+  "test_commands": [{"cwd": "AI ADAM", "argv": ["D:/robot_service/AI ADAM/venv/Scripts/python.exe", "-X", "utf8", "-m", "pytest", "../artifacts/session_context_20261018/review_pending90.py", "../artifacts/session_context_20261018/review_resume88.py", "../artifacts/session_context_20261018/review_resume85.py", "tests/test_session_context_20261017.py", "tests/test_round2_session_memory.py", "tests/test_round2_clarification_integration.py", "tests/test_explicit_correction_context_20261017.py", "tests/test_asr_correction_confirmation_20261017.py", "-q", "--tb=short"], "timeout_seconds": 90}],
+  "max_rounds": 1,
+  "max_prompt_chars": 19000
+}

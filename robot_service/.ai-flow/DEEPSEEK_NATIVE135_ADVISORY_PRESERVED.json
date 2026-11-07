@@ -1,0 +1,37 @@
+{
+  "status": "success",
+  "request_id": "109c3dbd-1e72-4308-a4df-fd33e4bb4c53",
+  "model": "deepseek-flash",
+  "result": {
+    "summary": "Plan 135A adds a keyword-only missing_prefix mode to leading_term_wav, producing separable prefix_head_candidate evidence while keeping default old-mode shape. My phản biện finds residual risks around provenance labeling, exact-suffix/crop-offset correctness, and multi-term head rejection under the 6s deadline, and does not rule on ownership or acceptance.",
+    "evidence": [
+      "Plan: new mode only when actual _is_predicate_question_frame(primary); actual prefix 1–4 alphabetic words/<=40chars; actualfull must keep exact suffix with symbols/digits/negation intact.",
+      "Plan: transcribe_initial_evidence tries old crop first, then new mode; only one head call with remaining budget inside the same 6s, no retry/extra budget.",
+      "Triage: same-WAV actual vi `Scarder giám sát hệ thống như thế nào?`; no canonical SCADA and no alias Scarder/card→SCADA."
+    ],
+    "risks": [
+      "Provenance risk: the prefix_head_candidate may be conflated with actual head ASR or with a derived question; evidence must keep observed_question labeled actual and proposed_term only canonical, not raw rewrite.",
+      "Exact-suffix brittleness: normalization of case/terminal punctuation while preserving symbols, numbers, negation, names, pronouns and multi-term could silently accept partial-word or timestamp-offset mismatches.",
+      "Deadline placement: calling head only when remaining>0 still risks near-zero head calls producing fail-closed rejections that could be mistaken for physicalPASS or term absence."
+    ],
+    "suggested_checks": [
+      "Run a focused test asserting old-mode 2–4-word subject path and old-mode output shape remain byte-identical with missing_prefix default False.",
+      "Feed adversarial exact-suffix cases (number/diacritic/negation/subject/name/pronoun/multi-term/punct/newline/partial-word/offset) and assert reject, plus canonical SCADA head crop at actual first-suffix-word offset.",
+      "Instrument a fake clock to assert single head call, remaining-based budget, total<=6s, and no candidate on invalid/null/noncanonical/timeout."
+    ],
+    "confidence": "medium"
+  },
+  "finish_reason": "stop",
+  "usage": {
+    "prompt_tokens": 2426,
+    "completion_tokens": 459,
+    "total_tokens": 2885,
+    "prompt_cache_hit_tokens": 128,
+    "prompt_cache_miss_tokens": 2298,
+    "reasoning_tokens": 0
+  },
+  "truncations": [],
+  "advisory_stage": "repair",
+  "mode": "live",
+  "generated_at_utc": "2026-10-19T05:03:26.9602111Z"
+}

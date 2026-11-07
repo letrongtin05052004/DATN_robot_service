@@ -1,0 +1,14 @@
+{
+  "status": "error",
+  "error_type": "malformed_response",
+  "finish_reason": "stop",
+  "message": "Failed to parse model output as valid schema JSON: Field 'evidence' must contain at most 3 items, got 5",
+  "usage": {"prompt_tokens": 2597, "completion_tokens": 538, "total_tokens": 3135, "prompt_cache_hit_tokens": 128, "prompt_cache_miss_tokens": 2469, "reasoning_tokens": 0},
+  "advisory_stage": "verification",
+  "mode": "live",
+  "generated_at_utc": "2026-10-19T04:33:34.9822279Z",
+  "model": null,
+  "request_id": null,
+  "truncations": null,
+  "metadata_note": "Wrapper không xuất model/request_id/truncations khi schema lỗi; không suy hoặc bịa các trường này. Fail-open để Codex/Gemini review, không coi advisory lỗi là PASS."
+}

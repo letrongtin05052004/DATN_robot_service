@@ -1,0 +1,28 @@
+Bản kế hoạch chi tiết đã được khởi tạo tại artifact [`diagnostic_plan.md`](file:///C:/Users/acer/.gemini/antigravity-cli/brain/d4fdd0e4-358d-4f25-b2d2-83302da02daa/diagnostic_plan.md). Dưới đây là tóm tắt 3 phát hiện chính từ bằng chứng read-only và đề xuất diagnostic tối thiểu:
+
+---
+
+### 3 Phát hiện Trọng tâm
+
+1. **Face / Camera**:
+   - Dữ liệu [`live_face_waiting_20261011.json`](file:///D:/robot_service/artifacts/deploy_20261008/live_face_waiting_20261011.json) và [`backend_stdout_current.log`](file:///D:/robot_service/log/backend_stdout_current.log) xác nhận camera Pi 5 hoạt động bình thường, liên tục gửi nhận diện khuôn mặt và kích hoạt trạng thái biểu cảm (`WELCOMING` 48+ lần, `WINKING`, `BIG_SMILE`).
+   - Tuy nhiên, tại thời điểm 16:23:06 (Turn 3), khi câu thoại được nhận dạng, log backend lại ghi `Status Check -> Face Detected: False | Conversation Active: False`. Cờ nhận diện mặt bị rớt tức thời ngay lúc chốt câu hỏi.
+
+2. **Audio Packet / STT**:
+   - Theo [`live_reboot_20261011_summary.json`](file:///D:/robot_service/artifacts/deploy_20261008/live_reboot_20261011_summary.json) và [`voice_listener.log`](file:///D:/robot_service/log/voice_listener.log), phần lớn các gói audio (từ 77 KB đến 303 KB) đều thất bại với lỗi `Could not understand speech (Low audio volume / Noise)` hoặc `Unknown speech value`.
+   - Ở Turn 3 (gói 177 KB), STT nhận diện thành công nội dung: `'chế tạo máy có học thiết kế thép không'` (độ tin cậy 0.94), nhưng tiền tố wake word *"Adam ơi"* bị mất hoàn toàn (bị VAD/cắt đầu câu nuốt). Do thiếu wake word trong khi cờ mặt và phiên đều là `False`, câu thoại bị gắn cờ `IGNORED ...: Wake Word chua khop`.
+
+3. **Session / Subtitle / ACK**:
+   - Toàn bộ chuỗi phản hồi bị tắc nghẽn ngay từ khâu đầu vào (upstream STT): không có query nào được chấp nhận (`accepted: []`), dẫn đến không có câu trả lời nào từ LLM/RAG (`answer: []`).
+   - Hệ quả là không có audio ID nào được xuất bản (`audio_ids.published: []`), không có âm thanh phát trên Pi (`audio_counts.played: 0`), và không có phụ đề được gửi tới tablet (`subtitle.text: ""`).
+   - Phía tablet, ứng dụng Flutter vẫn duy trì kết nối WebSocket bình thường ở foreground (`MainActivity`), tự động reset phụ đề về câu chào sau 15 giây không tương tác. Không có lỗi hỏng hóc ở tầng truyền nhận phụ đề hay MQTT ACK.
+
+---
+
+### Đề xuất Diagnostic Tối thiểu (Read-Only)
+
+1. **Kiểm tra waveform gói âm thanh Lượt 3 (177 KB)**: Đo đạc trực tiếp file WAV của gói 177 KB để xác định xem âm tiết *"Adam ơi"* đã bị cắt ngay từ khâu VAD trên Pi hay bị thất lạc do ngưỡng lọc âm/gain ở backend.
+2. **Khảo sát cơ chế đồng bộ cờ `face_detected`**: Rà soát chu kỳ timeout/giữ trạng thái của biến `face_detected` trong [`voice_listener.py`](file:///D:/robot_service/AI%20ADAM/src/voice_listener.py) để tránh việc cờ bị reset thành `False` khi camera vẫn đang nhìn thấy mặt.
+3. **Đo đạc RMS & Peak của các gói live gần nhất**: Tính toán ngưỡng biên độ tín hiệu thực tế từ INMP441 để đánh giá mức độ suy hao âm thanh vật lý so với ngưỡng kích hoạt tối thiểu của Google STT.
+
+*(Báo cáo giữ vai trò phân tích evidence; quyết định đánh giá PASS/CHANGES_REQUIRED thuộc thẩm quyền điều phối của Codex theo quy định).*

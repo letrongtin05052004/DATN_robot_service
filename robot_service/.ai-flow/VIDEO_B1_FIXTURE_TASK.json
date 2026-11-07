@@ -1,0 +1,10 @@
+{
+  "version":1,
+  "task":"Only repair test fixture API usage in test_video_iuh_identity.py, keep all eight tests/coverage. Import from src.assistant rather than bare assistant. from test_scope_routing import make_assistant, FakeDeepSeek; setUp uses make_assistant(FakeDeepSeek()). _ask returns ''.join(assistant.stream_answer(text)) no state keyword, no try/except scaffold. Remove unnecessary sys.path/os manipulation and fake clients not used. Do not change assertions or app source. Structured edits required.",
+  "allowed_files":["AI ADAM/tests/test_video_iuh_identity.py"],
+  "context_files":[],
+  "file_excerpts":{".ai-flow/REQUEST.md":[[1,5]],".ai-flow/PLAN.md":[[1,5]]},
+  "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_video_iuh_identity.py","-q","--tb=short"],"timeout_seconds":120}],
+  "max_rounds":1,
+  "max_prompt_chars":12000
+}

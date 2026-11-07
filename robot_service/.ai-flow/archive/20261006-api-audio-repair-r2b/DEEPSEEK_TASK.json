@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "task": "Repair one test only: test_subtitle_with_same_message_id_precedes_mouth_on_synchronous_playing_ack currently mouth_events includes initial _force_close_mouth(None), causing ID mismatch. Filter mouth_events to e[1] == seg_id (or not None) before first equality/ordering checks. Keep strong same-ID ordering assertion. No source changes. JSON one edit.",
+  "allowed_files": ["AI ADAM/tests/test_audio_delivery_reliability.py"],
+  "context_files": [],
+  "file_excerpts": {
+    "AI ADAM/tests/test_audio_delivery_reliability.py": [[545, 580]]
+  },
+  "test_commands": [{"cwd": "AI ADAM", "argv": ["D:/robot_service/AI ADAM/venv/Scripts/python.exe", "-m", "pytest", "tests/test_audio_delivery_reliability.py", "tests/test_deepseek_tts_delivery.py", "-q"], "timeout_seconds": 120}],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

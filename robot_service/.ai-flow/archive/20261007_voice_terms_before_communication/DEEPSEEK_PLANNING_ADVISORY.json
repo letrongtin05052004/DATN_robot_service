@@ -1,0 +1,59 @@
+{
+  "status": "success",
+  "request_id": "f1abfe39-90c9-4791-a6aa-a9d0090c7a96",
+  "model": "deepseek-flash",
+  "result": {
+    "summary": "Lỗi STT thuật ngữ AI/AIoT/ESP32/STM32 do scope_guard dùng DOMAIN_TAXONOMY thiếu các thuật ngữ này, khiến câu hỏi sau STT bị scope rejected dù language allowed. Đề xuất normalize tối thiểu ở tầng STT (ESP32/STM32/AIoT) chỉ khi token khớp biên từ, không đổi 'hay'/URL.",
+    "evidence": [
+      "VOICE_TERMS_EVIDENCE.md: raw 'esp 32 là gì' / 'stm 32 là gì' language allowed nhưng scope rejected do DOMAIN_TAXONOMY thiếu.",
+      "scope_taxonomy.py: co_dien_tu có 'vi dieu khien','arduino','raspberry pi' nhưng KHÔNG có 'aiot','esp32','stm32'.",
+      "assistant.py:170-202 (clean_voice_input) hiện chỉ thay PVC/PLC/IUH/ĐH, chưa có AIoT/ESP32/STM32; test_plc_voice_terms.py chỉ cover PLC."
+    ],
+    "risks": [
+      "Overcorrection: đổi 'hay' trong 'hay iot trong cơ điện tử' hoặc URL 'iot.com' thành AIoT/IoT sẽ sai nghĩa; ensure chỉ normalize token độc lập theo biên từ.",
+      "Đổi 'esp 32'->'ESP32' có thể phá câu tiếng Việt hợp lệ khác (ví dụ số đếm) nếu không ràng buộc ngữ cảnh 'là gì'/'học'.",
+      "Thêm thuật ngữ vào DOMAIN_TAXONOMY có thể vô tình mở rộng scope quá mức sang IoT tiêu dùng ngoài hệ sinh thái cơ khí."
+    ],
+    "suggested_checks": [
+      "Chạy InputScopeGuard().classify(clean_voice_input('esp 32 là gì')) và assert allowed is True sau khi thêm entry vào DOMAIN_TAXONOMY['co_dien_tu'].",
+      "Negative test: clean_voice_input('hay iot trong cơ điện tử') và 'iot.com' phải giữ nguyên, không đổi thành AIoT/IoT; assert 'aiot' not in output.lower().",
+      "Negative test: 'blcxyz','xblc','BC','BMC' vẫn không bị đổi (regression tương tự test_plc_voice_terms.py đã có)."
+    ],
+    "confidence": "medium"
+  },
+  "finish_reason": "stop",
+  "usage": {
+    "prompt_tokens": 8220,
+    "completion_tokens": 578,
+    "total_tokens": 8798,
+    "prompt_cache_hit_tokens": 128,
+    "prompt_cache_miss_tokens": 8092,
+    "reasoning_tokens": 0
+  },
+  "truncations": [
+    {
+      "file": "AI ADAM/src/assistant.py",
+      "target": "AI ADAM/src/assistant.py",
+      "original_chars": 47282,
+      "included_chars": 5500,
+      "truncated": true
+    },
+    {
+      "file": "AI ADAM/src/scope_guard.py",
+      "target": "AI ADAM/src/scope_guard.py",
+      "original_chars": 7688,
+      "included_chars": 5500,
+      "truncated": true
+    },
+    {
+      "file": "AI ADAM/src/scope_taxonomy.py",
+      "target": "AI ADAM/src/scope_taxonomy.py",
+      "original_chars": 11892,
+      "included_chars": 5500,
+      "truncated": true
+    }
+  ],
+  "advisory_stage": "planning",
+  "mode": "live",
+  "generated_at_utc": "2026-10-07T08:26:12.6666858Z"
+}

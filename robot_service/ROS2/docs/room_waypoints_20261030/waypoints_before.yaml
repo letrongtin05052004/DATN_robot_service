@@ -1,0 +1,77 @@
+# ==============================================================================
+# BẢN ĐỒ TOẠ ĐỘ DRAFT CÁC PHÒNG BAN TẦNG 3 NHÀ X - KHOA CƠ KHÍ (IUH)
+# Dùng riêng cho mô phỏng Nav2 & kết nối AI (KHÔNG can thiệp vào Database thật)
+# Toạ độ: [x (m), y (m), yaw (rad)]
+# Tâm toà nhà đặt tại (0, 0); Vị trí xuất phát Homing đặt tại (8.0, 10.5)
+# ==============================================================================
+
+waypoints:
+  # 1. Điểm Homing trạm xuất phát (Hành lang Bắc)
+  home:
+    name: "Trạm xuất phát Homing"
+    pose: [8.0, 10.5, 3.14159]
+
+  # 2. Dãy Ban chủ nhiệm khoa (Cạnh Bắc)
+  giao_vu_khoa:
+    name: "Văn phòng Giáo vụ Khoa (X03.01A)"
+    pose: [9.0, 10.5, 1.5708]
+
+  truong_khoa:
+    name: "Phòng Trưởng Khoa (X03.01B)"
+    pose: [5.0, 10.5, 1.5708]
+
+  pho_truong_khoa_a:
+    name: "Phòng Phó Trưởng Khoa A (X03.02A)"
+    pose: [-1.0, 10.5, 1.5708]
+
+  pho_truong_khoa_b:
+    name: "Phòng Phó Trưởng Khoa B (X03.02B)"
+    pose: [-7.0, 10.5, 1.5708]
+
+  # 3. Khối phòng ở giữa
+  ptn_nha_may_thong_minh:
+    name: "PTN. Nhà Máy Thông Minh (X03.07)"
+    pose: [0.0, 10.5, -1.5708]
+
+  pth_cad_cam_cae:
+    name: "PTH. CAD/CAM/CAE (X03.08)"
+    pose: [-10.75, -1.75, 0.0]
+
+  pth_cnc_1:
+    name: "PTH. CNC 1 (X03.09)"
+    pose: [-10.75, -9.5, 0.0]
+
+  # 4. Dãy phòng bên trái (Hành lang Tây)
+  ptn_co_dien_tu:
+    name: "PTN. Cơ Điện Tử (X03.03)"
+    pose: [-10.75, 7.0, 3.14159]
+
+  ptn_tu_dong_hoa:
+    name: "PTN. Tự Động Hóa (X03.04)"
+    pose: [-10.75, 1.0, 3.14159]
+
+  khi_nen_thuy_luc_1:
+    name: "P. Khí Nén Thủy Lực 1 (X03.05)"
+    pose: [-10.75, -5.0, 3.14159]
+
+  bo_mon_co_dien_tu:
+    name: "Văn phòng Bộ Môn Cơ Điện Tử (X03.06)"
+    pose: [-10.75, -11.0, 3.14159]
+
+  # 5. Dãy phòng bên phải (Hành lang Đông)
+  ptn_do_luong:
+    name: "PTN. Đo Lường (X03.10)"
+    pose: [10.75, 6.0, 0.0]
+
+  ptn_cnc_2:
+    name: "PTN. CNC 2 (X03.11)"
+    pose: [10.75, -2.0, 0.0]
+
+  ptn_in_3d_edm:
+    name: "PTN. In 3D & EDM (X03.12)"
+    pose: [10.75, -10.0, 0.0]
+
+  # 6. Khu vực ban công (Hành lang Nam)
+  hanh_lang_nam:
+    name: "Hành lang Ban Công (Cạnh Nam)"
+    pose: [0.0, -14.0, 0.0]

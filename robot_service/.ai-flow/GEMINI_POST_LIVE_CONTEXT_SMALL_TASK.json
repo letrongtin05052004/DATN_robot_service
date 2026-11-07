@@ -1,0 +1,13 @@
+{
+ "version":1,
+ "task":"Gemini chính backend. Batch NHỎ vì batchlớntimeout: chỉ sửa 2source, DeepSeek sẽ thêmtests ởbatchsau. JSONedits nhỏ,khôngessay. 1) DIRECT_SELECTION_PATTERNS thêm cue 'ket luan: chon' cho4ngành bằng regex. ActualM1 'Sở thích bạn khớp Cơ điện tử. Kết luận: chọn Cơ điện tử.' hiện khôngnhận. 2)_find_recommended_major_in_history quét tốiđa3assistant trong domain_history verified, trảlatestrecommendation. Chỉđược bỏqua latest nonrecommendation nếu paireduser/assistant thuộc followup kỹthuậthọcPLC/lậptrình/dựánrobot; dừngphủđịnh/rútlại/refusal,latestambiguityhai ngành, explicit chủđềmới,hoặcnamedmajor khác khuyếnnghị. Khôngfallbackactive_major/newsession. Existing latestrefusal/conditional/dual/contradictory vẫnclarify. Plain technical unrelated 'thiết kế trục' sau đổi chủđề khôngđược lục. Bounded list3pairs no newstate. ActualM2user 'này bạn vừa khuyên em nên học lập trình và PLC đến mức nào bạn gợi ý một dự án robot nhỏ cho sinh viên mới bắt đầu'; answer 'Dự án hợp sinh viên mới: robot dò line. Dùng Arduino...'. M3 ngànhbạnvừakhuyên=>Cơđiệntử. 3) expertprompt rule2đổi '1 đến3câu' thành ngắngọnnhưngtrảđủ tấtcả câu hỏi/ý độc lập, vídụmứclậptrình/PLC vàdựánđều phảicó; khônglàm yếuguard. Khôngtestfile/bấtkỳsourcekhác/khôngdeploy. Trảdưới~3500tokens.",
+ "allowed_files":["AI ADAM/src/conversation/context_resolver.py","AI ADAM/src/assistant.py","AI ADAM/tests/test_major_reference_live.py"],
+ "context_files":[],
+ "file_excerpts":{
+  ".ai-flow/REQUEST.md":[[1,7]],".ai-flow/PLAN.md":[[1,4]],
+  "AI ADAM/src/conversation/context_resolver.py":[[78,114],[565,630]],
+  "AI ADAM/src/assistant.py":[[82,105]]
+ },
+ "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_major_recommendation_reference.py","tests/test_major_reference_live.py","tests/test_dialogue_closure.py","-q"],"timeout_seconds":120}],
+ "max_rounds":1,"max_prompt_chars":18000
+}

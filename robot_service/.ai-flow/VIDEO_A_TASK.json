@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "task": "USER_VIDEO_PLAN batch A single Adam voice. Keep vi-VN-NamMinhNeural, exactly ONE Azure <voice> + prosody for entire utterance. Replace English voice switching with XML-escaped native phoneme alphabet=ipa for catalog terms and English acronym letters (PLC piː ɛl siː, CNC siː ɛn siː, SCADA ˈskɑːdə); no Vietnamese phonetic spelling and no second voice. Native NamMinh IPA probe succeededHTTP200, pronunciation human gate remains. Add bounded render helper/catalog in speech_terms.py preserving raw display, split_speech_spans/english_speech_text compatibility, Unicode whole-word boundaries and product models; XML injection escaped and arbitrary input not made tags. Use IPA for existing21terms only; one provider request, same rate/pitch/volume timeout/retry/error handling. EdgeCommunicate cannot customSSML: mixed utterance with catalog terms must failclosed None (log concise unsupported single-voice terms reason), NEVER switch en-US-GuyNeural or emit wrong/partial phrase. Pure Vietnamese Edge still one NamMinh request, retries unchanged; do not reroute pinned provider. Update existing mixed pronunciation tests from superseded voice-switch requirement to singlevoice+nativeIPA+failclosedEdge, keep escaping/noempty/error tests meaningful; add test_single_voice_terms.py asserts EnglishL notN, representativeproducts/models, no alterationdisplay and no partial. Do not modify otherfiles or weaken safety/provider invariants. ponytail comment name catalog/provider ceiling and future native multilingual capability. No sound/deploy/dependencies. Return structured edits only.",
+  "allowed_files": ["AI ADAM/src/speech_terms.py", "AI ADAM/src/tts_stream.py", "AI ADAM/tests/test_mixed_speech_pronunciation.py", "AI ADAM/tests/test_single_voice_terms.py"],
+  "context_files": ["artifacts/user_video_review_20261015/single_voice_probe.json"],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [[1,5]],
+    ".ai-flow/PLAN.md": [[1,5]],
+    "AI ADAM/src/tts_stream.py": [[1,110],[465,575]]
+  },
+  "test_commands": [{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_mixed_speech_pronunciation.py","tests/test_single_voice_terms.py","tests/test_affect_tts.py","tests/test_deepseek_tts_delivery.py","tests/test_stt_technical_entities.py","-q","--tb=short"],"timeout_seconds":240}],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

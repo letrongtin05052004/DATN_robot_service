@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "task": "A narrow evidence gap: video original ends 'nghiên cứu về mảng ai'. canonicalize_display_terms must lift bounded lowercase ai in explicit 'mảng ai', 'lĩnh vực ai', 'công nghệ ai' even sentence end, preserving normal pronoun Ai/ai and URL/email. Minimal regex addition ONLY, no global AI case folding. Add exact video regression and negative pronoun/URL/AIoT tests, existing pronunciation unchanged. Keep comments bounded lexicon upgrade ceiling. Also fix ONLY missing test import in tests/test_round2_tts_native_integration.py: normalize_tts_text is used in test_adam_iuh_display_preservation but not imported. Add it to existing from src.tts_stream import list. No other test changes. This is a C handoff repair by same backend owner.",
+  "allowed_files": [
+    "AI ADAM/src/speech_terms.py",
+    "AI ADAM/tests/test_round2_terms.py",
+    "AI ADAM/tests/test_round2_tts_native_integration.py"
+  ],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    "AI ADAM/src/speech_terms.py": [
+      [
+        94,
+        180
+      ]
+    ],
+    "AI ADAM/tests/test_round2_terms.py": [
+      [
+        1,
+        118
+      ]
+    ],
+    "AI ADAM/tests/test_round2_tts_native_integration.py": [
+      [
+        1,
+        5
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_round2_terms.py",
+        "tests/test_round2_native_timing.py",
+        "tests/test_round2_tts_native_integration.py",
+        "tests/test_single_voice_terms.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 180
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000,
+  "repair_note": "Previous response rejected atomically: invented old_text r\")(?!\\\\w)\", which does NOT exist. Use ONLY the single existing r\"|nghiên...cho\" line as unique replacement anchor to append new phrase alternatives. Do not include boundary line in anchor. Preserve actual Vietnamese-aware boundary unchanged. Other requested edits still needed because nothing applied."
+}

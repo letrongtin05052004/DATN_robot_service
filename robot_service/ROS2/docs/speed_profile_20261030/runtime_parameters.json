@@ -1,0 +1,37 @@
+{
+  "controller_server": {
+    "FollowPath.desired_linear_vel": 0.6,
+    "FollowPath.min_lookahead_dist": 0.45,
+    "FollowPath.max_lookahead_dist": 0.75,
+    "FollowPath.lookahead_time": 1.2,
+    "FollowPath.use_velocity_scaled_lookahead_dist": true,
+    "FollowPath.regulated_linear_scaling_min_radius": 1.5,
+    "FollowPath.use_collision_detection": true
+  },
+  "velocity_smoother": {
+    "max_velocity": [
+      0.6,
+      0.0,
+      0.6
+    ],
+    "max_accel": [
+      0.4,
+      0.0,
+      0.8
+    ],
+    "max_decel": [
+      -0.5,
+      0.0,
+      -1.0
+    ]
+  },
+  "collision_monitor": {
+    "FootprintApproach.enabled": true,
+    "FootprintApproach.time_before_collision": 1.2
+  },
+  "cmd_vel_publishers": [
+    "collision_monitor"
+  ],
+  "ros_domain_id": 74,
+  "gazebo_partition": "adam_speed_20261030"
+}

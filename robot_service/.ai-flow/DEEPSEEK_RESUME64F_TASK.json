@@ -1,0 +1,12 @@
+{
+ "version":1,
+ "task":"Test fixture ONLY correction after64E. test_owner_bound_timeout_segment_keeps_pending_busy owner_candidate currently has INVALID invented epoch/status keys and missing face_detected; assert owner_bound fails. Replace EXACT owner_candidate dict with {\"vision_epoch\":\"epoch_1\",\"identity_status\":\"ok\",\"face_detected\":true,\"face_count\":1,\"face_ids\":[\"owner-face\"],\"captured_at_ms\":1000000}. Python True not JSONtrue in source. Keep now_wall=1000 and allassertions. No other changes/no app edit. Existing production _is_valid_bind_candidate requires these EXACT keys. ONE small structurededit.",
+ "allowed_files":["AI ADAM/tests/test_ownerless_idle_20261017.py"],
+ "context_files":[],
+ "file_excerpts":{
+ ".ai-flow/REQUEST.md":[[1,9]],".ai-flow/PLAN.md":[[1,7]],".ai-flow/REVIEW.md":[[1,5]],
+ "AI ADAM/tests/test_ownerless_idle_20261017.py":[[125,150]]
+ },
+ "test_commands":[{"cwd":".","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","artifacts/session_context_20261017/review_resume64.py","AI ADAM/tests/test_ownerless_idle_20261017.py","AI ADAM/tests/test_owner_presence.py","AI ADAM/tests/test_stt_latency_feedback.py","AI ADAM/tests/test_clarify_delivery.py","-q","--tb=short"],"timeout_seconds":180}],
+ "max_rounds":1,"max_prompt_chars":28000
+}

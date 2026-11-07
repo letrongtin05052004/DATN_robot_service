@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "task": "Audio_service/config.py only. Make noise reduction opt-in for live weak speech: preserve explicit ADAM_AUDIO_NOISE_REDUCTION=1, but default must be off so SoX cannot zero low-level speech. Keep all other values unchanged, especially speaker gain 0.7 and SILENCE_DURATION 2.2. Add no unrelated code. Run existing audio config/systemd tests if applicable.",
+  "allowed_files": ["Audio_service/config.py"],
+  "context_files": [],
+  "file_excerpts": {"Audio_service/config.py": [[30,62]]},
+  "test_commands": [{"cwd":"Audio_service","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-m","pytest","tests/test_systemd_service.py","tests/test_adaptive_vad.py","-q","--tb=short"],"timeout_seconds":300}],
+  "max_rounds": 1,
+  "max_prompt_chars": 26000
+}

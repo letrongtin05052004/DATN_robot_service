@@ -1,0 +1,13 @@
+{
+ "version":1,
+ "task":"Implement tiny69E per RESUME69E_REVIEW. Helper separate UNKNOWNanchored regex old=_ANCHORED_OLD_TERM, new usesexisting boundedUNKNOWNWORD1-4/prefix andsameexclusions. extract_unknown_correction_phrase normaloranchored NEW only; extract_anchored_correction fallbackunknownanchor so rawold/currentframe/nativeold comparisons work. NEVER change _ANCHORED/_CORRECTION/_BARE_TERM canonicalrewritegrammar; secondarycanonical oldparser. assistant userquote safe predicate keepbaseguards + (notrequiresverified OR scopeallowed/notblocked/notsocial); drop closedquestioncue because STT often no ? or interrogative; ownuserword quote notassistantfact, assistant/relevantarchive sourcesafety unchanged. Oldplaceholder sourcefiltertest scopefalse staysPASS. GPTindependent12tests newanchored/request2FAIL immutable mustpass, earlier10PASS. Append NEW69tests anchoredmismatch/listunsafe/phonetic2-4word andspokenrequestquote; directfixtures nointrospection. No otherappfile changes/oldtest edits/skips/xfail. Smallestdiff.",
+ "allowed_files":["AI ADAM/src/assistant.py","AI ADAM/src/session_speech_context.py","AI ADAM/tests/test_unknown_correction_and_user_recall_20261017.py"],
+ "context_files":[".ai-flow/RESUME69E_REVIEW.md"],
+ "file_excerpts":{
+ ".ai-flow/REQUEST.md":[[1,6]],".ai-flow/PLAN.md":[[1,6]],".ai-flow/REVIEW.md":[[1,6]],
+ "AI ADAM/src/assistant.py":[[5725,5755]],
+ "AI ADAM/src/session_speech_context.py":[[49,103],[499,525]]
+ },
+ "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_unknown_correction_and_user_recall_20261017.py","tests/test_asr_correction_confirmation_transport_20261017.py","tests/test_asr_correction_confirmation_20261017.py","tests/test_explicit_correction_context_20261017.py","tests/test_round2_session_memory.py","tests/test_round2_clarification_integration.py","../artifacts/session_context_20261017/review_resume68.py","../artifacts/session_context_20261017/review_resume69.py","--runxfail","-q","--tb=short"],"timeout_seconds":120}],
+ "max_rounds":1,"max_prompt_chars":28000
+}

@@ -1,0 +1,14 @@
+{
+ "version":1,
+ "task":"GPT+Gemini confirmed new boundary bug in current STT patch: raw='ngành cơ điện tử học cách dùng cân điện tử', alternatives=[] rewrites to 'ngành Cơ điện tử học cách dùng Cơ điện tử'. Fix minimally: coexistence of both phrases IN SAME utterance is NOT cross-alternative ambiguity. Require distinct alternative readings (compare normalized text) for conflict repair; preserve mixed-phrase raw utterance rather than replacing both concepts. _has_can_co_dien_tu_pair_conflict should not claim conflict based solely on co-occurrence of both in one/same repeated reading. For mixed raw with contradictory alternative, clarify unchanged is fine, but NEVER replace existing physical scale phrase. Guard _can_co_pair_only_equivalent against a single reading if appropriate. Keep all prior tested behavior and rawmetadata, no physicalkeyword broadening/refactor/new dependencies. Add small regressions: mixed raw noalt; identical alternative; punctuation-only alt; conflicting alt must not rewrite physical scale; analyze repeated same mixed phrase not report can_co conflict. Run existingfocused tests, no assert weakening or skips. Minimal code diff.",
+ "allowed_files":["AI ADAM/src/voice_listener.py","AI ADAM/tests/test_stt_major_conflict.py"],
+ "context_files":[],
+ "file_excerpts":{
+  ".ai-flow/REQUEST.md":[[1,8]],
+  ".ai-flow/PLAN.md":[[1,7]],
+  ".ai-flow/REVIEW.md":[[1,8]],
+  "AI ADAM/src/voice_listener.py":[[450,550],[627,645],[868,908]]
+ },
+ "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-m","pytest","tests/test_stt_major_conflict.py","tests/test_voice_listener.py","-q"],"timeout_seconds":180}],
+ "max_rounds":1,"max_prompt_chars":26000
+}

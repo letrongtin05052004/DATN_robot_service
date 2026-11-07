@@ -1,0 +1,22 @@
+{"kind": "auto_home_policy", "enabled": true, "radius_m": 0.2, "timeout_sim_s": 20.0, "near_goal_m": 0.15, "pose_source": "/odom", "wall": "2026-10-31T13:24:33.471+07:00"}
+{"kind": "home_costmap_policy", "enabled": true, "costmaps": ["local", "global"], "rebuild_sim_s": 1.0, "wall": "2026-10-31T13:24:33.471+07:00"}
+{"kind": "pedestrian_control", "wall": "2026-10-31T13:24:34.884+07:00", "action": "inspect", "ok": true}
+{"kind": "user_command", "command": {"command": "pedestrian", "action": "resume"}, "wall": "2026-10-31T13:25:24.784+07:00"}
+{"kind": "pedestrian_control", "wall": "2026-10-31T13:25:24.885+07:00", "action": "resume", "ok": true}
+{"kind": "user_command", "command": {"command": "pedestrian", "action": "pause"}, "wall": "2026-10-31T13:25:25.185+07:00"}
+{"kind": "pedestrian_control", "wall": "2026-10-31T13:25:25.284+07:00", "action": "pause", "ok": true}
+{"kind": "user_command", "command": {"command": "home"}, "wall": "2026-10-31T13:26:21.484+07:00"}
+{"kind": "send", "wall": "2026-10-31T13:26:21.484+07:00", "test_id": 1}
+{"kind": "watch_result", "wall": "2026-10-31T13:26:21.489+07:00", "test_id": 1}
+{"kind": "stall_progress", "test_id": 1, "sim_s": 13794.688, "wall": "2026-10-31T13:26:21.585+07:00", "state": "NEAR_GOAL"}
+{"kind": "measure", "wall": "2026-10-31T13:26:21.781+07:00", "test_id": 1}
+{"kind": "stall_progress", "test_id": null, "sim_s": 13794.862000000001, "wall": "2026-10-31T13:26:21.784+07:00", "state": "IDLE"}
+{"kind": "measurement", "record": {"test_id": 1, "destination_id": "home", "destination": "Trạm xuất phát Homing", "nav2_status": "SUCCEEDED", "measurement_valid": true, "measurement_note": "SETTLED_GAZEBO", "target_x_cm": 800.0, "target_y_cm": 1050.0, "target_z_cm": 0.0, "target_yaw_deg": 179.9998479605043, "actual_x_cm": 795.9803884775354, "actual_y_cm": 1054.9353890170053, "actual_z_cm": -2.097838537824609e-07, "actual_yaw_deg": 178.90136631880347, "dx_cm": -4.019611522464661, "dy_cm": 4.9353890170053205, "dz_cm": -2.097838537824609e-07, "xy_cm": 6.365166261827527, "yaw_error_deg": -1.098481641700806, "axis_15_pass": true, "started_wall": "2026-10-31T13:26:21.484+07:00", "finished_wall": "2026-10-31T13:26:22.684+07:00", "started_sim_s": 13794.615000000002, "measured_sim_s": 13795.739, "gazebo_age_wall_s": 0.009060406999196857, "recoveries": 0, "error_code": 0, "error_msg": "", "cancel_reason": "", "origin": "manual", "return_trigger_test_id": null, "accuracy_result": "DAT"}}
+{"kind": "home_costmap_reset_begin", "test_id": 1, "wall": "2026-10-31T13:26:22.696+07:00"}
+{"kind": "home_costmap_clear_ack", "test_id": 1, "costmap": "local", "sim_s": 13795.847000000002, "wall": "2026-10-31T13:26:22.784+07:00"}
+{"kind": "home_costmap_clear_ack", "test_id": 1, "costmap": "global", "sim_s": 13795.847000000002, "wall": "2026-10-31T13:26:22.784+07:00"}
+{"kind": "user_command", "command": {"command": "home"}, "wall": "2026-10-31T13:26:23.484+07:00"}
+{"kind": "user_command", "command": {"command": "home"}, "wall": "2026-10-31T13:26:23.684+07:00"}
+{"kind": "home_costmap_reset_complete", "test_id": 1, "acks": {"local": 13795.847000000002, "global": 13795.847000000002}, "detail": "Local/global costmap đã cập nhật lại từ cảm biến", "wall": "2026-10-31T13:26:24.784+07:00", "grids": {"local": {"sim_s": 13797.405, "received": 17832.237982897}, "global": {"sim_s": 13797.79, "received": 17832.637056144}}}
+{"kind": "user_command", "command": {"command": "quit"}, "wall": "2026-10-31T13:48:55.684+07:00"}
+{"kind": "exit", "wall": "2026-10-31T13:48:55.685+07:00", "test_id": null}

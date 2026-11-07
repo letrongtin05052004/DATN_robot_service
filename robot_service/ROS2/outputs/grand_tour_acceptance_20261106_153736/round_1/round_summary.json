@@ -1,0 +1,255 @@
+{
+  "round_id": 1,
+  "direction": "ccw",
+  "overall_pass": false,
+  "details": {
+    "m1": {
+      "completed": 3,
+      "total": 9,
+      "home_error_cm": 5.361855982667976,
+      "home_axis_cm": {
+        "x": 4.4589285709475845,
+        "y": 2.9778273250911806
+      },
+      "pass": false
+    },
+    "m2": {
+      "contacts": null,
+      "contact_basis": "nonintersection from complete world geometry + actor contact telemetry",
+      "min_box_clearance_m": 0.10752157255228503,
+      "min_person_clearance_m": 0.35256783184113305,
+      "min_wall_clearance_m": 0.23006285359848988,
+      "pass": true
+    },
+    "m3": {
+      "actual_path_length_m": 45.085102406896276,
+      "nominal_length_m": 94.24705050936406,
+      "max_allowed_m": 108.38410808576866,
+      "pass": false
+    },
+    "m4": {
+      "duration_sim_s": 248.132,
+      "recoveries": 0,
+      "recoveries_valid": true,
+      "pass": false
+    },
+    "m5": {
+      "pass": false,
+      "failures": [
+        "crawl"
+      ],
+      "legs": {
+        "P01_North": {
+          "pass": false,
+          "failures": [
+            "crawl",
+            "heading",
+            "straight_window"
+          ],
+          "straight_pass": false,
+          "straight_longest_s": 0.0,
+          "straight_speed_streak_s": 0.0,
+          "hysteresis_straight_s": 0.0,
+          "max_lateral_deviation_m": 0.0,
+          "lateral_over_005_duration_s": 0.0,
+          "max_speed_mps": 0.590000010034725,
+          "phases": {
+            "start": 31,
+            "conflict": 70,
+            "brake": 113,
+            "steady": 281,
+            "goal_approach": 76
+          }
+        },
+        "P02_NW": {
+          "pass": false,
+          "failures": [
+            "straight_window"
+          ],
+          "straight_pass": false,
+          "straight_longest_s": 0.2469999999999999,
+          "straight_speed_streak_s": 0.2469999999999999,
+          "hysteresis_straight_s": 0.2469999999999999,
+          "max_lateral_deviation_m": 0.025034561841997007,
+          "lateral_over_005_duration_s": 0.0,
+          "max_speed_mps": 0.5900000089708541,
+          "phases": {
+            "start": 30,
+            "steady": 206,
+            "straight": 8,
+            "goal_approach": 65
+          }
+        },
+        "P03_West": {
+          "pass": false,
+          "failures": [
+            "straight_window"
+          ],
+          "straight_pass": false,
+          "straight_longest_s": 0.34900000000000375,
+          "straight_speed_streak_s": 0.34900000000000375,
+          "hysteresis_straight_s": 0.34900000000000375,
+          "max_lateral_deviation_m": 0.04258256015723342,
+          "lateral_over_005_duration_s": 0.0,
+          "max_speed_mps": 0.590013233174005,
+          "phases": {
+            "start": 27,
+            "in_place_turn": 46,
+            "restart": 20,
+            "steady": 191,
+            "straight": 7,
+            "brake": 192,
+            "goal_approach": 86
+          }
+        },
+        "P04_SW": {
+          "pass": true,
+          "failures": [],
+          "straight_pass": true,
+          "straight_longest_s": 7.302999999999997,
+          "straight_speed_streak_s": 7.302999999999997,
+          "hysteresis_straight_s": 7.302999999999997,
+          "max_lateral_deviation_m": 0.07739468489719353,
+          "lateral_over_005_duration_s": 0.5,
+          "max_speed_mps": 0.5909912089031233,
+          "phases": {
+            "start": 29,
+            "brake": 97,
+            "conflict": 33,
+            "steady": 230,
+            "straight": 136,
+            "goal_approach": 2791
+          }
+        }
+      },
+      "straight_pass": true,
+      "straight_longest_s": 7.302999999999997,
+      "exempt_terminal_plans_count": 11
+    }
+  },
+  "events": {
+    "D1": {
+      "triggered": true,
+      "cleared": true,
+      "pass": true,
+      "valid": true,
+      "failures": [],
+      "travel_m": 1.8499999999999996,
+      "near_samples": 228,
+      "samples": 228,
+      "sync_missing_samples": 0,
+      "min_clearance_m": 0.35256783184113305,
+      "below_design_025": false,
+      "clearance_pass": true,
+      "locked_metric": {
+        "pass": true,
+        "failures": [],
+        "entry_sim_s": 16.148,
+        "clear_sim_s": 19.197,
+        "resume_sim_s": 21.149,
+        "recovery_sim_s": 1.9520000000000017,
+        "clear": 19.197,
+        "resume": 21.149,
+        "recovery": 1.9520000000000017,
+        "corridor_m": 0.61,
+        "yield_interval": {
+          "kind": "brake",
+          "start": 15.6,
+          "end": 21.149
+        }
+      }
+    },
+    "D2": {
+      "triggered": true,
+      "cleared": true,
+      "pass": false,
+      "valid": true,
+      "failures": [
+        "opposing_crawl"
+      ],
+      "travel_m": 8.95794333560007,
+      "near_samples": 129,
+      "samples": 516,
+      "sync_missing_samples": 0,
+      "min_clearance_m": 0.49368751081124074,
+      "below_design_025": false,
+      "clearance_pass": true,
+      "selected_side": "left"
+    },
+    "D3": {
+      "triggered": true,
+      "cleared": true,
+      "pass": true,
+      "valid": true,
+      "failures": [],
+      "travel_m": 4.443100440353112,
+      "near_samples": 443,
+      "samples": 443,
+      "sync_missing_samples": 0,
+      "min_clearance_m": 0.408095970785916,
+      "below_design_025": false,
+      "clearance_pass": true,
+      "locked_metric": {
+        "pass": true,
+        "failures": [],
+        "follow_start_sim_s": 74.447,
+        "stop_start_sim_s": null,
+        "clear_sim_s": 95.045,
+        "resume_sim_s": 95.097,
+        "recovery_sim_s": 0.0519999999999925,
+        "corridor_m": 0.61,
+        "yield_interval": {
+          "kind": "brake",
+          "start": 74.447,
+          "end": 95.097
+        },
+        "already_cruising_at_clear": true,
+        "pre_cleared_speed_mps": 0.34999999448560265,
+        "recovery_note": "Speed already recovered prior to clear"
+      },
+      "stop_start_sim_s": 87.049,
+      "pass_sim_s": 96.546,
+      "min_stopped_headway_m": 1.7766245000166059
+    },
+    "D4": {
+      "triggered": false,
+      "cleared": false,
+      "pass": false,
+      "valid": false,
+      "failures": [
+        "trigger_or_clear_missing",
+        "actor_telemetry_missing"
+      ]
+    },
+    "D5": {
+      "triggered": false,
+      "cleared": false,
+      "pass": false,
+      "valid": false,
+      "failures": [
+        "trigger_or_clear_missing",
+        "actor_telemetry_missing"
+      ]
+    }
+  },
+  "boxes": {
+    "adam_gt_s1": 0.10752157255228503,
+    "adam_gt_s2": 0.11748453691778558,
+    "adam_gt_s3": 0.27662394656844597,
+    "adam_gt_s4": 0.18222152515049042,
+    "adam_gt_s5": 4.42711155564325,
+    "adam_gt_s6": 8.920615147668288,
+    "adam_gt_s7": 16.31693679707773,
+    "adam_gt_s8": 5.201505226252352
+  },
+  "evidence_failures": [],
+  "m1_checkpoints_pass": false,
+  "m2_contacts_pass": true,
+  "m3_path_length_pass": false,
+  "m4_duration_recoveries_pass": false,
+  "m5_speed_pass": false,
+  "event_valid_pass": false,
+  "event_criteria_pass": false,
+  "static_stall_pass": true,
+  "pass_except_d5": false
+}

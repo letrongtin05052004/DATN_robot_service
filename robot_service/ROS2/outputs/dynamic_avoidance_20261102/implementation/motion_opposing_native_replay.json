@@ -1,0 +1,287 @@
+{
+  "body_evidence": [
+    {
+      "sim_s": 1912.1,
+      "bodies": [
+        {
+          "center": [
+            2.800144687116497,
+            -0.5402067636888164
+          ],
+          "distance_to_hit": 0.4712367313608506,
+          "inside_radius_0_4": false
+        }
+      ]
+    },
+    {
+      "sim_s": 1912.2,
+      "bodies": [
+        {
+          "center": [
+            2.832970214018325,
+            -0.45432280882350423
+          ],
+          "distance_to_hit": 0.394389858400182,
+          "inside_radius_0_4": true
+        }
+      ]
+    },
+    {
+      "sim_s": 1912.3,
+      "bodies": [
+        {
+          "center": [
+            2.81695770960818,
+            -0.4530690250440111
+          ],
+          "distance_to_hit": 0.3890917733056193,
+          "inside_radius_0_4": true
+        }
+      ]
+    }
+  ],
+  "source_log": "live/launch_far_cruise.log",
+  "seq": 518,
+  "sim_time": 1912.274,
+  "origin": [
+    -0.35,
+    -2.8
+  ],
+  "resolution": 0.05,
+  "method": "Reviewed replay_costdiag_boundary.py line() AST; installed nav2_util LineIterator integer stepping, endpoints included; master raster only",
+  "header": "COSTDIAG FAIL_HEADER seq=518 now=1912.274 frame=odom B=1800 S=48 dt=0.050 point_step=1 fail_flag=1 speed=(0.35,0.00,-0.19) pose=(2.666,0.218,yaw=0.122) detail=INCLUDED",
+  "preceding_body_log": " received=19091 tracks=1 age=0.079 robot=(2.63,0.21) first=(2.80,-0.54;v-0.26,-0.05) traj0=(2.65,0.22)",
+  "case_status": "FAIL",
+  "metrics": {
+    "samples": 1471,
+    "min_conservative_footprint_clearance_m": 0.23159128047704786,
+    "max_sample_gap_sim_s": 0.05100000000015825,
+    "stationary_near_obstacle_sim_s": 29.69699999999989,
+    "min_measured_speed_near_mps": 7.3241068634636665e-09,
+    "max_measured_speed_mps": 0.5900000000366257,
+    "proxy_travel_m": 3.8,
+    "contact_sensor_available": true,
+    "robot_contact_samples": 0,
+    "clearance_pass": true,
+    "perception_pass": true,
+    "proactive_pass": true,
+    "speed_pass": false,
+    "predictive_limit_messages": 48,
+    "mppi_selection_messages": 283,
+    "robot_contact_steps": 0,
+    "contact_pass": true,
+    "max_robot_interpolation_bracket_s": 0.09200000000009823,
+    "coverage_pass": true,
+    "telemetry_pass": true,
+    "coverage_max_gap_s": 0.05100000000015825,
+    "coverage_head_gap_s": 0.009000000000014552,
+    "coverage_tail_gap_s": 0.0019999999999527063,
+    "coverage_samples": 1471,
+    "drain_sim_deadline_s": 0.2,
+    "drain_wall_deadline_s": 2.0,
+    "confirmed_visible_samples": 130,
+    "scan_tf_processing_fraction": 1.0
+  },
+  "results": [
+    {
+      "label": "T0",
+      "polygon": [
+        [
+          2.902,
+          0.509
+        ],
+        [
+          2.965,
+          -0.007
+        ],
+        [
+          2.429,
+          -0.072
+        ],
+        [
+          2.366,
+          0.444
+        ]
+      ],
+      "boundary_cells": 43,
+      "footprint_score": 253,
+      "lethal_hits": [],
+      "hit_centers": [],
+      "edge_hits": [
+        [],
+        [],
+        [],
+        []
+      ],
+      "rounding256": {
+        "colliding_variants": 0,
+        "hit_cells": []
+      }
+    },
+    {
+      "label": "REP_0",
+      "polygon": [
+        [
+          2.944,
+          0.508
+        ],
+        [
+          2.996,
+          -0.009
+        ],
+        [
+          2.459,
+          -0.063
+        ],
+        [
+          2.407,
+          0.454
+        ]
+      ],
+      "boundary_cells": 42,
+      "footprint_score": 254,
+      "lethal_hits": [
+        [
+          61,
+          54
+        ]
+      ],
+      "hit_centers": [
+        [
+          2.725,
+          -0.075
+        ]
+      ],
+      "edge_hits": [
+        [],
+        [
+          [
+            61,
+            54
+          ]
+        ],
+        [],
+        []
+      ],
+      "rounding256": {
+        "colliding_variants": 256,
+        "hit_cells": [
+          [
+            61,
+            54
+          ]
+        ]
+      }
+    },
+    {
+      "label": "REP_1",
+      "polygon": [
+        [
+          2.943,
+          0.509
+        ],
+        [
+          2.997,
+          -0.008
+        ],
+        [
+          2.46,
+          -0.064
+        ],
+        [
+          2.406,
+          0.453
+        ]
+      ],
+      "boundary_cells": 42,
+      "footprint_score": 254,
+      "lethal_hits": [
+        [
+          61,
+          54
+        ]
+      ],
+      "hit_centers": [
+        [
+          2.725,
+          -0.075
+        ]
+      ],
+      "edge_hits": [
+        [],
+        [
+          [
+            61,
+            54
+          ]
+        ],
+        [],
+        []
+      ],
+      "rounding256": {
+        "colliding_variants": 256,
+        "hit_cells": [
+          [
+            61,
+            54
+          ]
+        ]
+      }
+    },
+    {
+      "label": "REP_2",
+      "polygon": [
+        [
+          2.943,
+          0.509
+        ],
+        [
+          2.997,
+          -0.008
+        ],
+        [
+          2.46,
+          -0.064
+        ],
+        [
+          2.406,
+          0.453
+        ]
+      ],
+      "boundary_cells": 42,
+      "footprint_score": 254,
+      "lethal_hits": [
+        [
+          61,
+          54
+        ]
+      ],
+      "hit_centers": [
+        [
+          2.725,
+          -0.075
+        ]
+      ],
+      "edge_hits": [
+        [],
+        [
+          [
+            61,
+            54
+          ]
+        ],
+        [],
+        []
+      ],
+      "rounding256": {
+        "colliding_variants": 256,
+        "hit_cells": [
+          [
+            61,
+            54
+          ]
+        ]
+      }
+    }
+  ]
+}

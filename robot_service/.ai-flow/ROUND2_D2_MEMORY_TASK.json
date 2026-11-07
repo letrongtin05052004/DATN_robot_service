@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "task": "D2 session transcript coverage outside assistant. Small robot_backend changes only plus tests. Do not create synthetic user turns or new sessions to log.\n- Greeting branch after ensure_session: archive assistant greeting once (actual greeting_text), no fake wake user.\n- __clarify__ branch when it actually emits clarify_text: archive assistant once, no invented user. Existing process_question semantic-clarify branches already archive both roles: DO NOT add recording globally in speak_text (would duplicate them).\n- Input-language guard return: archive raw_stt user and INPUT_LANGUAGE_FALLBACK assistant once, only active session; leave language guard and no-LLM behavior intact.\n- Social follow-up success branch where record_followup and full_response appended: archive actual assistant followup once only, not on interrupt/failure. Do not mark as verified domain exchange or leak blocked transcript to cloud.\n- Other ordinary answers remain assistant-owned; no duplicate stream recording.\nTests use real SessionManager assigned to mocked assistant fixture. Assert exact archive deltas/role/content for greeting,__clarify__, languageguard, successfulfollowup; existingclarify not duplicated; failed/interruptfollowup absent. Use current delivery fixture if available. For step_run_loop use exact query queue mechanism from source, no invented APIs. No hardware/network.\nCurrent assistant self-reference test fixed in prior batch; do not edit it. Source methods inspected via excerpts. Keep tiny helper only if removes repetition, no general event framework. Also repair one remaining malformed timing crash in MAIN path: seg_timing must be dict before .get, just like direct/followup. Restore single-call try/except around main _send_subtitle_compatible with subtitle_sent=False thenTrue on success and _record_system_error on failure, preserving ability to publish audio and normal cleanup. No TypeError retry. Test main timing list does not discard audio. Do NOT globally record in speak_text. Use add_message only existing active session; retain exact raw_stt for inputguard. Test fixture prerequisite: two existing new backend tests have nonexistent fakeclock fixture parameters. Remove fakeclock from both signatures (there is no fixture definition); do not invent framework. In base_case fixture, override camera_server.get_turn_segments.side_effect to return copied _mock_segments with status='played' for this isolated logic test, so queue/followup test doesn't wait20s for nonexistent physicalACK. This is explicit test fixture, not production fake completion. Preserve capture originalpublish tracking and all assertions. Existing expected policy boundary resolve mock remains. Fixture uses case.service.*, no inventedcaseattrs. All callbacks capture text positional.",
+  "allowed_files": [
+    "AI ADAM/robot_backend.py",
+    "AI ADAM/tests/test_round2_timeline_delivery.py"
+  ],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    "AI ADAM/robot_backend.py": [
+      [
+        1100,
+        1135
+      ],
+      [
+        1212,
+        1270
+      ],
+      [
+        2048,
+        2070
+      ],
+      [
+        2212,
+        2255
+      ],
+      [
+        2326,
+        2365
+      ],
+      [
+        1755,
+        1790
+      ]
+    ],
+    "AI ADAM/tests/test_round2_timeline_delivery.py": [
+      [
+        1,
+        33
+      ],
+      [
+        180,
+        213
+      ],
+      [
+        310,
+        365
+      ],
+      [
+        388,
+        446
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_round2_timeline_delivery.py",
+        "tests/test_social_followup_integration.py",
+        "tests/test_deepseek_tts_delivery.py",
+        "tests/test_round2_session_retention.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 240
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

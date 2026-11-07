@@ -1,0 +1,7 @@
+# One static idle-cruise trial
+
+PrincipalClaude static_cruise decision approves one boundedtrial, Gemini authorbehavior, independentGPTreview beforegoals. NoiseFALSE exactrestored; shimTRUE. Only emptytrackidle cruise viaexisting signed finitefirstsecondhelper target.55 andweight200; existingdynamicdefault.4 unchanged. Existing cruiseActive gate goal>1.4,headingcos>.7 andvalidpath applies. Nonempty stale/futuretracks mustnotenterstaticbranch. All nativecollision/smoother/CM unchanged, no forcedminimum. NO universalweighted-cost collisiondominanceclaim.
+
+Domain82/partitionadam_static_cruise_20261103 visibleGazebo/RViz; map/samebox/goals/Home unchanged. Exactfullruntimeparamdump verifies noisefalse/shimtrue/vx.59/collision1e9; installedlibmap/hash. New reviewedlatestobservedglobalplanauditoptin, thresholds/exemptions unchanged, bothreceipt/headerpriorodom. Priorv2/noiseFAILremain. Rawfullbag+speed+mapTF+clearance captured.
+
+Onepairedrun: goal+HomeSUCCESS, no contact, positivepaddedstaticclearance andnoregressionvsbaseline12.0104cmoutbound16.4926cmreturn, validcoverage/errorsnone. Speed.3-.6 outsideexistingexceptions, straight.5-.6+3sgeometrywindow mandatory; restartgrace1.5 afteractualturn asapproved. No startupstall/progressabort/newnativefailure; no extra rateoverrun beyondbaseline85. OnFAIL exactrevertthreebehaviorfiles snapshot; no target/weight/gate sweep. Keepmetadatafailureevidence. OnePASS only candidate, finalacceptance needs3pairedruns unchangedconfig. Removeownedbox/flushownedbag/robotHomefinish.

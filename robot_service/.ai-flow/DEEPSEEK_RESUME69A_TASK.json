@@ -1,0 +1,13 @@
+{
+ "version":1,
+ "task":"Implement69A ONLY per RESUME69_PLAN. Add bounded UNKNOWN multiword correction detector fallback separate from existing _CORRECTION/_ANCHORED/_BARE_TERM grammar (unchanged). Exact existingexplicitprefix +1-4Unicodewords, no list/negation/preposition/person/titles/numbers/multiclause/injection; capture unknown only for spokenclarify/secondaryeligibility, never rewrite target. assistant _explicit_target fallbacknewdetector keeps safevalidpending/adjacentframe then oral readslow/spell, doesnotcanonicalizeunknown. validate_asr_candidate PRIMARY uses fallback unknownhelper, SECONDARY still existingcanonicalparser; session/revision/oldanchor andoralyes required. No aliases giờcanadaSCADA/dncPLC. Recall: local_archive_recall optional safe_user_text fallbackto safe_text; role-aware entry/ordinal filtering useusercallback onlyuserrole; queryitself oldsafe_textguard unchanged. assistant passes ownusercallback no sourcefactrestriction but actualrawguard/independentofftopic stillrequired; assistant speech and safe_relevant_archive_history sourcesafety unchanged. Userquote labeling unchanged. Add NEWtests directmake_assistant/FakeDeepSeek actualstream noI/O, positivesunknownframe/nativeproposal/yes/generalization and negativesperson/lists/injection/noantecedent/reset; recalluserfirst/middleordinal/assistant sourcefactstillblocked. GPT review_resume69.py baseline7FAIL1PASS immutable mustpass;68checks immutable. Keep shortestdiff, no oldtestedits/xfail/skips.",
+ "allowed_files":["AI ADAM/src/session_speech_context.py","AI ADAM/src/assistant.py","AI ADAM/tests/test_unknown_correction_and_user_recall_20261017.py"],
+ "context_files":[".ai-flow/RESUME69_PLAN.md"],
+ "file_excerpts":{
+ ".ai-flow/REQUEST.md":[[1,6]],".ai-flow/PLAN.md":[[1,6]],".ai-flow/REVIEW.md":[[1,6]],
+ "AI ADAM/src/session_speech_context.py":[[34,78],[273,324],[740,862]],
+ "AI ADAM/src/assistant.py":[[5720,5745],[5771,5790],[5886,5905]]
+ },
+ "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_unknown_correction_and_user_recall_20261017.py","tests/test_asr_correction_confirmation_20261017.py","tests/test_explicit_correction_context_20261017.py","tests/test_round2_session_memory.py","tests/test_round2_clarification_integration.py","../artifacts/session_context_20261017/review_resume68.py","../artifacts/session_context_20261017/review_resume69.py","--runxfail","-q","--tb=short"],"timeout_seconds":120}],
+ "max_rounds":1,"max_prompt_chars":28000
+}

@@ -1,0 +1,9 @@
+{
+ "version":1,
+ "task":"Repair61C exact API fix ONLY. Newtests now actuallyrunfirststream; 6 fail TypeError SessionManager.add_message unexpected keyword metadata. Actualsignature add_message(self,role,content) returnsNone, appends SAME entryobject to state.message_history andstate.session_transcript. In newadjacentclarifybranch call add_message('user',raw_cleaned_question) with TWOARGS, then set state.message_history[-1]['metadata']={'raw_stt':raw_cleaned_question,'event':'clarify','session_id':state.session_id} BEFORE yield_record..., asexistingotherbranches. Do NOT change SessionManager signature or tests. No otherappchanges. Keepnewtestsandalllegacytests. Return valid executor JSON tinydiff.",
+ "allowed_files":["AI ADAM/src/assistant.py"],
+ "context_files":[],
+ "file_excerpts":{".ai-flow/REQUEST.md":[[1,7]],".ai-flow/PLAN.md":[[1,9]],".ai-flow/REVIEW.md":[[1,9]],"AI ADAM/src/assistant.py":[[5860,5910]]},
+ "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_explicit_correction_context_20261017.py","tests/test_academic_context_generalization_20261017.py","tests/test_session_context_20261017.py","tests/test_session_transport_20261017.py","tests/test_scope_routing.py","tests/test_technical_name_language_20261017.py","tests/test_round2_clarification_integration.py","tests/test_communication_topics.py","-q","--tb=short"],"timeout_seconds":180}],
+ "max_rounds":1,"max_prompt_chars":28000
+}

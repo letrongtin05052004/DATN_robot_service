@@ -1,0 +1,248 @@
+--- before/scripts/manual_room_test.py
++++ after/scripts/manual_room_test.py
+@@ -4,7 +4,7 @@
+ from pathlib import Path
+ from zoneinfo import ZoneInfo
+ import yaml
+-from adam_manual_core import Coordinator,Recorder,StallWatchdog,destinations
++from adam_manual_core import Coordinator,Recorder,StallWatchdog,CostmapRefreshGate,refresh_after_home,destinations
+ 
+ 
+ def wall_now():return datetime.datetime.now(ZoneInfo('Asia/Ho_Chi_Minh')).isoformat(timespec='milliseconds')
+@@ -44,6 +44,8 @@
+   from lifecycle_msgs.srv import GetState
+   from rosgraph_msgs.msg import Clock as ClockMsg
+   from nav_msgs.msg import Odometry
++  from nav_msgs.msg import OccupancyGrid
++  from nav2_msgs.srv import ClearEntireCostmap
+   from sensor_msgs.msg import LaserScan
+   from tf2_ros import Buffer,TransformListener
+   from gz.transport13 import Node as GzNode
+@@ -54,6 +56,8 @@
+   self.auto_home_enabled=self.node.declare_parameter('auto_home_enabled',True).value
+   self.stall=StallWatchdog(self.node.declare_parameter('stall_radius_m',.2).value,self.node.declare_parameter('stall_timeout_s',20.).value)
+   self.stall_view={'state':'IDLE'};self.odom_sample=None;self.scan_sample=None;self.auto_home_from=None;self.home_blocked=False;self.cancel_retry_at=0.
++  self.costmap_refresh=None;self.costmap_refresh_needed=False;self.costmap_grids={}
++  self.clear_clients={k:self.node.create_client(ClearEntireCostmap,f'/{k}_costmap/clear_entirely_{k}_costmap') for k in ['local','global']}
+   self.stall_bt=args.registry.parent/'nav_to_pose_stall_watchdog.xml'
+   if self.auto_home_enabled and not self.stall_bt.is_file():raise RuntimeError('Thiếu BT giám sát kẹt: '+str(self.stall_bt))
+   capture=self.node.declare_parameter('screenshot_path','').value
+@@ -71,10 +75,13 @@
+   self.node.create_subscription(ClockMsg,'/clock',lambda m:setattr(self,'clock_received',time.monotonic()),qos_profile_sensor_data)
+   def odom_cb(m):
+    if m.header.frame_id!='odom':return
+-   self.odom_sample={'x':m.pose.pose.position.x,'y':m.pose.pose.position.y,'sim_s':m.header.stamp.sec+m.header.stamp.nanosec*1e-9,'received':time.monotonic()}
++   self.odom_sample={'x':m.pose.pose.position.x,'y':m.pose.pose.position.y,'sim_s':m.header.stamp.sec+m.header.stamp.nanosec*1e-9,'received':time.monotonic(),'linear_speed':math.hypot(m.twist.twist.linear.x,m.twist.twist.linear.y),'angular_speed':abs(m.twist.twist.angular.z)}
+   def scan_cb(m):self.scan_sample={'sim_s':m.header.stamp.sec+m.header.stamp.nanosec*1e-9,'received':time.monotonic()}
+   self.node.create_subscription(Odometry,'/odom',odom_cb,qos_profile_sensor_data)
+   self.node.create_subscription(LaserScan,'/scan',scan_cb,qos_profile_sensor_data)
++  def grid_cb(m,key):self.costmap_grids[key]={'sim_s':m.header.stamp.sec+m.header.stamp.nanosec*1e-9,'received':time.monotonic()}
++  for key in ['local','global']:
++   self.node.create_subscription(OccupancyGrid,f'/{key}_costmap/costmap',lambda m,key=key:grid_cb(m,key),10)
+   for name in ['navigate_to_pose','navigate_through_poses','follow_path']:
+    self.node.create_subscription(GoalStatusArray,'/'+name+'/_action/status',lambda m,name=name:self.statuses.update({name:[s.status for s in m.status_list]}),qos_profile_action_status_default)
+   self.cancel_clients={name:self.node.create_client(CancelGoal,'/'+name+'/_action/cancel_goal') for name in ['navigate_to_pose','navigate_through_poses','follow_path']}
+@@ -84,6 +91,7 @@
+   shutil.copyfile(args.registry,self.record.root/'waypoints.yaml')
+   if self.stall_bt.is_file():shutil.copyfile(self.stall_bt,self.record.root/self.stall_bt.name)
+   self.record.event('auto_home_policy',enabled=self.auto_home_enabled,radius_m=self.stall.radius,timeout_sim_s=self.stall.timeout,near_goal_m=self.stall.near_goal,pose_source='/odom',wall=wall_now())
++  self.record.event('home_costmap_policy',enabled=True,costmaps=['local','global'],rebuild_sim_s=1.,wall=wall_now())
+   for name in ['nav2_iuh_centered.yaml','ekf_mapping.yaml','sim_encoder_calibration.yaml']:
+    source=args.registry.parent/name
+    if source.exists():shutil.copyfile(source,self.record.root/name)
+@@ -95,7 +103,7 @@
+   with self.lock:return dict(self.gt) if self.gt else None
+  def active_navigation(self):return any(v in [1,2,3] for values in self.statuses.values() for v in values)
+  def nav_ready(self):
+-  return self.map_verified and self.world_verified and self.nav.server_is_ready() and time.monotonic()-self.clock_received<2.5 and self.node.get_clock().now().nanoseconds>0 and self.tf.can_transform('map','base_footprint',self.rclpy.time.Time()) and all(self.states.get(k)==3 for k in self.state_clients) and [p.node_name for p in self.node.get_publishers_info_by_topic('/cmd_vel')]==['collision_monitor'] and not any('slam_toolbox' in n for n in self.node.get_node_names())
++  return not self.costmap_refresh_needed and self.costmap_refresh is None and self.map_verified and self.world_verified and self.nav.server_is_ready() and time.monotonic()-self.clock_received<2.5 and self.node.get_clock().now().nanoseconds>0 and self.tf.can_transform('map','base_footprint',self.rclpy.time.Time()) and all(self.states.get(k)==3 for k in self.state_clients) and [p.node_name for p in self.node.get_publishers_info_by_topic('/cmd_vel')]==['collision_monitor'] and not any('slam_toolbox' in n for n in self.node.get_node_names())
+  def data_ready(self):
+   p=self.snapshot();return p is not None and time.monotonic()-p['received']<1. and abs(self.node.get_clock().now().nanoseconds*1e-9-p['sim_s'])<1.
+  def probe(self):
+@@ -194,6 +202,12 @@
+   self.effects(self.flow.result(serial,out))
+  def command(self,cmd):
+   kind=cmd.get('command');self.record.event('user_command',command=cmd,wall=wall_now())
++  if kind in ['go','home'] and self.costmap_refresh is not None:
++   self.message='Đang làm mới local/global costmap; chờ cập nhật xong trước khi gửi đích.';return
++  if self.costmap_refresh_needed and kind in ['go','home']:
++   if kind=='home':self.begin_costmap_refresh(None)
++   else:self.message='Costmap chưa làm mới xong. Bấm Về Home để thử lại tại chỗ.'
++   return
+   if kind=='go':
+    key=cmd.get('destination')
+    if key not in self.targets:self.message='Không có đích: '+str(key);return
+@@ -222,9 +236,42 @@
+   if job is None:self.measurement=None;return
+   age=time.monotonic()-actual['received'] if actual else None
+   row=self.record.record(job,m['outcome'],actual,{'note':note,'age':age},wall_now());self.measurement=None;self.emit('job_finished',record=row)
++  job['measurement_recorded']=True
+   self.message='Đã lưu: '+row['destination']+' — '+row['nav2_status']+' — '+row['accuracy_result']
+   if job.get('cancel_reason')=='auto_home_blocked':self.message='Đường về Home bị chặn quá 20 giây; đã dừng và lưu dữ liệu. Cần lệnh mới.'
++  if refresh_after_home(job,m['outcome']):self.begin_costmap_refresh(job['id']);return
+   self.effects(self.flow.measured())
++ def begin_costmap_refresh(self,job_id):
++  self.costmap_refresh_needed=True
++  self.costmap_refresh={'job_id':job_id,'gate':CostmapRefreshGate(time.monotonic()),'requests':{},'processed':set()}
++  self.message='Đã về Home; đang chờ robot dừng và làm mới local/global costmap…'
++  self.record.event('home_costmap_reset_begin',test_id=job_id,wall=wall_now())
++ def finish_costmap_refresh(self,state,detail):
++  m=self.costmap_refresh;self.costmap_refresh=None;self.costmap_refresh_needed=state!='READY'
++  self.record.event('home_costmap_reset_complete' if state=='READY' else 'home_costmap_reset_failed',test_id=m['job_id'],acks=m['gate'].acks,detail=detail,wall=wall_now(),grids=self.costmap_grids)
++  self.message='Đã về Home; local/global costmap đã cập nhật lại. Sẵn sàng.' if state=='READY' else 'Làm mới costmap chưa thành công: '+detail+'. Bấm Về Home để thử lại tại chỗ.'
++  if self.flow.current and self.flow.current['id']==m['job_id']:self.effects(self.flow.measured())
++  elif self.flow.closing:self.done.set();self.emit('exit')
++ def refresh_costmaps_tick(self,sim,now):
++  if self.costmap_refresh is None:return
++  from nav2_msgs.srv import ClearEntireCostmap
++  m=self.costmap_refresh;gate=m['gate'];odom=self.odom_sample
++  stationary=odom and now-odom['received']<1. and abs(sim-odom['sim_s'])<.5 and odom['linear_speed']<.01 and odom['angular_speed']<.02
++  if stationary and not self.active_navigation():
++   for key,client in self.clear_clients.items():
++    if key not in m['requests'] and client.service_is_ready():
++     try:m['requests'][key]=client.call_async(ClearEntireCostmap.Request())
++     except Exception as e:gate.fail(e)
++  for key,future in m['requests'].items():
++   if future.done() and key not in m['processed']:
++    m['processed'].add(key)
++    try:future.result();gate.acknowledge(key,sim);self.record.event('home_costmap_clear_ack',test_id=m['job_id'],costmap=key,sim_s=sim,wall=wall_now())
++    except Exception as e:gate.fail(e)
++  grids={key:v['sim_s'] for key,v in self.costmap_grids.items() if now-v['received']<2.5}
++  scan=self.scan_sample['sim_s'] if self.scan_sample and now-self.scan_sample['received']<1. else None
++  state,detail=gate.status(now,sim,grids,scan)
++  if state in ['READY','FAILED']:self.finish_costmap_refresh(state,detail)
++  else:self.message='Đã về Home; '+detail.lower()+'…'
+  def watch_stall(self,sim,now):
+   job=self.flow.current
+   key=job['id'] if self.auto_home_enabled and job and self.flow.phase=='RUNNING' and self.flow.intent is None else None
+@@ -294,17 +341,18 @@
+   if gt and self.flow.current and gt['sim_s']-self.last_trace>=.10:
+    self.last_trace=gt['sim_s'];self.record.pose(test_id=self.flow.current['id'],phase=self.flow.phase,**{k:v for k,v in gt.items() if k!='received'})
+   self.watch_stall(sim,now)
++  self.refresh_costmaps_tick(sim,now)
+   if now-self.last_view>=.2:
+    self.last_view=now;ready=self.nav_ready();data=self.data_ready();target=self.flow.current['target'] if self.flow.current else getattr(self,'last_target',None)
+    if ready and self.message=='Đang kết nối Gazebo / Nav2…':self.message='Sẵn sàng — chọn phòng hoặc bấm Về Home.'
+-   self.emit('snapshot',phase=self.flow.phase,message=self.message if ready or self.flow.current else self.map_error or self.world_error or 'Đang kết nối Gazebo / Nav2…',ready=ready,data_ready=data,busy=self.flow.current is not None or self.flow.phase!='IDLE',external_active=self.active_navigation() and self.flow.current is None,target=target,actual=gt if data else None,feedback=self.last_feedback,output_dir=str(self.record.root),stall=self.stall_view,auto_home_enabled=self.auto_home_enabled,stall_timeout_s=self.stall.timeout)
++   self.emit('snapshot',phase=self.flow.phase,message=self.message if ready or self.flow.current or self.costmap_refresh_needed else self.map_error or self.world_error or 'Đang kết nối Gazebo / Nav2…',ready=ready,data_ready=data,busy=self.flow.current is not None or self.flow.phase!='IDLE' or self.costmap_refresh is not None,external_active=self.active_navigation() and self.flow.current is None,target=target,actual=gt if data else None,feedback=self.last_feedback,output_dir=str(self.record.root),stall=self.stall_view,auto_home_enabled=self.auto_home_enabled,stall_timeout_s=self.stall.timeout,costmap_refreshing=self.costmap_refresh is not None,costmap_refresh_needed=self.costmap_refresh_needed)
+   if self.closed_requested_at and now-self.closed_requested_at>20. and self.flow.current:
+    self.record.event('close_unconfirmed',wall=wall_now(),phase=self.flow.phase);self.message='Không xác nhận được Nav2 kết thúc; giữ bảng điều khiển để tiếp tục hủy.';self.closed_requested_at=None;self.flow.closing=False
+  def run(self):
+   try:
+    while not self.done.is_set() and self.rclpy.ok():self.rclpy.spin_once(self.node,timeout_sec=.05)
+   finally:
+-   if self.flow.current:
++   if self.flow.current and not self.flow.current.get('measurement_recorded'):
+     row=self.record.record(self.flow.current,{'status':'INTERRUPTED','error':'Tiến trình ROS kết thúc trước khi xác nhận kết quả'},None,{'note':'PROCESS_INTERRUPTED'},wall_now());self.emit('job_finished',record=row)
+    self.done.set();self.emit('exit')
+  def close(self):
+@@ -364,6 +412,7 @@
+  def update_view(self,s):
+   from adam_manual_core import error_row
+   self.last_snapshot=s;self.status.set(s['message']);self.connection.set(('Nav2: sẵn sàng' if s['ready'] else 'Nav2: đang chờ')+' · '+('Gazebo: dữ liệu mới' if s['data_ready'] else 'Gazebo: chưa có / dữ liệu cũ'))
++  self.connection.set(self.connection.get()+' · '+('Costmap: đang làm mới' if s.get('costmap_refreshing') else 'Costmap: cần thử lại' if s.get('costmap_refresh_needed') else 'Costmap: tự làm mới sau Home'))
+   guard=s.get('stall',{});elapsed=guard.get('elapsed_s',0.);state=guard.get('state','IDLE')
+   note='Tự về Home: bật — không tiến quá 20 cm từ mốc A trong 20 giây mô phỏng.' if s.get('auto_home_enabled') else 'Tự về Home: tắt.'
+   if state in ['MONITORING','ARMED','PROGRESSED']:note+=f" Đang theo dõi: {elapsed:.1f}/{s.get('stall_timeout_s',20.):.0f} s."
+--- before/scripts/adam_manual_core.py
++++ after/scripts/adam_manual_core.py
+@@ -31,6 +31,32 @@
+    result[ident]={'id':ident,'label':label,'frame_id':'map','x':float(pose[0]),'y':float(pose[1]),'z':0.,'yaw':float(pose[2]),'door_link':e.get('door_link')}
+  if 'home' not in result:raise ValueError('Registry thiếu Home')
+  return result
++
++
++def refresh_after_home(job,outcome):
++ return job['target']['id']=='home' and outcome['status']=='SUCCEEDED'
++
++
++class CostmapRefreshGate:
++ """Clear ACKs alone never authorize motion: require rebuilt grids and scan."""
++ def __init__(self,started_wall,timeout=10.,rebuild_seconds=1.):
++  self.started_wall=started_wall;self.timeout=timeout;self.rebuild_seconds=rebuild_seconds
++  self.acks={};self.error=None
++ @property
++ def cleared_sim_s(self):return max(self.acks.values()) if len(self.acks)==2 else None
++ def acknowledge(self,key,sim):
++  if key not in ['local','global'] or not math.isfinite(sim):raise ValueError('ACK costmap không hợp lệ')
++  self.acks.setdefault(key,sim)
++ def fail(self,error):self.error=str(error)
++ def status(self,wall,sim,grids,scan):
++  if self.error:return 'FAILED',self.error
++  if wall-self.started_wall>=self.timeout:return 'FAILED','Hết thời gian chờ dịch vụ / costmap / scan mới'
++  mark=self.cleared_sim_s
++  if mark is None:return 'CLEARING','Chờ xác nhận local/global costmap'
++  if sim<mark:return 'FAILED','Đồng hồ mô phỏng đã lùi; cần thử lại'
++  if scan is None or scan<=mark:return 'REBUILDING','Chờ scan sau reset'
++  if not all(grids.get(k,-math.inf)>=mark+self.rebuild_seconds for k in ['local','global']):return 'REBUILDING','Chờ local/global costmap cập nhật lại'
++  return 'READY','Local/global costmap đã cập nhật lại từ cảm biến'
+ 
+ 
+ class StallWatchdog:
+--- before/tests/check_manual_room_test.py
++++ after/tests/check_manual_room_test.py
+@@ -3,7 +3,7 @@
+ from pathlib import Path
+ import yaml
+ ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'scripts'))
+-from adam_manual_core import Coordinator,Recorder,StallWatchdog,destinations,error_row,angle_delta
++from adam_manual_core import Coordinator,Recorder,StallWatchdog,CostmapRefreshGate,refresh_after_home,destinations,error_row,angle_delta
+ REG=ROOT/'src/adam_bringup/config/iuh_x03_waypoints.yaml'
+ 
+ class ManualCore(unittest.TestCase):
+@@ -99,6 +99,55 @@
+   self.assertEqual(tree.find('.//Wait').get('wait_duration'),'1.0')
+   for tag in ['Spin','BackUp','ClearEntireCostmap']:self.assertIsNone(tree.find('.//'+tag))
+ 
++class HomeRefreshPolicy(unittest.TestCase):
++ def test_only_successful_home_triggers_refresh(self):
++  home={'target':{'id':'home'}};room={'target':{'id':'ptn_co_dien_tu'}}
++  self.assertTrue(refresh_after_home(home,{'status':'SUCCEEDED'}))
++  self.assertFalse(refresh_after_home(room,{'status':'SUCCEEDED'}))
++  for status in ['CANCELED','ABORTED','REJECTED','INTERRUPTED']:
++   self.assertFalse(refresh_after_home(home,{'status':status}))
++ def test_both_acknowledgments_required_even_with_recent_grids(self):
++  g=CostmapRefreshGate(0);g.acknowledge('local',100)
++  self.assertEqual(g.status(1,104,{'local':104,'global':104},104)[0],'CLEARING')
++  g.acknowledge('global',101)
++  self.assertEqual(g.status(2,104,{'local':104,'global':104},104)[0],'READY')
++ def test_stale_scan_or_one_stale_grid_keeps_gate_closed(self):
++  g=CostmapRefreshGate(0);g.acknowledge('local',100);g.acknowledge('global',100)
++  self.assertEqual(g.status(1,102,{'local':102,'global':102},100)[0],'REBUILDING')
++  self.assertEqual(g.status(2,102,{'local':99,'global':102},102)[0],'REBUILDING')
++  self.assertEqual(g.status(3,102,{'local':102},102)[0],'REBUILDING')
++  self.assertEqual(g.status(4,102,{'local':102,'global':102},102)[0],'READY')
++ def test_service_error_timeout_and_clock_rewind_cannot_release_gate(self):
++  g=CostmapRefreshGate(0);g.fail('service failed')
++  self.assertEqual(g.status(1,102,{'local':102,'global':102},102)[0],'FAILED')
++  self.assertEqual(CostmapRefreshGate(0).status(10,100,{},None)[0],'FAILED')
++  g=CostmapRefreshGate(0);g.acknowledge('local',100);g.acknowledge('global',100)
++  self.assertEqual(g.status(1,99,{},None)[0],'FAILED')
++ def test_paused_simulation_does_not_accept_pre_clear_frames(self):
++  g=CostmapRefreshGate(0);g.acknowledge('local',100);g.acknowledge('global',100)
++  self.assertEqual(g.status(5,100,{'local':100,'global':100},100)[0],'REBUILDING')
++ def backend(self):
++  from types import SimpleNamespace
++  from manual_room_test import Backend
++  b=Backend.__new__(Backend);b.costmap_refresh=None;b.costmap_refresh_needed=True;b.events=[]
++  b.record=SimpleNamespace(event=lambda kind,**kw:b.events.append((kind,kw)));return b
++ def test_new_room_command_rejected_until_refresh_succeeds(self):
++  b=self.backend();b.command({'command':'go','destination':'ptn_co_dien_tu'})
++  self.assertIn('Bấm Về Home',b.message)
++  b.costmap_refresh={'pending':True};b.command({'command':'go','destination':'ptn_co_dien_tu'})
++  self.assertIn('Đang làm mới',b.message)
++ def test_home_after_failure_retries_refresh_without_new_navigation(self):
++  b=self.backend();calls=[];b.begin_costmap_refresh=lambda job_id:calls.append(job_id)
++  b.command({'command':'home'});self.assertEqual(calls,[None])
++ def test_failure_releases_completed_job_but_keeps_motion_gate_closed(self):
++  b=self.backend();dest=destinations(yaml.safe_load(REG.read_text()));b.flow=Coordinator(dest['home'])
++  b.flow.start(dest['home']);b.flow.accepted(1,object());b.flow.result(1,{'status':'SUCCEEDED'})
++  b.costmap_refresh={'job_id':1,'gate':CostmapRefreshGate(0)};b.costmap_grids={};effects=[];b.effects=effects.extend
++  b.finish_costmap_refresh('FAILED','timeout')
++  self.assertTrue(b.costmap_refresh_needed);self.assertIsNone(b.flow.current)
++  self.assertIsNone(b.costmap_refresh);self.assertEqual(effects,[])
++
++
+ @unittest.skipUnless(os.environ.get('DISPLAY'),'GUI test requires DISPLAY')
+ class ManualGUI(unittest.TestCase):
+  def test_buttons_use_same_command_queue_home_available_while_busy(self):

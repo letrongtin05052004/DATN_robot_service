@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "summary": "C2 minimal fixes: speech_terms gộp khoảng trắng giữa hai term EN vào một span en + gắn span vi chỉ dấu câu vào run kề (Edge không gửi request rỗng), term bounds dùng \\w Unicode; tts_stream escape quote-safe cho attribute SSML và lần chờ retry Edge thứ hai dùng chung deadline monotonic; voice_listener gate receipt >= 10KB khớp ngưỡng __clarify__.",
+  "batch": "MIXED_C2",
+  "mode": "response_only_not_applied",
+  "allowed_files": [
+    "AI ADAM/src/speech_terms.py",
+    "AI ADAM/src/tts_stream.py",
+    "AI ADAM/src/voice_listener.py"
+  ],
+  "edits": [
+    {
+      "path": "AI ADAM/src/speech_terms.py",
+      "operation": "replace",
+      "old_text": "    return re.compile(\n        r\"(?<![A-Za-z0-9])(?:\" + alt + r\")(?:\\s+\\d+[A-Za-z]*)?(?![A-Za-z0-9])\",\n        re.IGNORECASE,\n    )",
+      "new_text": "    return re.compile(\n        # \\w Unicode chặn term nằm trong từ tiếng Việt, ví dụ \"áPLC\".\n        r\"(?<!\\w)(?:\" + alt + r\")(?:\\s+\\d+[A-Za-z]*)?(?!\\w)\",\n        re.IGNORECASE,\n    )"
+    },
+    {
+      "path": "AI ADAM/src/speech_terms.py",
+      "operation": "replace",
+      "old_text": "    spans = []\n    pos = 0\n    for m in _TERM_PATTERN.finditer(text):\n        if m.start() > pos:\n            spans.append((\"vi\", text[pos:m.start()]))\n        spans.append((\"en\", m.group(0)))\n        pos = m.end()\n    if pos < len(text):\n        spans.append((\"vi\", text[pos:]))\n\n    merged = []\n    for lang, chunk in spans:\n        if not chunk:\n            continue\n        if merged and merged[-1][0] == lang:\n            merged[-1] = (lang, merged[-1][1] + chunk)\n        else:\n            merged.append((lang, chunk))\n    for lang, chunk in merged:\n        yield lang, chunk",
+      "new_text": "    spans = []\n    pos = 0\n    for m in _TERM_PATTERN.finditer(text):\n        if m.start() > pos:\n            gap = text[pos:m.start()]\n            # Khoảng trắng giữa hai term tiếng Anh (\"PLC GPIO\") thuộc span en:\n            # Edge không được nhận span vi chỉ có space (request rỗng -> NoAudioReceived).\n            if spans and spans[-1][0] == \"en\" and not gap.strip():\n                spans[-1] = (\"en\", spans[-1][1] + gap)\n            else:\n                spans.append((\"vi\", gap))\n        spans.append((\"en\", m.group(0)))\n        pos = m.end()\n    if pos < len(text):\n        spans.append((\"vi\", text[pos:]))\n\n    merged = []\n    for lang, chunk in spans:\n        if not chunk:\n            continue\n        if merged and merged[-1][0] == lang:\n            merged[-1] = (lang, merged[-1][1] + chunk)\n        else:\n            merged.append((lang, chunk))\n\n    # Span vi chỉ có dấu câu/khoảng trắng (\"(\", \")\", \") \") gắn vào run kề để Edge\n    # không gửi request rỗng; thứ tự và nội dung ghép vẫn bằng input.\n    out = list(merged)\n    i = 0\n    while i < len(out):\n        lang, chunk = out[i]\n        if lang == \"vi\" and not any(ch.isalnum() for ch in chunk):\n            if i + 1 < len(out):\n                out[i + 1] = (out[i + 1][0], chunk + out[i + 1][1])\n            elif i > 0:\n                out[i - 1] = (out[i - 1][0], out[i - 1][1] + chunk)\n            else:\n                i += 1\n                continue\n            del out[i]\n            continue\n        i += 1\n\n    final = []\n    for lang, chunk in out:\n        if final and final[-1][0] == lang:\n            final[-1] = (lang, final[-1][1] + chunk)\n        else:\n            final.append((lang, chunk))\n    for lang, chunk in final:\n        yield lang, chunk"
+    },
+    {
+      "path": "AI ADAM/src/tts_stream.py",
+      "operation": "replace",
+      "old_text": "from xml.sax.saxutils import escape as _xml_escape",
+      "new_text": "from xml.sax.saxutils import escape as _xml_text_escape"
+    },
+    {
+      "path": "AI ADAM/src/tts_stream.py",
+      "operation": "replace",
+      "old_text": "def _synthesize_azure_speech(clean_text: str, voice_style=None) -> bytes | None:",
+      "new_text": "def _xml_escape(value) -> str:\n    \"\"\"Escape &, <, > và quote: escape() thuần không xử lý quote nên attribute\n    rate/pitch/volume chứa dấu \" sẽ phá SSML hoặc inject.\"\"\"\n    return _xml_text_escape(str(value)).replace('\"', \"&quot;\").replace(\"'\", \"&apos;\")\n\n\ndef _synthesize_azure_speech(clean_text: str, voice_style=None) -> bytes | None:"
+    },
+    {
+      "path": "AI ADAM/src/tts_stream.py",
+      "operation": "replace",
+      "old_text": "                    audio_bytes = loop.run_until_complete(\n                        asyncio.wait_for(_stream_edge_tts(\"+0%\"), timeout=timeout_sec)\n                    )",
+      "new_text": "                    # Lần chờ thứ hai dùng chung deadline của attempt, không reset 12s.\n                    remaining = timeout_sec - (time.monotonic() - t0)\n                    if remaining <= 0:\n                        raise\n                    audio_bytes = loop.run_until_complete(\n                        asyncio.wait_for(_stream_edge_tts(\"+0%\"), timeout=min(timeout_sec, remaining))\n                    )"
+    },
+    {
+      "path": "AI ADAM/src/voice_listener.py",
+      "operation": "replace",
+      "old_text": "                # Phản hồi nhận âm thanh ngay, chỉ khi phiên đang mở và rảnh.\n                if conv_now and not busy_now and not pending_now and self._session_packet_current():",
+      "new_text": "                # Phản hồi nhận âm thanh ngay, chỉ khi phiên đang mở, rảnh và gói đủ dài\n                # (khớp ngưỡng __clarify__ >= 10KB để gói rỗng nhỏ không kẹt typing).\n                if (conv_now and not busy_now and not pending_now\n                        and self._session_packet_current() and size_kb >= 10.0):"
+    }
+  ],
+  "notes": [
+    "split_speech_spans: 'PLC GPIO' -> một span en (giữ nguyên concat); '(PLC)' -> một span en '(PLC)'; ghép span vẫn bằng đúng input nên không mất nội dung/pause.",
+    "Term bounds đổi (?<![A-Za-z0-9]) -> (?<!\\w) và (?![A-Za-z0-9]) -> (?!\\w) nên 'áPLC' không còn khớp; pattern str của Python mặc định Unicode.",
+    "_xml_escape: xml.sax.saxutils.escape không escape quote; thêm &quot;/&apos; để attribute rate/pitch/volume không phá hoặc inject SSML. Không đổi API gọi (69-71, 88).",
+    "Edge: chỉ lần chờ retry do tham số dùng min(timeout_sec, remaining) theo t0 của attempt; hết deadline thì raise lại lỗi gốc. Không đổi số retry/backoff/log.",
+    "voice_listener: chỉ gate stt_receipt theo size_kb >= 10.0; stt_final (raw) không đổi, không đổi timer, không hard-clear typing.",
+    "Chưa chạy test, chưa apply app; executor đọc .ai-flow/MIXED_C2_RESPONSE.json."
+  ],
+  "blockers": []
+}
+

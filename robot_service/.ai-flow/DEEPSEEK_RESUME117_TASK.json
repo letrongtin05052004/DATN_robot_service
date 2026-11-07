@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "task": "repair117 native evidence ONLY, per RESUME117_PLAN. Add exactly leading_term_wav + transcribe_initial_evidence minimum functions. Actual detailed fullvi reused, separate head-only provenance, never fabricated whole transcript. One shared monotonic <=6s budget and native singleflight. Crop from real wordboundary matching actual fullrich tokens and primary functional suffix, unknownhead2-4words only, name/pronoun/knownprimary reject; existing default API preserved. Sole appowner azure_stt_fallback.py, no callers/tests edits. Review tests before implement; add no arbitrary duration thresholds or aliases. No deploy or complete.",
+  "allowed_files": [
+    "AI ADAM/src/azure_stt_fallback.py"
+  ],
+  "context_files": [
+    ".ai-flow/RESUME117_PLAN.md",
+    "artifacts/session_context_20261018/review_head117.py"
+  ],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        10
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        12
+      ]
+    ],
+    ".ai-flow/REVIEW.md": [
+      [
+        1,
+        8
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_azure_stt_fallback_20261017.py",
+        "../artifacts/session_context_20261018/review_native115.py",
+        "../artifacts/session_context_20261018/review_native115_heldout.py",
+        "../artifacts/session_context_20261018/review_head117.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 120
+    }
+  ],
+  "max_rounds": 2,
+  "max_prompt_chars": 28000
+}

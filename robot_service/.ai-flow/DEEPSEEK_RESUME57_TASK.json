@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "task": "Repair57 per RESUME_HELDOUT_FINDINGS. Only owned files. language_policy.py REPLACE entire _build_technical_name_catalog through _is_technical_name_list parser with minimal stdlib compiled regex fullmatch using tuple speech_terms.ENGLISH_TERMS plus C++, C#, ROS. Catalog canonical names including ESP32/STM32 allowed; bare numbers/unknown suffixes/URLs/email/foreign/concatenated names rejected. Safe whitespace/list punctuation separators, also Vietnamese conjunction va WITH DIACRITIC (và), hoặc as list separators only, never arbitrary English and/with. Preserve foreign script check and general thresholds. Keep 200char bound if wanted, no multi-step parser, no introspection of known tuple. Tests iterate ALL catalog terms including digits; positives Python và AI, PLC hoặc SCADA; unknown ESP32 999/Python123 etc negatives. Keep sourceguard real stream test len(fake.calls)==1 and ws prefix regression. Simplify unnecessary inspect import and ws helper use direct src.ws_server.RobotWebSocketServer.__new__ API, not class scanning. voice_listener.py only adjacent QA mismatch gate: explicit last_assistant_answer must match latest historyassistant content before borrowing its paired user. No looking further back for a matching old assistant. If mismatch do not borrow old paired user OR last_query fallback; preserve direct latestassistant Python+AI positive and empty-history last_query fallback. Add tests mismatched snapshots with dict and tuple history, latest intervening person/PLC, noassistant negatives and genuine adjacentQA positive/raw preserved. No alias changes or relaxed safety. Follow full scope in PLAN. Return minimal structured edits; no edits outside ownership.",
+  "allowed_files": ["AI ADAM/src/language_policy.py", "AI ADAM/src/voice_listener.py", "AI ADAM/tests/test_technical_name_language_20261017.py"],
+  "context_files": [".ai-flow/RESUME_HELDOUT_FINDINGS.md"],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [[1, 7]],
+    ".ai-flow/PLAN.md": [[1, 7]],
+    ".ai-flow/REVIEW.md": [[1, 7]],
+    "AI ADAM/src/language_policy.py": [[15, 25], [82, 142], [385, 415]],
+    "AI ADAM/src/voice_listener.py": [[1553, 1629]]
+  },
+  "test_commands": [
+    {"cwd": "AI ADAM", "argv": ["D:/robot_service/AI ADAM/venv/Scripts/python.exe", "-X", "utf8", "-m", "pytest", "tests/test_technical_name_language_20261017.py", "tests/test_vietnamese_language_policy.py", "tests/test_scope_routing.py", "tests/test_session_transport_20261017.py", "tests/test_session_context_20261017.py", "tests/test_round2_terms.py", "-q", "--tb=short"], "timeout_seconds": 300}
+  ],
+  "max_rounds": 2,
+  "max_prompt_chars": 28000
+}

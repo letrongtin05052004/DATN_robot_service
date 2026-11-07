@@ -1,0 +1,44 @@
+[
+  {
+    "command": [
+      "python3",
+      "-m",
+      "py_compile",
+      "scripts/run_grand_tour.py",
+      "scripts/grand_tour_director.py",
+      "scripts/grand_tour_metrics.py",
+      "scripts/grand_tour_scenario.py"
+    ],
+    "exit_code": 0,
+    "started_at": "2026-11-05T23:29:33.164569+07:00",
+    "ended_at": "2026-11-05T23:29:33.205307+07:00",
+    "log": "syntax.log"
+  },
+  {
+    "command": [
+      "pytest",
+      "-v",
+      "/home/tinle/DATN/robot_service/ROS2/tests/test_following_headway_crossing_release.py",
+      "/home/tinle/DATN/robot_service/ROS2/tests/test_grand_tour_metrics.py",
+      "/home/tinle/DATN/robot_service/ROS2/tests/test_grand_tour_scenario.py",
+      "/home/tinle/DATN/robot_service/ROS2/tests/test_yield_latch_fast_stop.py",
+      "/home/tinle/DATN/robot_service/ROS2/tests/test_yield_latch_kinematic.py",
+      "/home/tinle/DATN/robot_service/ROS2/tests/test_yield_latch_mutation.py"
+    ],
+    "exit_code": 0,
+    "started_at": "2026-11-05T23:29:33.205332+07:00",
+    "ended_at": "2026-11-05T23:29:33.562321+07:00",
+    "log": "pytest_step1.log"
+  },
+  {
+    "command": [
+      "pytest",
+      "-q",
+      "outputs/grand_tour_design/acceptance_20261105/test_handover_regressions.py"
+    ],
+    "exit_code": 0,
+    "started_at": "2026-11-05T23:29:33.562357+07:00",
+    "ended_at": "2026-11-05T23:29:33.833849+07:00",
+    "log": "regression_green.log"
+  }
+]

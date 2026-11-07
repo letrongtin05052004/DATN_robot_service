@@ -1,0 +1,82 @@
+[
+  [
+    60992,
+    "/usr/bin/python3 /opt/ros/jazzy/bin/ros2 launch adam_bringup centered_navigation.launch.py headless:=false rviz:=true "
+  ],
+  [
+    60993,
+    "python3 outputs/dynamic_avoidance_20261102/live/runtime_runner_round4.py --run --person --cases opposing --output-dir outputs/dynamic_avoidance_20261102/live/round4 "
+  ],
+  [
+    61049,
+    "/usr/bin/python3 /home/tinle/DATN/robot_service/ROS2/scripts/dynamic_scenarios.py --rpc-worker "
+  ],
+  [
+    61050,
+    "/usr/bin/python3 /home/tinle/DATN/robot_service/ROS2/scripts/dynamic_scenarios.py --motion-worker "
+  ],
+  [
+    61089,
+    "/opt/ros/jazzy/lib/robot_state_publisher/robot_state_publisher --ros-args -r __node:=robot_state_publisher --params-file /tmp/launch_params_qi120i03 "
+  ],
+  [
+    61095,
+    "/opt/ros/jazzy/lib/ros_gz_bridge/parameter_bridge --ros-args -r __node:=ros_gz_bridge --params-file /tmp/launch_params_uowwdfrc "
+  ],
+  [
+    61096,
+    "/opt/ros/jazzy/lib/robot_localization/ekf_node --ros-args -r __node:=ekf_filter_node --params-file /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/share/adam_bringup/config/ekf_mapping.yaml -r odometry/filtered:=/odom "
+  ],
+  [
+    61097,
+    "/opt/ros/jazzy/lib/nav2_map_server/map_server --ros-args --log-level info --ros-args -r __node:=map_server -p use_sim_time:=True --params-file /tmp/launch_params_6r9mt3fx --params-file /tmp/launch_params_pdkem8zr -r /tf:=tf -r /tf_static:=tf_static "
+  ],
+  [
+    61098,
+    "/opt/ros/jazzy/lib/nav2_amcl/amcl --ros-args --log-level info --ros-args -r __node:=amcl -p use_sim_time:=True --params-file /tmp/launch_params_6r9mt3fx -r /tf:=tf -r /tf_static:=tf_static "
+  ],
+  [
+    61099,
+    "/opt/ros/jazzy/lib/nav2_lifecycle_manager/lifecycle_manager --ros-args --log-level info --ros-args -r __node:=lifecycle_manager_localization -p use_sim_time:=True --params-file /tmp/launch_params_3_2xw2w9 --params-file /tmp/launch_params_wa_tiknv "
+  ],
+  [
+    61100,
+    "python3 /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/lib/adam_bringup/dynamic_speed_guard.py --ros-args -r __node:=adam_dynamic_speed_guard --params-file /tmp/launch_params_0c9hyc0c "
+  ],
+  [
+    61101,
+    "/opt/ros/jazzy/lib/nav2_controller/controller_server --ros-args -r __node:=controller_server --params-file /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/share/adam_bringup/config/nav2_iuh_centered.yaml --params-file /tmp/launch_params_pm69zzv7 -r /tf:=tf -r /tf_static:=tf_static -r cmd_vel:=cmd_vel_nav "
+  ],
+  [
+    61103,
+    "/opt/ros/jazzy/lib/nav2_smoother/smoother_server --ros-args -r __node:=smoother_server --params-file /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/share/adam_bringup/config/nav2_iuh_centered.yaml --params-file /tmp/launch_params_p4rn8b1o -r /tf:=tf -r /tf_static:=tf_static "
+  ],
+  [
+    61107,
+    "/opt/ros/jazzy/lib/nav2_planner/planner_server --ros-args -r __node:=planner_server --params-file /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/share/adam_bringup/config/nav2_iuh_centered.yaml --params-file /tmp/launch_params_et7wifjq -r /tf:=tf -r /tf_static:=tf_static "
+  ],
+  [
+    61110,
+    "/opt/ros/jazzy/lib/nav2_behaviors/behavior_server --ros-args -r __node:=behavior_server --params-file /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/share/adam_bringup/config/nav2_iuh_centered.yaml --params-file /tmp/launch_params_qk37a938 -r /tf:=tf -r /tf_static:=tf_static -r cmd_vel:=cmd_vel_nav "
+  ],
+  [
+    61111,
+    "/opt/ros/jazzy/lib/nav2_velocity_smoother/velocity_smoother --ros-args -r __node:=velocity_smoother --params-file /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/share/adam_bringup/config/nav2_iuh_centered.yaml --params-file /tmp/launch_params_ybysu2l4 -r /tf:=tf -r /tf_static:=tf_static -r cmd_vel:=cmd_vel_nav "
+  ],
+  [
+    61112,
+    "/opt/ros/jazzy/lib/nav2_collision_monitor/collision_monitor --ros-args -r __node:=collision_monitor --params-file /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/share/adam_bringup/config/nav2_iuh_centered.yaml --params-file /tmp/launch_params_3mud0ym2 -r /tf:=tf -r /tf_static:=tf_static "
+  ],
+  [
+    61113,
+    "/opt/ros/jazzy/lib/nav2_bt_navigator/bt_navigator --ros-args -r __node:=bt_navigator --params-file /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/share/adam_bringup/config/nav2_iuh_centered.yaml --params-file /tmp/launch_params_t3tw2beb -r /tf:=tf -r /tf_static:=tf_static "
+  ],
+  [
+    61115,
+    "/opt/ros/jazzy/lib/nav2_lifecycle_manager/lifecycle_manager --ros-args -r __node:=lifecycle_manager_mapping --params-file /tmp/launch_params_d_h01m0e "
+  ],
+  [
+    61118,
+    "python3 /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/lib/adam_bringup/home_landmark.py --ros-args -r __node:=adam_home_landmark --params-file /tmp/launch_params_uar5npzy "
+  ]
+]

@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "task": "C0 final focused correction, reason carefully. Current tests were generated this task and contain contradictory fixtures, NOT accepted baseline. Replace test file with small correct tests covering same safety/synthesis behavior (can delete malformed generated expectations, cannot drop substantive coverage). Source tiny fixes ONLY: import importlib (used but never imported); validate_timing reject text not str; REMOVE bogus scan rejecting all valid UTF16 surrogate PAIRS (emoji valid, lone surrogates encode fails). build_timeline validate both inputstrings encode via tryexcept before mapping. timeout numeric hugeint use safe_positive_float. synthesis tail use build_timeline instead of duplicating mapping+validation; fixed failure reason. Do not change canonical mapping other than defensive encoding; existing prefix table correct.\nTESTS must use real normalizer. Raw SDK word events are spoken words, public timing words are COLLAPSED canonical tokens: for display \"Xin chào Adam, IUH và X10.01\" actual normalize expands room. Generate event list via spoken.split(), at i*10ms (fake ticks i*100000, not1000000); duration1000ms enough. Exact timing ends MUST [3,8,14,18,21,28], offsets [0,10,20,40,70,80]. SIX outputwords not13. Adam index2 end14, IUH index3 end18 (not4). Adjacentcollapsedends must differ. No invalid equalendsassertion. FakeSDK sys.modulespatch, importlib source works.\nUse table-driven tests: validstrictschema0hash accepted; invalid boolversion/booloffset/strings/nonfinite/hugeint/negativehash/None text/lonesurrogate/splitvalidemojisurrogate/malformedcontainers/row/countlimits returnNone no exception; VALIDemoji fullend2 passes. NFD/repeatedwords tested through build_timeline not validator inventedindices; roomrawspoken events tested build_timeline (validator sees onlycanonicalend6, NEVERexpandedend21). Missingword test rawunknownword build_timeline returnsNone, NOT assuming validator enforces wordcount (partialrows mayvalid schema). descending within mergedalias rawevents rejected. synthsuccess/cancel/timeout/setup exception+latecallback aftertimeout noadditionaldata. Never network. Keep tests concise and accurate, no app mocks bypass mapping.",
+  "allowed_files": [
+    "AI ADAM/src/speech_timeline.py",
+    "AI ADAM/tests/test_round2_native_timing.py"
+  ],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        1
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_round2_native_timing.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 180
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

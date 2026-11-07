@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "task": "repair118 ONLY, exact interfaces RESUME118_PLAN. Last response invalid unterminatedJSON and NO edits applied. Return concise structured edits with SMALL old_text/new_text hunks; NEVER fullfile/fullappendedblock rewrite, entire JSON under8000chars. Delete incorrect subject/name reinventions and capitalban. Reuse session_speech_context APIs. Correct rich/primary functional SUFFIX alignment (heads differ), punctuationtokenization, heard_term rawsubject, imports. Preservedefault native, no tests/caller/deploy. Use first hunk to importexistinghelpers atmodulelevel if needed. Tests unchanged.",
+  "allowed_files": [
+    "AI ADAM/src/azure_stt_fallback.py"
+  ],
+  "context_files": [
+    ".ai-flow/RESUME118_PLAN.md",
+    "artifacts/session_context_20261018/review_head117.py"
+  ],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        10
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        12
+      ]
+    ],
+    ".ai-flow/REVIEW.md": [
+      [
+        1,
+        8
+      ]
+    ],
+    "AI ADAM/src/azure_stt_fallback.py": [
+      [
+        10,
+        32
+      ],
+      [
+        340,
+        647
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_azure_stt_fallback_20261017.py",
+        "../artifacts/session_context_20261018/review_native115.py",
+        "../artifacts/session_context_20261018/review_native115_heldout.py",
+        "../artifacts/session_context_20261018/review_head117.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 120
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

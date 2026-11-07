@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "task": "USER_VIDEO_PLAN B1. Minimal assistant.py changes only. Adam serves Khoa Cong nghe Co khi IUH by configured role; both SYSTEM_PROMPT and MECHANICAL_EXPERT_PROMPT must default institutional context to IUH, never ask which school unless user explicitly names another. Domain prompt normally 2-3 concise sentences, respect explicit requested length and all independent questions/safety; no hard truncation. Avoid absolute comparisons and needless denial of prior advice. Role knowledge NOT verified curriculum knowledge. Add narrow deterministic acknowledgement of standalone role correction (real transcript: ban dang la robot cua khoa co khi dai hoc Cong nghiep thi toi hoc truong do toi moi hoi ban chu), AFTER raw safety checks and only for role reminder, not compound curriculum/fees/other institution/injection. Record turn consistently; do not bypass raw blocked/injection, no relaxing OutputGuard. For implicit institutional curriculum questions (chuong trinh hoc/co hoc PLC khong with conversational IUH context), ensure existing source-required handling applies rather than generic knowledge claiming IUH courses. Can normalize scope to IUH in assistant only, not broad PLC technical questions. Missing verified source: concise honest insufficiency, no request school name. New test_video_iuh_identity.py uses real stream_answer/guards via make_assistant from test_scope_routing, providers mocked explicitly; cover actual transcript role reminder, compound fee/program, injection, other school, generic PLC, implicit curriculum absent source, prompt brevity/default school. Keep all prior dirty edits and all source guards. No deploy/restart/audio/dependencies. Return guarded structured edits.",
+  "allowed_files": ["AI ADAM/src/assistant.py", "AI ADAM/tests/test_video_iuh_identity.py"],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [[1,5]],
+    ".ai-flow/PLAN.md": [[1,5]],
+    "AI ADAM/src/assistant.py": [[70,125],[1855,1870],[5306,5320],[5420,5465],[5890,6055]]
+  },
+  "test_commands": [{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_video_iuh_identity.py","tests/test_scope_routing.py","tests/test_source_grounding.py","-q","--tb=short"],"timeout_seconds":240}],
+  "max_rounds":1,
+  "max_prompt_chars":28000
+}

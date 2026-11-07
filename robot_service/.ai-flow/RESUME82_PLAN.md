@@ -1,0 +1,11 @@
+# repair82 — bounded comparison output guard
+
+Executor82 ba file trả JSON truncated, guarded fail-closed và Codex hash xác nhận chưa đổi source. Chia82A helperduynhất quaDEEPSEEK_RESUME82A_TASK, sauđó82Bassistant+integrationtests; vẫn tuần tự, không tựáp malformedpatch. Khôngtính lỗi executor làlogicPASS.
+
+Contract: RESUME82_BRIEF.md. Codexactualsource vàliveproviderFAILsauprompt81; Gemini xácnhận2callsitestrướcTTS và templatekhớppending; DeepSeekadvisorlive1415tokens/stop/notruncation cảnhbáosynonyms/ordinal/multiclause/lexicalkhôngphảisemantics. Khôngclaim100%từchecker.
+
+OwnerDeepSeek `AI ADAM/src/session_speech_context.py`: một purehelper `verify_comparison_operands(question,response)->Optional[str]`, trả actualheardslotbịthiếu. Bounded inputstr<=240chars, singleclause/singlecomparison,2slotsmỗislot1..40chars vàtốiđa8words. Hai dạng anchored 'A khác B thế nào/ở điểm nào/như thế nào [nói ngắn...]' và 'So sánh A với/và B'. Loại requesttailkhỏislot, giữrawspelling. Khôngsupportmultioperand/comma/semicolon/newline/URL/email/repeatedcomparison thìNone, khôngđoán. Lexicalcasefold+whitespace/tokenboundaries; khôngdùng technicalcatalognounwhitelist/mishearalias/LLMcall. Đủcả2slots hoặcresponseđãhỏirõactualslot thìNone. Thiếuslottrảactualspanđểhỏi, khôngtuyênbốspanđósai.
+
+OwnerDeepSeek `AI ADAM/src/assistant.py`: đúng2calls dùnghelper sauOutputGuard/langPASS, trướcpending/memory/yield, chỉuse_domain_knowledge. Cloud canonicalizeactualline~6870, localelseallowedtrước_remember_domain_exchange. Khi missing, response=f'Bạn nói lại giúp Adam "{missing}" là gì nhé, nghe chưa rõ thuật ngữ.'; reusependingcaptureexisting. Khôngoverrideguardreject,safety/sourcepolicy,rawarchive,providererror/languagefallback. Không thêmretry/provider/config/alias/state. Chỉmộtpony-tailcommentceilingnearhelper.
+
+OwnerDeepSeek new `AI ADAM/tests/test_comparison_output_20261018.py`: small runnable puretests vàintegrationcloud/localFakeLLM: actualreplacementcase, validoutsidecatalog, synonyms/ordinalriskdocument, unknown+correctiongiữcâugốc, rawarchiveexact và1assistantfallback, safety refusalstays. Khôngsửalegacytests. Codex independentreview_resume82.pybấtbiến; puretestswhilebackend81live, khôngtransport/logwriting/backendrestarttrongexecutor. Codexchạyintegration/fullkhibackendOFF, sauđónạpfreshacoustic. SourcePASSkhôngđóngG07hoặctoàntask.

@@ -1,0 +1,12 @@
+{
+ "version":1,
+ "task":"Repair65 native Azure ASR fallback follow RESUME65_PLAN; timer source preserved. New azure_stt_fallback.py stdlib+alreadyinstalled nativeSDK, no dependencies. Google success untouched. Listener narrow gate after primary/weakretry when text empty (unknown or empty, not requesterror), current packet true, same rawWAV. Import fallback lazily and require packet current again after completion; existing downstream guards remain. Helper validates PCM16mono16k 10KB..30s, bounded6s caller and nonblocking singleflight daemon worker lock released in finally; late result local only; no executor context wait. Native PushAudioInputStream+continuous recognition recognized/session_stopped/canceled events until fullEOF, no recognize_once partial; reject partial/cancel/NoMatch/error, no confidence invented, soft shared catalogue hints. Safely reuse tts_stream._azure_speech_config; no secret logs/error bodies. providerazure metadata preserved analyze->stt_info. Test native fakeSDK and actual fallback gate via loop or tiny helper seam, no test network. Minimalcode, ponytail for nativecall hardcancel ceiling; no framework/abstractions. Preserve all existing user edits.",
+ "allowed_files":["AI ADAM/src/azure_stt_fallback.py","AI ADAM/src/voice_listener.py","AI ADAM/tests/test_azure_stt_fallback_20261017.py"],
+ "context_files":[".ai-flow/RESUME65_PLAN.md"],
+ "file_excerpts":{
+ ".ai-flow/REQUEST.md":[[1,9]],".ai-flow/PLAN.md":[[1,7]],".ai-flow/REVIEW.md":[[1,4]],
+ "AI ADAM/src/voice_listener.py":[[1,16],[54,77],[735,792],[2008,2126]]
+ },
+ "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_azure_stt_fallback_20261017.py","tests/test_stt_phrase_segments.py","tests/test_stt_latency_feedback.py","tests/test_session_transport_20261017.py","tests/test_technical_name_language_20261017.py","-q","--tb=short"],"timeout_seconds":180}],
+ "max_rounds":1,"max_prompt_chars":28000
+}

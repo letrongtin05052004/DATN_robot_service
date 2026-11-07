@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "task": "Fix exactly two fixture bugs in test_interrupted_followup_not_archived: define followup_text='Bạn có muốn biết thêm?' immediately after case=base_case BEFORE callbacks/patches reference it. Replace case.service._CURRENT_INTERRUPT.set() with case.rb._CURRENT_INTERRUPT.set() (event is module global). Keep final assert archive contains zero followup and actual process_question call. No source or other test edits. Run targeted suite.",
+  "allowed_files": [
+    "AI ADAM/tests/test_round2_timeline_delivery.py"
+  ],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    "AI ADAM/tests/test_round2_timeline_delivery.py": [
+      [
+        542,
+        605
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_round2_timeline_delivery.py",
+        "tests/test_clarify_delivery.py",
+        "tests/test_social_followup_integration.py",
+        "tests/test_round2_session_retention.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 240
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

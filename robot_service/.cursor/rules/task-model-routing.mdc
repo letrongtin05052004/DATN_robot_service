@@ -1,0 +1,13 @@
+---
+description: 9Router điều phối model Codex; Antigravity cố định Gemini 3.8 Flash (Medium)
+alwaysApply: true
+---
+
+# Model routing qua 9Router
+
+Codex để 9Router chọn model theo task, account, quota và cooldown. Không ép
+`gpt-5.6-sol` hoặc model cố định khác trong rule hay launcher.
+Session đang chạy giữ model đã chọn khi khởi tạo.
+
+Antigravity chỉ dùng `Gemini 3.8 Flash (Medium)` qua 9Router cho mọi lượt
+Flutter/integration; không cho phép tham số gọi ghi đè model này.

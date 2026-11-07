@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "task": "repair122 ONLY validatorfewchecks, do notrewritewholefunction. Missing original121contract after heard verify: words=heard.split(); require2<=len(words)<=4 andall(word.isalpha()), lenheard<=40, canonical_correction_token(heard)isNone, reject _TECH_ALT_NAME_PREFIX_RE.search(heard.rsplit(None,1)[0]+' '). Candidatecontext_turn_count type isint notbool beforeequality; session_id.strip() nonempty. Existing5FAIL106PASS andtwoadditionalheldoutsTrue==1/blankSID. Preservealloracles/oldfunctions. No caller/deploy.",
+  "allowed_files": [
+    "AI ADAM/src/session_speech_context.py"
+  ],
+  "context_files": [
+    "artifacts/session_context_20261018/review_initial_head121.py"
+  ],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        8
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        8
+      ]
+    ],
+    ".ai-flow/REVIEW.md": [
+      [
+        1,
+        8
+      ]
+    ],
+    "AI ADAM/src/session_speech_context.py": [
+      [
+        1144,
+        1208
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "../artifacts/session_context_20261018/review_initial_head121.py",
+        "../artifacts/session_context_20261018/review_initial113.py",
+        "../artifacts/session_context_20261018/review_context109.py",
+        "../artifacts/session_context_20261018/review_technical_alternative100.py",
+        "tests/test_asr_correction_confirmation_20261017.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 120
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

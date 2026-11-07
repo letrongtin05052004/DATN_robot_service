@@ -1,0 +1,12 @@
+[
+  {
+    "check": "python",
+    "exit_code": 1,
+    "output": ".......................E........\n======================================================================\nERROR: test_lost_requests_timeout_retry_and_late_replies_ignored (__main__.ProbeTimeout.test_lost_requests_timeout_retry_and_late_replies_ignored)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/home/tinle/DATN/robot_service/ROS2/tests/check_manual_room_test.py\", line 182, in test_lost_requests_timeout_retry_and_late_replies_ignored\n    with mock.patch('time.monotonic',return_value=100.):b.probe()\n                                                        ^^^^^^^^^\n  File \"/home/tinle/DATN/robot_service/ROS2/scripts/manual_room_test.py\", line 121, in probe\n    self.requesting.add('map');f=self.map_client.call_async(GetParameters.Request(names=['yaml_filename']));f.add_done_callback(self.map_reply)\n    ^^^^^^^^^^^^^^^^^^^\nAttributeError: 'dict' object has no attribute 'add'\n\n----------------------------------------------------------------------\nRan 32 tests in 0.847s\n\nFAILED (errors=1)\n"
+  },
+  {
+    "check": "python",
+    "exit_code": 0,
+    "output": "................................\n----------------------------------------------------------------------\nRan 32 tests in 1.117s\n\nOK\n"
+  }
+]

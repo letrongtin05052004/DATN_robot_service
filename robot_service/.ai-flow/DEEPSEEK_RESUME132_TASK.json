@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "task": "repair132 helper ONLY. Read RESUME132_PLAN and independent tests. Existing callback and prefix detector reject raw missing term+glue+device; same WAV Azure actual full AI giúp robot nhận dạng vật ra sao. Preserve old _PREFIX_QUESTION_RE behavior. Extend prefix_recovery_question with narrowly bounded predicate-first frame: exactly one of nhận dạng/xử lý/giám sát/điều khiển + nonempty object + existing howtail (ra sao/như thế nào/thế nào), max240/noURL/email/newline/semicolon/internal sentence punctuation/multiple clauses; reject pronoun ai. No exact full-question literal or aliases. New frame detector ONLY actual first token EXACT _LANGUAGE_TERMS canonical, then one existing glue tuple (giúp)/(hỗ,trợ), then one existing ordered device tuple (robot)/(hệ,thống)/(máy)/(thiết,bị), then entire primary tokens unchanged. Newframe MUST NOT pass old bareterm+raw or term+glue+raw equality branches. Old frame keeps old131rules. Return actual alternative unchanged and heard_term raw. Keep validator/resolvers/native/listener/backend/scope untouched. One short ponytail ceiling/evidence upgrade comment. Minimal code; do not add classes or new abstractions. Do not change independent tests or acceptance; they include multidevice/glue, pronoun/names, changedtail, conflicts, timeout/no and actualtransport/oralyes. Anticipate edge cases before edit. Return structured edits only, notes Vietnamese with risks/design critique; do not claim whole task PASS.",
+  "allowed_files": ["AI ADAM/src/session_speech_context.py"],
+  "context_files": [".ai-flow/RESUME132_PLAN.md", "artifacts/session_context_20261018/review_prefix132.py"],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [[1, 13]],
+    ".ai-flow/PLAN.md": [[1, 10]],
+    ".ai-flow/REVIEW.md": [[1, 9]],
+    "AI ADAM/src/session_speech_context.py": [[1058, 1143]]
+  },
+  "test_commands": [{
+    "cwd": "AI ADAM",
+    "argv": ["D:/robot_service/AI ADAM/venv/Scripts/python.exe", "-X", "utf8", "-m", "pytest", "../artifacts/session_context_20261018/review_prefix132.py", "../artifacts/session_context_20261018/review_prefix126.py", "../artifacts/session_context_20261018/review_prefix_transport128.py", "../artifacts/session_context_20261018/review_initial_head121.py", "../artifacts/session_context_20261018/review_head_transport123.py", "../artifacts/session_context_20261018/review_initial113.py", "tests/test_asr_correction_confirmation_transport_20261017.py", "tests/test_asr_correction_confirmation_20261017.py", "-q", "--tb=short"],
+    "timeout_seconds": 120
+  }],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

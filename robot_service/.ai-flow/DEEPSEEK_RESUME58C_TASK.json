@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "task": "Repair58C TEST ONLY. Fix last backend regression test invented APIs. Actual provider is service.assistant.deepseek.calls (LIST), assert len==0. Actual archive is state.session_transcript entries role/content/metadata; assert original raw user entry exactcontent RAW and correction raw metadata raw_stt equals correction. Inspect provided existing tests for exact structure. Do not use nonexistent state.original_user_question/state.last_correction_raw. Import SAFE_REFUSAL_RESPONSE from src.scope_guard and assert answer.strip() nonempty and answer != actual constant, not literal symbol name. Keep exact pending, reconstructed full query and all four correction targets. Do not skip/remove/weaken tests, add reflection or change app source. Only minimal edits to owned newtest. Return valid executor JSON.",
+  "allowed_files": ["AI ADAM/tests/test_academic_context_generalization_20261017.py"],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [[1, 7]],
+    ".ai-flow/PLAN.md": [[1, 7]],
+    ".ai-flow/REVIEW.md": [[1, 5]]
+  },
+  "test_commands": [{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_academic_context_generalization_20261017.py","tests/test_session_context_20261017.py","tests/test_session_transport_20261017.py","tests/test_scope_routing.py","tests/test_technical_name_language_20261017.py","-q","--tb=short"],"timeout_seconds":180}],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

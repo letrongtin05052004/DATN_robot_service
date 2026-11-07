@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "task": "Repair58D: GPT heldout Robot có học tăng cường không? incorrectly classifies curriculum True. Fix smallest grammar: teaching form alone anywhere must NOT suffice. Require academic subject or explicit IUH, OR full-string subjectless followup such as Có học SCADA không? / Có dạy IoT không? (bounded entire question, no arbitrary prefix robot/agent/machine). Preserve all prior tests and sourceguard; no term blacklist/case-specific robot exclusion. Reuse already-imported speech_ctx at module top instead of redundant try/import inside classifier. Add newtest parametrized negatives robot learning/reinforcement, máy có học..., software explanation forms and positives bare followup, học phần academic subject, explicit IUH có dạy Python không. Keep existing tests unchanged except append cases. No helper source edits or any unrelated source. Return valid executor JSON.",
+  "allowed_files": ["AI ADAM/src/assistant.py", "AI ADAM/tests/test_academic_context_generalization_20261017.py"],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [[1,7]],
+    ".ai-flow/PLAN.md": [[1,7]],
+    ".ai-flow/REVIEW.md": [[1,5]],
+    "AI ADAM/src/assistant.py": [[1,23],[137,255]]
+  },
+  "test_commands": [{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_academic_context_generalization_20261017.py","tests/test_session_context_20261017.py","tests/test_session_transport_20261017.py","tests/test_scope_routing.py","tests/test_technical_name_language_20261017.py","-q","--tb=short"],"timeout_seconds":180}],
+  "max_rounds":1,
+  "max_prompt_chars":28000
+}

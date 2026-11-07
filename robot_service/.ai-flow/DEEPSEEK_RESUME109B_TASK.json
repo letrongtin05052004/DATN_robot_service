@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "task": "109B RESUME109_PLAN steps5–6. Listener existing sameWAV candidate path copy optionalcontext_before heard_term to validatorinput and outgoingcandidate, callbacks/token/EOF/deadlineunchanged. Assistant _explicit_unknown DEFAULT first; ifNone derive current same-session pending frame usingexistingselect_asr_candidate_frame(state,None) and contextualparser(expected_heard=actualslot), NOsilentnormalizedquery; existing_asrproposal+spokenyes required. Candidate noaudio/None keepspending andoralclarify. Helper ONLY inline newlysingleuse _contextual_heard_payload into extract_unknown_correction_phrase, remove singleuseconstant/helper, exactbehaviorunchanged, no otherhelperedits. Nohelpersnew. Userrawarchiveimmutable, defaultpronoun/namegrammarnotrelaxed.",
+  "allowed_files": [
+    "AI ADAM/src/voice_listener.py",
+    "AI ADAM/src/assistant.py",
+    "AI ADAM/src/session_speech_context.py"
+  ],
+  "context_files": [
+    ".ai-flow/RESUME109_PLAN.md",
+    "artifacts/session_context_20261018/review_context109.py"
+  ],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        10
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        10
+      ]
+    ],
+    ".ai-flow/REVIEW.md": [
+      [
+        1,
+        10
+      ]
+    ],
+    "AI ADAM/src/session_speech_context.py": [
+      [
+        101,
+        182
+      ]
+    ],
+    "AI ADAM/src/voice_listener.py": [
+      [
+        2134,
+        2225
+      ]
+    ],
+    "AI ADAM/src/assistant.py": [
+      [
+        5860,
+        5919
+      ],
+      [
+        5986,
+        6018
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "../artifacts/session_context_20261018/review_context109.py",
+        "../artifacts/session_context_20261018/review_mixed107.py",
+        "../artifacts/session_context_20261018/review_technical_alternative100.py",
+        "tests/test_asr_correction_confirmation_20261017.py",
+        "tests/test_asr_correction_confirmation_transport_20261017.py",
+        "tests/test_unknown_correction_and_user_recall_20261017.py",
+        "tests/test_session_context_20261017.py",
+        "tests/test_session_transport_20261017.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 120
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

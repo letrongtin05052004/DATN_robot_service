@@ -1,0 +1,346 @@
+{
+  "world": "iuh_x03_world",
+  "robot": "adam_robot",
+  "map": "iuh_x03_measured.yaml",
+  "home": {
+    "x": 8.0,
+    "y": 10.5,
+    "z": 0.0,
+    "roll": 0.0,
+    "pitch": 0.0,
+    "yaw": 3.141592653589793
+  },
+  "obstacles": [
+    {
+      "name": "adam_small_static_test_20261030",
+      "corridor": "north",
+      "x": 2.0,
+      "y": 11.025,
+      "z": 0.3,
+      "yaw": 0.0,
+      "size": [
+        0.4,
+        0.32,
+        0.6
+      ],
+      "reuse_existing": true,
+      "largest_side_gap_m": 1.040000000000001
+    },
+    {
+      "name": "adam_long_north_02",
+      "corridor": "north",
+      "x": -6.0,
+      "y": 11.025,
+      "z": 0.3,
+      "yaw": 0.0,
+      "size": [
+        0.4,
+        0.32,
+        0.6
+      ],
+      "reuse_existing": false,
+      "largest_side_gap_m": 1.040000000000001
+    },
+    {
+      "name": "adam_long_west_01",
+      "corridor": "west",
+      "x": -11.45,
+      "y": 5.0,
+      "z": 0.3,
+      "yaw": 1.5707963267948966,
+      "size": [
+        0.4,
+        0.32,
+        0.6
+      ],
+      "reuse_existing": false,
+      "largest_side_gap_m": 1.2149999999999999
+    },
+    {
+      "name": "adam_long_west_02",
+      "corridor": "west",
+      "x": -11.45,
+      "y": -7.0,
+      "z": 0.3,
+      "yaw": 1.5707963267948966,
+      "size": [
+        0.4,
+        0.32,
+        0.6
+      ],
+      "reuse_existing": false,
+      "largest_side_gap_m": 1.2149999999999999
+    },
+    {
+      "name": "adam_long_south_01",
+      "corridor": "south",
+      "x": -6.0,
+      "y": -14.45,
+      "z": 0.3,
+      "yaw": 0.0,
+      "size": [
+        0.4,
+        0.32,
+        0.6
+      ],
+      "reuse_existing": false,
+      "largest_side_gap_m": 0.9649999999999999
+    },
+    {
+      "name": "adam_long_south_02",
+      "corridor": "south",
+      "x": 6.0,
+      "y": -14.45,
+      "z": 0.3,
+      "yaw": 0.0,
+      "size": [
+        0.4,
+        0.32,
+        0.6
+      ],
+      "reuse_existing": false,
+      "largest_side_gap_m": 0.9649999999999999
+    },
+    {
+      "name": "adam_long_east_01",
+      "corridor": "east",
+      "x": 11.45,
+      "y": -6.0,
+      "z": 0.3,
+      "yaw": 1.5707963267948966,
+      "size": [
+        0.4,
+        0.32,
+        0.6
+      ],
+      "reuse_existing": false,
+      "largest_side_gap_m": 1.2149999999999999
+    },
+    {
+      "name": "adam_long_east_02",
+      "corridor": "east",
+      "x": 11.45,
+      "y": 5.0,
+      "z": 0.3,
+      "yaw": 1.5707963267948966,
+      "size": [
+        0.4,
+        0.32,
+        0.6
+      ],
+      "reuse_existing": false,
+      "largest_side_gap_m": 1.2149999999999999
+    }
+  ],
+  "checkpoints": [
+    {
+      "name": "P01_giao_vu_khoa",
+      "x": 9.638,
+      "y": 11.025,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": 1.5707963267948966,
+      "room_id": "giao_vu_khoa",
+      "entrance": "primary",
+      "door_link": "door_bcn_giao_vu",
+      "room_name": "Văn phòng Giáo vụ Khoa (X03.01A)"
+    },
+    {
+      "name": "P02_truong_khoa",
+      "x": 4.75,
+      "y": 11.025,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": 1.5707963267948966,
+      "room_id": "truong_khoa",
+      "entrance": "primary",
+      "door_link": "door_bcn_truong_khoa",
+      "room_name": "Phòng Trưởng Khoa (X03.01B)"
+    },
+    {
+      "name": "P03_ptn_nha_may_thong_minh",
+      "x": -0.25,
+      "y": 11.025,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": -1.5707963267948966,
+      "room_id": "ptn_nha_may_thong_minh",
+      "entrance": "primary",
+      "door_link": "door_mid_north_x0307",
+      "room_name": "PTN. Nhà Máy Thông Minh (X03.07)"
+    },
+    {
+      "name": "P04_pho_truong_khoa_a",
+      "x": -1.25,
+      "y": 11.025,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": 1.5707963267948966,
+      "room_id": "pho_truong_khoa_a",
+      "entrance": "primary",
+      "door_link": "door_bcn_pho_a",
+      "room_name": "Phòng Phó Trưởng Khoa A (X03.02A)"
+    },
+    {
+      "name": "P05_pho_truong_khoa_b",
+      "x": -8.25,
+      "y": 11.025,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": 1.5707963267948966,
+      "room_id": "pho_truong_khoa_b",
+      "entrance": "primary",
+      "door_link": "door_bcn_pho_b",
+      "room_name": "Phòng Phó Trưởng Khoa B (X03.02B)"
+    },
+    {
+      "name": "P06_ptn_co_dien_tu",
+      "x": -11.035,
+      "y": 7.25,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": 3.141592653589793,
+      "room_id": "ptn_co_dien_tu",
+      "entrance": "primary",
+      "door_link": "door_west_co_dien_tu",
+      "room_name": "PTN. Cơ Điện Tử (X03.03)"
+    },
+    {
+      "name": "P07_ptn_nha_may_thong_minh_west",
+      "x": -11.035,
+      "y": 5.75,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": 0.0,
+      "room_id": "ptn_nha_may_thong_minh",
+      "entrance": "west",
+      "door_link": "door_mid_west_x0307",
+      "room_name": "PTN. Nhà Máy Thông Minh (X03.07)"
+    },
+    {
+      "name": "P08_ptn_tu_dong_hoa",
+      "x": -11.035,
+      "y": 1.25,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": 3.141592653589793,
+      "room_id": "ptn_tu_dong_hoa",
+      "entrance": "primary",
+      "door_link": "door_west_tu_dong_hoa",
+      "room_name": "PTN. Tự Động Hóa (X03.04)"
+    },
+    {
+      "name": "P09_pth_cad_cam_cae",
+      "x": -11.035,
+      "y": -1.75,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": 0.0,
+      "room_id": "pth_cad_cam_cae",
+      "entrance": "primary",
+      "door_link": "door_mid_west_x0308",
+      "room_name": "PTH. CAD/CAM/CAE (X03.08)"
+    },
+    {
+      "name": "P10_khi_nen_thuy_luc_1",
+      "x": -11.035,
+      "y": -4.75,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": 3.141592653589793,
+      "room_id": "khi_nen_thuy_luc_1",
+      "entrance": "primary",
+      "door_link": "door_west_khi_nen",
+      "room_name": "P. Khí Nén Thủy Lực 1 (X03.05)"
+    },
+    {
+      "name": "P11_pth_cnc_1",
+      "x": -11.035,
+      "y": -9.25,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": 0.0,
+      "room_id": "pth_cnc_1",
+      "entrance": "primary",
+      "door_link": "door_mid_west_x0309",
+      "room_name": "PTH. CNC 1 (X03.09)"
+    },
+    {
+      "name": "P12_bo_mon_co_dien_tu",
+      "x": -11.035,
+      "y": -10.75,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": 3.141592653589793,
+      "room_id": "bo_mon_co_dien_tu",
+      "entrance": "primary",
+      "door_link": "door_west_bm_cdt",
+      "room_name": "Văn phòng Bộ Môn Cơ Điện Tử (X03.06)"
+    },
+    {
+      "name": "P13_ptn_in_3d_edm",
+      "x": 11.035,
+      "y": -9.75,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": 0.0,
+      "room_id": "ptn_in_3d_edm",
+      "entrance": "primary",
+      "door_link": "door_east_in_3d",
+      "room_name": "PTN. In 3D & EDM (X03.12)"
+    },
+    {
+      "name": "P14_ptn_cnc_2",
+      "x": 11.035,
+      "y": -1.75,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": 0.0,
+      "room_id": "ptn_cnc_2",
+      "entrance": "primary",
+      "door_link": "door_east_cnc2",
+      "room_name": "PTN. CNC 2 (X03.11)"
+    },
+    {
+      "name": "P15_ptn_do_luong",
+      "x": 11.035,
+      "y": 6.25,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": 0.0,
+      "room_id": "ptn_do_luong",
+      "entrance": "primary",
+      "door_link": "door_east_do_luong",
+      "room_name": "PTN. Đo Lường (X03.10)"
+    },
+    {
+      "name": "P16_home",
+      "x": 8.0,
+      "y": 10.5,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": 3.14159,
+      "room_id": "home",
+      "entrance": "primary",
+      "door_link": null,
+      "room_name": "Trạm xuất phát Homing"
+    }
+  ],
+  "nominal_waypoint_distance_m": 85.61429288626616
+}

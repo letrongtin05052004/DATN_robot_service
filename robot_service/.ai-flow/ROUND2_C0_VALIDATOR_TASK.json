@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "task": "Repair ONLY input validation in speech_timeline.py. Do not edit synthesis or tests. validate_timing: reject non-str text before encode; version must type(value) is int and value==1 (True invalid). Existing hash lowercase hex logic keep. _safe_positive_float/_safe_nonnegative_float: float(huge int) OverflowError must returnNone; strict bool/string rejection keep. _build_word_mapping offset conversion use safe_nonnegative helper to avoid overflow. build_timeline UTF16 encode both strings guarded reject surrogates and use safe_nonnegative on raw offsets, no exceptions on malformed dict/list/huge integer. No guessedmapping. Run validator tests only since synthesis fixtures separately pending. Keep exactpublicschema.",
+  "allowed_files": [
+    "AI ADAM/src/speech_timeline.py"
+  ],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        1
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_round2_native_timing.py",
+        "-q",
+        "--tb=short",
+        "-k",
+        "validate"
+      ],
+      "timeout_seconds": 180
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

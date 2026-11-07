@@ -1,0 +1,93 @@
+{
+  "status": "CHANGES_REQUIRED",
+  "home_target_world": {
+    "x": 8.0,
+    "y": 10.5,
+    "z": 0.0,
+    "roll": 0.0,
+    "pitch": 0.0,
+    "yaw": 3.141592653589793
+  },
+  "point_target_world": {
+    "x": -5.0,
+    "y": 11.025,
+    "z": 0.0,
+    "roll": 0.0,
+    "pitch": 0.0,
+    "yaw": 3.141592653589793
+  },
+  "measurement_frame": "Gazebo world / adam_robot model origin",
+  "goal_frame": "map, geometry map aligned with Gazebo world",
+  "ground_truth_used_for_control": false,
+  "obstacle": {
+    "name": "adam_small_static_test_20261030",
+    "center_world": [
+      2.0,
+      11.025,
+      0.3
+    ],
+    "size_m": [
+      0.4,
+      0.32,
+      0.6
+    ],
+    "static": true
+  },
+  "map_file": "/home/tinle/DATN/robot_service/ROS2/install/adam_bringup/share/adam_bringup/maps/iuh_x03_measured.yaml",
+  "runtime_controller_parameters": {},
+  "start_actual_world": {
+    "x": 8.0,
+    "y": 10.5,
+    "z": -8.284270436918983e-07,
+    "roll": 7.0625803760429325e-19,
+    "pitch": 1.0833861972524351e-10,
+    "yaw": 3.14159
+  },
+  "start_error_against_home": {
+    "delta_position_cm": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -8.284270436918982e-05
+    },
+    "delta_angle_deg": {
+      "roll": 4.046560480191779e-17,
+      "pitch": 6.207345668529224e-09,
+      "yaw": -0.00015203949571126544
+    },
+    "distance_xy_cm": 0.0,
+    "distance_xyz_cm": 8.284270436918982e-05
+  },
+  "perception_before_motion": {
+    "scan_matches_max": 6,
+    "scan_matches_total": 150,
+    "global_lethal_cells_max": 8,
+    "costmap_updates": 2
+  },
+  "error": "Action outbound_point failed: status=6, error=205, ",
+  "failed_phase": "outbound_point",
+  "last_phase": "outbound_point",
+  "perception": {
+    "scan_matches_max": 82,
+    "scan_matches_total": 3856,
+    "global_lethal_cells_max": 201,
+    "costmap_updates": 24
+  },
+  "clearance_audit": {
+    "outbound_point": {
+      "min_padded_footprint_clearance_cm": 12.281215451202671,
+      "pose_at_minimum": {
+        "sim_seconds": 814.777,
+        "phase": "outbound_point",
+        "x": 2.203409086137903,
+        "y": 11.576482351059797,
+        "z": -2.097377553424696e-09,
+        "roll": 6.763359015426522e-12,
+        "pitch": 4.008062882229676e-09,
+        "yaw": 2.921855438960869
+      },
+      "pass_y_world_m": 11.577927490963841,
+      "crossing_samples": 5
+    }
+  },
+  "avoidance_verified": false
+}

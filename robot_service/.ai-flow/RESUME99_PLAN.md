@@ -1,0 +1,5 @@
+# repair99 — sửa assertion tên provider đã cũ, giữ hợp đồng hành vi
+
+DS98validation3FAIL625PASS68subtests40.64s. Codex đọcactualtests/test_communication_followup.py:679-699: docstring cho phép model hoặcclarify saurefusal, nhưng branch chỉ nhận last_provider='model'; runtime đúng' deepseek' (khôngspace) bịrơi vàoelseexpect0calls. Scope97 mới côngnhậnEncoder nênlộtestbug này; không phải evidenceofftopicleak. Codex heldout98 actual29PASS1.50s pytest_98_independent.xml, sixfacts/default2/Nonebudget/scope/pinning đềuPASS.
+
+DeepSeek chỉ owner tests/test_communication_followup.py tại test_raw_offtopic_allows_bounded_followup_after_refusal: provider branch nhận ('model','deepseek'), giữ mọiassertions newcalls/nonempty/notoutside/clarify. Cloudbranch thêm kiểm user/assistantmessages khôngchứa nguyêncâuofftopicq (exclude systemprompt). Không đổiapp đểép providerstring hoặcthêmclarifygate, không mở acceptedprovider khác. Tests mới phảiPASS và fullregression Codex, khôngđổi sourcepolicy/safety. Gemini nhậnactualexcerptphảnbiện, DeepSeek cầnđọc testdoc trước sửa. BackendOFF/MQTTAudioactive, khôngclaimE2E.

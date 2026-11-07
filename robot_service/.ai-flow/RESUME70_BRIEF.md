@@ -1,0 +1,7 @@
+# repair70 — physical69 chưa đạt
+
+Physical69 session_20261017_184837_20987dee, 6 lượt loa–mic thật, 6 WAV hợp lệ, 27 ACK/9 output. T0 raw thư điện tử có học bios không, normalized cơ điện tử có học bios không; T1 raw mình nói là tlc, normalized PLC, Adam hỏi xác nhận; T2 đúng rồi trả lời IUH thiếu nguồn đúng. T3 raw mình nói là giờ canada, normalized mình nói là scada (Google alternatives), Adam định nghĩa SCADA chung mất câu hỏi chương trình học. T4 yes phát máy móc khi không có proposal, không tính testcase confirmation hợp lệ. T5 recall trả cơ điện tử thay vì raw thư điện tử. Video tablet_failed.mp4 giữ nguyên; không fullvideo/sync PASS.
+
+Source spotcheck assistant.py correction branch: _explicit_unknown nhận multiword nhưng adjacent `elif _explicit_target:` loại nó. Pending path đã có unknown. Core history bình thường add_message user cleaned_question, chỉ correction_flag mới raw. Archive cần raw nguyên văn, normalized trong metadata; find_adjacent_single_slot_intent dùng provenance + last_query để lấy semantic frame, không được mở quyền arbitrary metadata. Giữ unsafe/source/social/list/anchor/session/revision guards. Cần kiểm cách archive vs message_history lưu metadata, không đoán.
+
+GPT chỉ viết heldout tests/tài liệu, DeepSeek app/code tests guarded, Gemini readonly phản biện. Backend23760/launcher3208 đã xác minh và dừng, MQTT không động. Gain0.6 hai phía/mic1.1/VAD/timer/IPA giữ. Chưa expandedmatrix/finalsync/finalrollout.

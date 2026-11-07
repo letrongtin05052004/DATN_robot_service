@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "task": "Add small D2 archive regression tests only. Existing base_case fixture now assigns REAL SessionManager at case.service.assistant.session_manager, and get_turn_segments reports played copies. Use real manager API ensure_session/get_state/has_active_session/get_transcript (no reset_session/active properties). Do not change production.\n1 pytest parametrized control query __greeting__/__clarify__: camera_server.claim_voice_query.return_value=query, camera_server.STATE conversation_active=True,face_detected=True,thinkingFalse,speakingFalse, service._last_conversation_active=True so existing session not replaced, manager.ensure_session. Patch service.speak_text to local MagicMock (noaudio) and service.assistant.clear/expiry mocks as source requires. Call step_run_loop; assert transcript has ONLY one assistant matching speak_text first arg, no syntheticuser. For __clarify__ second call emits nothing extra.\n2 process_question foreignlanguage input raw (e.g. Russian valid text), service.speak_text mock, actual language guard runs, stream_answer notcalled; transcript exact user raw + assistant INPUT_LANGUAGE_FALLBACK, no duplicatedentries. No cloud.\n3 existing followup test already actually reaches success; capture manager.ensure_session before call and assert assistant followup appears exactlyonce after run. Add variant interrupted followup capturepublish sets _CURRENT_INTERRUPT on followup-ID; archive must NOT contain followup. Use fixturecleanup clears interrupt. Do not require model main answer archived by mocked stream.\n4 main malformed timing list test with validaudio: process_question real mockedstream, download returns(audio,{'provider':'azure_speech','text':text,'timing':['bad']}); audio published, timedcaption hasno timing; no exception. Capture metadata via real helper not WS network.\nOnly own test file edits. Keep all existing tests. Correct fixture attrs case.service.*, capture first text POSITIONAL. No invented fakeclock, call_id, cloud_calls. No network/hardware. Current production methods shown as READONLY references and cannot edit.",
+  "allowed_files": [
+    "AI ADAM/tests/test_round2_timeline_delivery.py",
+    "AI ADAM/robot_backend.py"
+  ],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    "AI ADAM/tests/test_round2_timeline_delivery.py": [
+      [
+        1,
+        33
+      ],
+      [
+        180,
+        215
+      ],
+      [
+        320,
+        390
+      ]
+    ],
+    "AI ADAM/robot_backend.py": [
+      [
+        1240,
+        1271
+      ],
+      [
+        2057,
+        2083
+      ],
+      [
+        2227,
+        2270
+      ],
+      [
+        2341,
+        2387
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_round2_timeline_delivery.py",
+        "tests/test_clarify_delivery.py",
+        "tests/test_social_followup_integration.py",
+        "tests/test_round2_session_retention.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 240
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

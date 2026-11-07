@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "task": "Batch2, Gemini primary backend reviewer, DeepSeek delegated coder. Fix bounded can/co dien tu alternatives conflict. Edit only allowed files. analyze_stt_result must flag exact can/cơ điện tử phrase conflict BEFORE long_diff length filter (keep top1/raw metadata). Crucially production repair_stt_semantic must handle it independently: listener calls this WITHOUT session_context, production does not generally use analyze ambiguous. At start of repair after empty input, detect accented phrase cân điện tử vs cơ điện tử across raw and alternative texts. Preserve raw/alternatives/confidence exact. Explicit physical scale query e.g. mua/cân nặng/5kg/thiết bị/cân điện tử trên dây chuyền PLC must remain unchanged, not substituted by generic alternative_evidence_match below. Explicit academic cue near phrase (ngành cân điện tử, học ngành cân điện tử, chọn ngành) + alternative differing ONLY in pair, all distinct alternatives equivalent apart from pair/punctuation -> replace pair only to Cơ điện tử. No promotion on PLC/tự động or active_major alone. If conflicting phrase readings but no uniquely safe academic or physical reading, set needs_clarification=True with auditable reason, unchanged raw query. Third alternative different entity, negation or number mismatch => clarify, never choose first convenient alternative. Historical 'Robot cho em hỏi cân điện tử và tự động hóa khác nhau thế nào' with cơ alternative must not cleanly send wrong scale query; clarification acceptable because intent not explicit. No global threshold change, no LLM/provider calls, no broad vocabulary classifier, no unrelated normalization rewrites. Add one small pytest file with runnable tests for analyze conflict; repair academic positive; historical clarification; physical scale5kg and PLC line keep; noalternative unchanged; active_major alone no promotion; third conflicting alt; changed negation/number; benign filler; metadata exact preservation; old cơ điện tư normalization. Use existing functions and stdlib; no dependencies. ponytail comment name narrow pair ceiling if deliberate. No weak assertions/skips. Read excerpts, return structured edits only.",
+  "allowed_files": ["AI ADAM/src/voice_listener.py", "AI ADAM/tests/test_stt_major_conflict.py"],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [[1, 8]],
+    ".ai-flow/PLAN.md": [[1, 7]],
+    ".ai-flow/REVIEW.md": [[1, 12]],
+    "AI ADAM/src/voice_listener.py": [[434, 570], [727, 791], [848, 870], [964, 1039]]
+  },
+  "test_commands": [{"cwd": ".", "argv": ["D:/robot_service/AI ADAM/venv/Scripts/python.exe", "-m", "pytest", "AI ADAM/tests/test_stt_major_conflict.py", "AI ADAM/tests/test_voice_listener.py", "-q"], "timeout_seconds": 180}],
+  "max_rounds": 2,
+  "max_prompt_chars": 26000
+}

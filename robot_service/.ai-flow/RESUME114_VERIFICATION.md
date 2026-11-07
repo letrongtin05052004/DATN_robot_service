@@ -1,0 +1,7 @@
+# verification114 — source PASS; physical pending
+
+Codexfull backendOFF2521PASS132subtests4oldskips168.80s exit0 toolwall182.7s, XML artifacts/session_context_20261018/pytest_resume114_full.xml. Focused156PASS5.30s thenDSverify161PASS after5busy/sessionheldouts. Audioadaptive59PASS6subtests2.28s. No newskip/xfail, nooracleweakening (normalizationtypecorrectiondocumented114_TEST_REVIEW). Gemini backenddesign/evidencereview, notclaimedactualshelltests.
+
+Hashes: listener331C09D78B7DD82B6498D206A095A371473B7C6715508A52E2870C5781619145; backendE5C2420DC6A8DC3BD420A995F39536D34A9CB59696A906B990C3D036E1B882E3; helper361F7B0BF727157A879D7B400F5A231B5F586394F68BC33188FA350E1305BB9D; assistant30425ECF4149C79D06BD3F6CE0CE2B79EB56493BEEAC919F1D53ED6587E05CEE.
+
+Eligibleload candidate114 forphysicalPLC+spokenyes+rawrecall; notfinalrollout. Actual1124terms+AIoT allrecognitionFAIL retained. Initial114onlyboundedfunctionalhead two-tofourwords replacement withactualAzurecanonicalandoralyes; AIdeletion/SCADA/Python/AIoT stillOPEN. AllG01–G12OPEN.

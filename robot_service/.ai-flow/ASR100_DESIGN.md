@@ -1,0 +1,7 @@
+# Thiết kế pending ASR100 — chưa cấp quyền coding
+
+Actualphysical89 primaryemcôđơn vs sameframealtencoder, rawconfidence.942. Googlealt đãcótargetđúng nhưngboundedHammingacronym không thấy multiwordslot. Không tạoaliasliteral emcôđơn=Encoder. Chuẩnbị stdlibdifflib bounded1replace raw1–4words alt1trustedterm, commonframe>=2words, technicalfunctionalcontext, actualspan<=40chars/once, noURL/email/nameprefix/pronounai/knowncanonicalprimary. Uniqueproposal acrosssameframealts, conflictsfailclosed. No insert/delete/multiedit. Actual89 cómộtalt giữsuffixnóinhắn, nên KHÔNG cầnstripnóinhắn/nóingắn đểépPASS; Gemini đềxuấtxóatail bịCodexbácvì2editskhôngcùngframe.
+
+Pure helper candidate dict heard_term/proposed_term reused detect_academic_ambiguity (giữOptionalstrAPI) vàbackendneedsclarify. Backend existing rawblockedfirst/session gates giữ; capturepending từquotedactualheardspan trước, sauđóthayassistant_questionbằngoralproposal+setproposed_term cùngsession. Existingassistant yes/no resolver đãcó, khôngthêmflowmới. Khôngsilentnormalizedsubstitution hayđổicanonicalPLC/CNC. Exactoriginalraw/alternatives/audit giữ. Metadata phải từenvelope actualsameaudio, khôngđốichiếualtphiênkhác. Chưa sửaASRcode hoặcclaimE2E.
+
+Review_technical_alternative100.py có3positivemultiword +9negatives. Saufull99 Codexbaseline riêng, DeepSeekadvisor+Gemini review trướcmanifest2fileshelper/backend; thêmactualtransport+yes/no/reset checks trướcdeploy. Python/AI mấtkhỏiaudiohoặckhôngcóaltcorrect vẫnOPEN, proposalfixkhôngtựgiảiquyết.

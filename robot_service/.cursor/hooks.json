@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "stop": [
+      {
+        "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File .cursor/hooks/notify-telegram.ps1",
+        "failClosed": false,
+        "timeout": 10
+      }
+    ]
+  }
+}

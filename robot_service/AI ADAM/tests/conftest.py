@@ -1,0 +1,27 @@
+"""Pytest configuration for AI ADAM backend tests.
+
+Ensures that a real Azure Speech key/region present in the developer's
+``.env`` (loaded via ``load_dotenv(override=False)``) cannot leak into
+Edge-mocked tests and trigger live Azure network calls. The autouse
+fixture below blanks ``AZURE_SPEECH_KEY`` and ``AZURE_SPEECH_REGION`` for
+every test; tests that explicitly exercise Azure monkeypatch their own
+fake key/region on top of this baseline.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _isolate_azure_speech_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Blank Azure Speech credentials for every test.
+
+    ``load_dotenv(override=False)`` will not overwrite already-set
+    environment variables, so setting these to empty strings here
+    prevents a real key/region from ``.env`` being used by Edge-mocked
+    tests. Explicit Azure tests still monkeypatch their own fake
+    key/region inside the test body.
+    """
+    monkeypatch.setenv("AZURE_SPEECH_KEY", "")
+    monkeypatch.setenv("AZURE_SPEECH_REGION", "")

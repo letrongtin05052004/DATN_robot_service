@@ -1,0 +1,300 @@
+[
+  {
+    "turn": 0,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 3876,
+      "completion_tokens": 101,
+      "total_tokens": 3977,
+      "prompt_tokens_details": {
+        "cached_tokens": 1280
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "I'll read plan and owned files first.",
+      "reasoning_content": "",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_ET_1lGiTEZOUOnWVkHe9dxS6034",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"task1_fix_instructions.md\"}"
+          }
+        },
+        {
+          "index": 1,
+          "id": "call_01_ET_EV7v9ITOg8IT3Ixy8kMU8991",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"src/adam_corridor_controller/include/adam_corridor_controller/predictive_gap.hpp\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 1.4100796490020002
+  },
+  {
+    "turn": 1,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 8801,
+      "completion_tokens": 109,
+      "total_tokens": 8910,
+      "prompt_tokens_details": {
+        "cached_tokens": 1792
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 8
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "reasoning_content": "Read the instructions files from allowed paths.",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_cuESjhWjYehssh3hpcam9921",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"outputs/dynamic_avoidance_20261102/implementation/task1_fix_instructions.md\"}"
+          }
+        },
+        {
+          "index": 1,
+          "id": "call_01_qrd9IkvUEiA3wnQXc6y05085",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"src/adam_corridor_controller/test/test_predictive_gap.cpp\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 1.271554331000516
+  },
+  {
+    "turn": 2,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 24901,
+      "completion_tokens": 58,
+      "total_tokens": 24959,
+      "prompt_tokens_details": {
+        "cached_tokens": 6784
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 6
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "reasoning_content": "Now read critic cpp.",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_b8orbC2FsBhYwNb553hN6530",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\": \"src/adam_corridor_controller/src/predictive_critic.cpp\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 1.0934654689990566
+  },
+  {
+    "turn": 3,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 31203,
+      "completion_tokens": 8000,
+      "total_tokens": 39203,
+      "prompt_tokens_details": {
+        "cached_tokens": 22912
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 5861
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "Tests first (RED). Appending settle tests to gtest file.",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_MIZ0Lm0itoz1YIwY5Czs6096",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"path\": \"src/adam_corridor_controller/test/test_predictive_gap.cpp\", \"old\": \" EXPECT_FALSE(state.prepare(400.4,2.06,0.,false,.6));\\n EXPECT_FALSE(state.valid());\\n}\", \"new\": \" EXPECT_FALSE(state.prepare(400.4,2.06,0.,false,.6));\\n EXPECT_FALSE(state.valid());\\n}\\n\\n// Drive one settle epoch the way the critic does: settle BEFORE prepare, so the\\n// step dt comes from the previous cycle's prepare stamp. Clock advances from\\n// start so a later run on the same state does not look rewound.\\nstatic double settleRun(PassingState & s,double lateral,double start,double elapsed,\\n  double step,double front=3.){\\n const long n=std::lround(elapsed/step);\\n double t=start;\\n for(long i=0;i<n;++i){\\n  t=start+(i+1)*step;\\n  s.settleAnchor(2.,lateral,t,front);\\n  s.prepare(t,0.,0.,false,.6);\\n }\\n return t;\\n}\\n\\nTEST(PassingAnchorState,FreshStoppedLineSettlesToRouteReferenceWhileFar){\\n // Runtime: initial stopped-body line -.68 is biased .16 against the later\\n // settled -.52. The frozen early line steered the wrong route (46 crawls,\\n // min gap .06). The route reference must converge while the body is far.\\n PassingState s;\\n s.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n EXPECT_DOUBLE_EQ(s.anchor,-.68);\\n EXPECT_NEAR(-.52-s.anchor,.16,1e-12);\\n settleRun(s,-.52,0.,2.,.05);\\n EXPECT_LT(std::abs(s.anchor+.52),.003);\\n // Residual is exactly the e^-4 tail of the .16 initial bias, not noise.\\n EXPECT_NEAR(s.anchor,-.52+.16*std::exp(-4.),1e-6);\\n}\\n\\nTEST(PassingAnchorState,SameElapsedSettlesSameAtDifferentSampling){\\n // tau is fixed in seconds, so .05 and .10 sampling reach the same anchor for\\n // the same elapsed time: the decay must not depend on the cycle rate.\\n PassingState a,b;\\n a.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n b.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n settleRun(a,-.52,0.,1.,.05);\\n settleRun(b,-.52,0.,1.,.10);\\n EXPECT_NEAR(a.anchor,b.anchor,1e-9);\\n EXPECT_NEAR(a.anchor,-.52+.16*std::exp(-2.),1e-6);\\n}\\n\\nTEST(PassingAnchorState,SingleSettleStepClampsAtHalfSecond){\\n // A long gap between samples is clamped to .5s: one step cannot jump the\\n // whole anchor onto a single noisy far sample.\\n PassingState s;\\n s.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n s.settleAnchor(2.,-.52,100.,3.);\\n EXPECT_NEAR(s.anchor,-.68+.16*(1.-std::exp(-.5)),1e-12);\\n}\\n\\nTEST(PassingAnchorState,NearBodyFreezesAndRetreatFarResumes){\\n // At or inside the 2m freeze line the reference stays put: a close body's\\n // line is the guidance frame, not a route reference.\\n for(double front:{2.,1.5,.5,0.,-1.}){\\n  PassingState s;\\n  s.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n  s.settleAnchor(2.,-.52,.1,front);\\n  EXPECT_DOUBLE_EQ(s.anchor,-.68);\\n }\\n // Retreating beyond 2m allows the settle again.\\n PassingState s;\\n s.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n settleRun(s,-.52,0.,.5,.05,2.);\\n EXPECT_DOUBLE_EQ(s.anchor,-.68);\\n settleRun(s,-.52,.5,2.,.05,3.);\\n EXPECT_LT(std::abs(s.anchor+.52),.01);\\n}\\n\\nTEST(PassingAnchorState,SettleMovesOnlyRouteReferenceAnchor){\\n PassingState s;\\n s.commit(1.,.80,5.,2.,-.68,.3,-.05,0.,1.,0.,0.,0.);\\n const double side=s.side,distance=s.distance,born=s.born,x=s.x,y=s.y;\\n const double vx=s.vx,vy=s.vy,last=s.last,cr=s.cr,sr=s.sr;\\n s.settleAnchor(2.,-.52,3.,3.);\\n EXPECT_NEAR(s.anchor,-.52+.16*(1.-std::exp(-.5)),1e-12);\\n EXPECT_DOUBLE_EQ(s.side,side);EXPECT_DOUBLE_EQ(s.distance,distance);\\n EXPECT_DOUBLE_EQ(s.born,born);EXPECT_DOUBLE_EQ(s.x,x);EXPECT_DOUBLE_EQ(s.y,y);\\n EXPECT_DOUBLE_EQ(s.vx,vx);EXPECT_DOUBLE_EQ(s.vy,vy);\\n EXPECT_DOUBLE_EQ(s.last,last);EXPECT_DOUBLE_EQ(s.cr,cr);EXPECT_DOUBLE_EQ(s.sr,sr);\\n}\\n\\nTEST(PassingAnchorState,NonFiniteInputRewindAndInvalidStateLeaveAnchor){\\n PassingState s;\\n s.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n s.settleAnchor(2.,-.52,1.,3.);\\n EXPECT_LT(s.anchor,-.68);\\n const double base=s.anchor;\\n for(double bad:{std::nan(\\\"\\\"),std::numeric_limits<double>::infinity(),\\n   -std::numeric_limits<double>::infinity()}){\\n  PassingState px_bad=s;px_bad.settleAnchor(bad,-.52,2.,3.);\\n  EXPECT_DOUBLE_EQ(px_bad.anchor,base);\\n  PassingState py_bad=s;py_bad.settleAnchor(2.,bad,2.,3.);\\n  EXPECT_DOUBLE_EQ(py_bad.anchor,base);\\n  PassingState now_bad=s;now_bad.settleAnchor(2.,-.52,bad,3.);\\n  EXPECT_DOUBLE_EQ(now_bad.anchor,base);\\n  PassingState front_bad=s;front_bad.settleAnchor(2.,-.52,2.,bad);\\n  EXPECT_DOUBLE_EQ(front_bad.anchor,base);\\n }\\n // Clock rewind gives dt<=0: no settle move. Reset stays prepare's job.\\n PassingState r;\\n r.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n EXPECT_TRUE(r.prepare(10.,0.,0.,false,.6));\\n const double kept=r.anchor;\\n r.settleAnchor(2.,-.52,9.9,3.);\\n EXPECT_DOUBLE_EQ(r.anchor,kept);\\n // No commit: nothing to settle.\\n PassingState none;\\n none.settleAnchor(2.,-.52,1.,3.);\\n EXPECT_DOUBLE_EQ(none.anchor,0.);\\n}\\n\\nTEST(PassingAnchorState,GoalChangeAndTtlClearSettledAnchor){\\n PassingState goal;\\n goal.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n goal.settleAnchor(2.,-.52,.3,3.);\\n EXPECT_LT(goal.anchor,-.68);\\n EXPECT_FALSE(goal.prepare(.4,2.06,0.,false,.6));\\n EXPECT_DOUBLE_EQ(goal.anchor,0.);\\n PassingState ttl;\\n ttl.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n ttl.settleAnchor(2.,-.52,1.,3.);\\n EXPECT_LT(ttl.anchor,-.68);\\n EXPECT_FALSE(ttl.prepare(2.,0.,0.,false,.6));\\n EXPECT_DOUBLE_EQ(ttl.anchor,0.);\\n}\\n\\nTEST(PassingAnchorState,SettleBeforePrepareMovesBecausePrepareEndsEpoch){\\n // Critic loop order: identity match, settle with the live epoch clock, then\\n // prepare. Reversing the two leaves dt=0 and the anchor never settles.\\n PassingState before;\\n before.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n before.settleAnchor(2.,-.52,1.,3.);\\n EXPECT_LT(before.anchor,-.68);\\n EXPECT_TRUE(before.prepare(1.,0.,0.,false,.6));\\n EXPECT_LT(before.anchor,-.68);\\n PassingState after;\\n after.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n EXPECT_TRUE(after.prepare(1.,0.,"
+          }
+        }
+      ]
+    },
+    "seconds": 41.841857997998886
+  },
+  {
+    "turn": 4,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 33553,
+      "completion_tokens": 2156,
+      "total_tokens": 35709,
+      "prompt_tokens_details": {
+        "cached_tokens": 29184
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 22
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "reasoning_content": "Malformed JSON — I accidentally used wrong quoting/truncated. Redo properly with escaped newlines.",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_Sa4u0aDyaaNcbIL6hI9j7341",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"path\": \"src/adam_corridor_controller/test/test_predictive_gap.cpp\", \"old\": \" EXPECT_FALSE(state.prepare(400.4,2.06,0.,false,.6));\\n EXPECT_FALSE(state.valid());\\n}\", \"new\": \" EXPECT_FALSE(state.prepare(400.4,2.06,0.,false,.6));\\n EXPECT_FALSE(state.valid());\\n}\\n\\n// Drive one settle epoch the way the critic does: settle BEFORE prepare, so the\\n// step dt comes from the previous cycle's prepare stamp. Clock advances from\\n// start so a later run on the same state does not look rewound.\\nstatic double settleRun(PassingState & s,double lateral,double start,double elapsed,\\n  double step,double front=3.){\\n const long n=std::lround(elapsed/step);\\n double t=start;\\n for(long i=0;i<n;++i){\\n  t=start+(i+1)*step;\\n  s.settleAnchor(2.,lateral,t,front);\\n  s.prepare(t,0.,0.,false,.6);\\n }\\n return t;\\n}\\n\\nTEST(PassingAnchorState,FreshStoppedLineSettlesToRouteReferenceWhileFar){\\n // Runtime: initial stopped-body line -.68 is biased .16 against the later\\n // settled -.52. The frozen early line steered the wrong route (46 crawls,\\n // min gap .06). The route reference must converge while the body is far.\\n PassingState s;\\n s.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n EXPECT_DOUBLE_EQ(s.anchor,-.68);\\n EXPECT_NEAR(-.52-s.anchor,.16,1e-12);\\n settleRun(s,-.52,0.,2.,.05);\\n EXPECT_LT(std::abs(s.anchor+.52),.003);\\n // Residual is exactly the e^-4 tail of the .16 initial bias, not noise.\\n EXPECT_NEAR(s.anchor,-.52+.16*std::exp(-4.),1e-6);\\n}\\n\\nTEST(PassingAnchorState,SameElapsedSettlesSameAtDifferentSampling){\\n // tau is fixed in seconds, so .05 and .10 sampling reach the same anchor for\\n // the same elapsed time: the decay must not depend on the cycle rate.\\n PassingState a,b;\\n a.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n b.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n settleRun(a,-.52,0.,1.,.05);\\n settleRun(b,-.52,0.,1.,.10);\\n EXPECT_NEAR(a.anchor,b.anchor,1e-9);\\n EXPECT_NEAR(a.anchor,-.52+.16*std::exp(-2.),1e-6);\\n}\\n\\nTEST(PassingAnchorState,SingleSettleStepClampsAtHalfSecond){\\n // A long gap between samples is clamped to .5s: one step cannot jump the\\n // whole anchor onto a single noisy far sample.\\n PassingState s;\\n s.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n s.settleAnchor(2.,-.52,100.,3.);\\n EXPECT_NEAR(s.anchor,-.68+.16*(1.-std::exp(-.5)),1e-12);\\n}\\n\\nTEST(PassingAnchorState,NearBodyFreezesAndRetreatFarResumes){\\n // At or inside the 2m freeze line the reference stays put: a close body's\\n // line is the guidance frame, not a route reference.\\n for(double front:{2.,1.5,.5,0.,-1.}){\\n  PassingState s;\\n  s.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n  s.settleAnchor(2.,-.52,1.,front);\\n  EXPECT_DOUBLE_EQ(s.anchor,-.68);\\n }\\n // Retreating beyond 2m allows the settle again.\\n PassingState s;\\n s.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n s.settleAnchor(2.,-.52,.05,2.);\\n EXPECT_DOUBLE_EQ(s.anchor,-.68);\\n s.settleAnchor(2.,-.52,2.1,3.);\\n EXPECT_LT(std::abs(s.anchor+.52),.01);\\n}\\n\\nTEST(PassingAnchorState,SettleMovesOnlyRouteReferenceAnchor){\\n PassingState s;\\n s.commit(1.,.80,5.,2.,-.68,.3,-.05,0.,1.,0.,0.,0.);\\n s.settleAnchor(2.,-.52,3.,3.);\\n EXPECT_NEAR(s.anchor,-.52+.16*(1.-std::exp(-.5)),1e-12);\\n EXPECT_DOUBLE_EQ(s.side,1.);EXPECT_DOUBLE_EQ(s.distance,.80);\\n EXPECT_DOUBLE_EQ(s.born,5.);EXPECT_DOUBLE_EQ(s.x,2.);EXPECT_DOUBLE_EQ(s.y,-.68);\\n EXPECT_DOUBLE_EQ(s.vx,.3);EXPECT_DOUBLE_EQ(s.vy,-.05);\\n EXPECT_DOUBLE_EQ(s.last,0.);EXPECT_DOUBLE_EQ(s.cr,1.);EXPECT_DOUBLE_EQ(s.sr,0.);\\n}\\n\\nTEST(PassingAnchorState,NonFiniteInputRewindAndInvalidStateLeaveAnchor){\\n PassingState s;\\n s.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n s.settleAnchor(2.,-.52,1.,3.);\\n EXPECT_LT(s.anchor,-.68);\\n const double base=s.anchor;\\n for(double bad:{std::nan(\\\"\\\"),std::numeric_limits<double>::infinity(),\\n   -std::numeric_limits<double>::infinity()}){\\n  PassingState px_bad=s;px_bad.settleAnchor(bad,-.52,2.,3.);\\n  EXPECT_DOUBLE_EQ(px_bad.anchor,base);\\n  PassingState py_bad=s;py_bad.settleAnchor(2.,bad,2.,3.);\\n  EXPECT_DOUBLE_EQ(py_bad.anchor,base);\\n  PassingState now_bad=s;now_bad.settleAnchor(2.,-.52,bad,3.);\\n  EXPECT_DOUBLE_EQ(now_bad.anchor,base);\\n  PassingState front_bad=s;front_bad.settleAnchor(2.,-.52,2.,bad);\\n  EXPECT_DOUBLE_EQ(front_bad.anchor,base);\\n }\\n // Clock rewind gives dt<=0: no settle move. Reset stays prepare's job.\\n PassingState r;\\n r.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n EXPECT_TRUE(r.prepare(10.,0.,0.,false,.6));\\n const double kept=r.anchor;\\n r.settleAnchor(2.,-.52,9.9,3.);\\n EXPECT_DOUBLE_EQ(r.anchor,kept);\\n // No commit: nothing to settle.\\n PassingState none;\\n none.settleAnchor(2.,-.52,1.,3.);\\n EXPECT_DOUBLE_EQ(none.anchor,0.);\\n}\\n\\nTEST(PassingAnchorState,GoalChangeAndTtlClearSettledAnchor){\\n PassingState goal;\\n goal.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n goal.settleAnchor(2.,-.52,.3,3.);\\n EXPECT_LT(goal.anchor,-.68);\\n EXPECT_FALSE(goal.prepare(.4,2.06,0.,false,.6));\\n EXPECT_DOUBLE_EQ(goal.anchor,0.);\\n PassingState ttl;\\n ttl.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n ttl.settleAnchor(2.,-.52,1.,3.);\\n EXPECT_LT(ttl.anchor,-.68);\\n EXPECT_FALSE(ttl.prepare(2.,0.,0.,false,.6));\\n EXPECT_DOUBLE_EQ(ttl.anchor,0.);\\n}\\n\\nTEST(PassingAnchorState,SettleBeforePrepareMovesBecausePrepareEndsEpoch){\\n // Critic loop order: identity match, settle with the live epoch clock, then\\n // prepare. Reversing the two leaves dt=0 and the anchor never settles.\\n PassingState before;\\n before.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n before.settleAnchor(2.,-.52,1.,3.);\\n EXPECT_LT(before.anchor,-.68);\\n EXPECT_TRUE(before.prepare(1.,0.,0.,false,.6));\\n EXPECT_LT(before.anchor,-.68);\\n PassingState after;\\n after.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n EXPECT_TRUE(after.prepare(1.,0.,0.,false,.6));\\n const double frozen_now=after.anchor;\\n after.settleAnchor(2.,-.52,1.,3.);\\n EXPECT_DOUBLE_EQ(after.anchor,frozen_now);\\n}\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 8.625194124997506
+  },
+  {
+    "turn": 5,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 35782,
+      "completion_tokens": 1194,
+      "total_tokens": 36976,
+      "prompt_tokens_details": {
+        "cached_tokens": 33536
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 764
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "reasoning_content": "Wait: `settleAnchor(2.,-.52,2.1,3.)` with last=0.05: dt=2.05 clamped .5 → one step alpha=.6321 → anchor -0.68+0.16*.6321=-0.5789 → |anchor+.52|=.0589 > .01. Test fails. Fix: use small dt steps. Change to a loop? Simplest: do two steps of .5:\ns.settleAnchor(2.,-.52,.55,3.);  dt=.5 -> -.5789\ns.settleAnchor(2.,-.52,1.05,3.); dt=.5 -> -0.5789 + (0.16-0.0589... wait compute: diff = -0.52 - (-0.5789)= .0589; update .6321*.0589=.0372 → -.5417; |+.52|=.0217 >.01.\nThird step: diff .0217*.6321=.0137 → -.528; |.008|<.01 ✓.\nUse three steps: .55,1.05,1.55. Then anchor ≈ -.5280. Good.\n\nAlso check \"SingleSettleStepClampsAtHalfSecond\": commit sets last=0. settle at now=100: dt=100 clamp .5 → matches expectation. ✓\n\n\"NonFiniteInputRewind...\" - checks: `r.prepare(10.,...)`: commit at last=0, now=10, ttl .6 → 10-0 > .6 → clear! Oops. prepare clears on TTL. That would clear the commit and anchor → then settle has !valid → returns, anchor stays 0, but test expects kept = r.anchor after prepare... I capture kept AFTER prepare, so kept=0 and settle leaves 0 → EXPECT_DOUBLE_EQ(r.anchor,kept) passes but doesn't test rewind. Better: r.commit(...,now=10) then prepare(10.1) → valid. Then settle(now=10.05) dt<0 → no update. Let me restructure:\n\n PassingState r;\n r.commit(1.,.80,5.,1.,-.68,.3,0.,0.,10.,1.,0.,0.,0.);\n EXPECT_TRUE(r.prepare(10.1,0.,0.,false,.6));\n const double kept=r.anchor;  // -0.68\n r.settleAnchor(2.,-.52,10.05,3.);\n EXPECT_DOUBLE_EQ(r.anchor,kept);\n\nAlso note r.settleAnchor with dt=-.05 → no update ✓.\n\nAlso the TTL test: ttl.commit(...,last=0), settle at 1 → dt=1 clamp .5 fine (settle doesn't TTL). then prepare(2.) → 2-1 > .6 → clear ✓.\n\nGoal test order: goal: commit last=0; settle at .3 (dt .3); prepare(.4, goal changed) → clear ✓. But wait goal_seen: commit sets goal_seen=true and goal 0,0. prepare(.4,2.06,0) → changed → clear. But also now-last: last=.3, .4-.3=.1 <.6 ok. ✓\n\nSameElapsed test: step .10 with n=10, prepare each step, ttl .6: last updates each step so no TTL. ✓ dt .1 each.\n\nFreshStoppedLineSettles: prepare after settle; ttl fine.\n\nFix the two tests.",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_tTxCYs8Ka7879rCJbPE30990",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"path\": \"src/adam_corridor_controller/test/test_predictive_gap.cpp\", \"old\": \" s.settleAnchor(2.,-.52,.05,2.);\\n EXPECT_DOUBLE_EQ(s.anchor,-.68);\\n s.settleAnchor(2.,-.52,2.1,3.);\\n EXPECT_LT(std::abs(s.anchor+.52),.01);\", \"new\": \" s.settleAnchor(2.,-.52,.05,2.);\\n EXPECT_DOUBLE_EQ(s.anchor,-.68);\\n for(double t:{.55,1.05,1.55})s.settleAnchor(2.,-.52,t,3.);\\n EXPECT_LT(std::abs(s.anchor+.52),.01);\"}"
+          }
+        },
+        {
+          "index": 1,
+          "id": "call_01_zayiMMifNtKpVk8nsam89500",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"path\": \"src/adam_corridor_controller/test/test_predictive_gap.cpp\", \"old\": \" r.commit(1.,.80,5.,1.,-.68,.3,0.,0.,1.,0.,0.,0.);\\n EXPECT_TRUE(r.prepare(10.,0.,0.,false,.6));\\n const double kept=r.anchor;\\n r.settleAnchor(2.,-.52,9.9,3.);\", \"new\": \" r.commit(1.,.80,5.,1.,-.68,.3,0.,0.,10.,1.,0.,0.,0.);\\n EXPECT_TRUE(r.prepare(10.1,0.,0.,false,.6));\\n const double kept=r.anchor;\\n r.settleAnchor(2.,-.52,10.05,3.);\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 6.743264841999917
+  },
+  {
+    "turn": 6,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 37120,
+      "completion_tokens": 46,
+      "total_tokens": 37166,
+      "prompt_tokens_details": {
+        "cached_tokens": 34944
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "Run RED check (helper missing) now.",
+      "reasoning_content": "",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_ET_Mb65AioO9dnl5WlkmrgY8108",
+          "type": "function",
+          "function": {
+            "name": "run_check",
+            "arguments": "{\"check\": \"cpp\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 1.2203175719987485
+  },
+  {
+    "turn": 7,
+    "model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 41711,
+      "completion_tokens": 756,
+      "total_tokens": 42467,
+      "prompt_tokens_details": {
+        "cached_tokens": 35072
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 19
+      }
+    },
+    "finish_reason": "tool_calls",
+    "message": {
+      "role": "assistant",
+      "content": "RED confirmed: `settleAnchor` missing. Now add helper + critic ordering.",
+      "tool_calls": [
+        {
+          "index": 0,
+          "id": "call_00_Ncx38K04SJoBhL3vpCcc7773",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"new\": \" void touch(double px,double py,double p_vx,double p_vy,double now){x=px;y=py;vx=p_vx;vy=p_vy;last=now;}\\n // Settle the ROUTE REFERENCE anchor while the body is still far: a stopped\\n // body's first body line is biased (-.68 vs the .52 later line) and freezing\\n // it steers the whole encounter down the wrong side. Converges toward the\\n // live lateral projection with a fixed .5s time constant, bounded per step so\\n // a single far noisy sample cannot jump the route.\\n // Call BEFORE prepare(): prepare() ends the epoch, so a settle after it sees\\n // dt=0 and never moves. The helper never resets epochs; prepare keeps that.\\n // Only the guidance anchor moves: axis, live body, gap and guards are\\n // untouched. Near bodies (front<=2m) are the guidance frame, not a route\\n // reference, so they freeze it.\\n // ponytail: fixed .5s tau and 2m freeze line; upstream latency-aware settling\\n // only if runtime evidence shows a longer perception bias.\\n void settleAnchor(double px,double py,double now,double front){\\n  if(!valid())return;\\n  if(!std::isfinite(px)||!std::isfinite(py)||!std::isfinite(now)||!std::isfinite(front))return;\\n  if(front<=2.)return;\\n  const double dt=std::clamp(now-last,0.,.5);\\n  if(dt<=0.)return;\\n  const double alpha=1.-std::exp(-dt/.5);\\n  anchor+=alpha*(-sr*px+cr*py-anchor);\\n }\\n\", \"old\": \" void touch(double px,double py,double p_vx,double p_vy,double now){x=px;y=py;vx=p_vx;vy=p_vy;last=now;}\\n\", \"path\": \"src/adam_corridor_controller/include/adam_corridor_controller/predictive_gap.hpp\"}"
+          }
+        },
+        {
+          "index": 1,
+          "id": "call_01_RhjcCBhbMA4tDf7x7jrP7533",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"new\": \"   // Settle the route reference BEFORE prepare() ends the epoch, while the\\n   // committed axis is still the frozen one and the body is still far. prepare\\n   // then validates the epoch; a reset discards the settled anchor with it.\\n   if(matched)matched->settleAnchor(px,py,now,matched->cr*(px-rx)+matched->sr*(py-ry));\\n   if(matched && !matched->prepare(now,gx,gy,false,ttl_,gyaw))matched=nullptr;\", \"old\": \"   if(matched && !matched->prepare(now,gx,gy,false,ttl_,gyaw))matched=nullptr;\", \"path\": \"src/adam_corridor_controller/src/predictive_critic.cpp\"}"
+          }
+        }
+      ]
+    },
+    "seconds": 4.914570781002112
+  }
+]

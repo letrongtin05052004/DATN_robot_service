@@ -1,0 +1,49 @@
+--- a/scripts/dynamic_speed_guard.py	2026-11-04 13:37:33.250625446 +0700
++++ b/scripts/dynamic_speed_guard.py	2026-11-04 13:52:14.906642310 +0700
+@@ -249,14 +249,18 @@
+      - Passing hysteresis: enter when the body has been stationary >= 0.5 s (single-frame speed noise
+        < 0.3 s does not reset it), gap >= 1.03 m and front <= 2.0 m; stay until the robot is past
+        (front < -0.4), the body really resumes (>= 0.25 m/s for >= 0.5 s) or 15 s timeout.
+-     - Side-by-side: when |lateral offset robot-body| >= BESIDE_LAT (contact width .515 m + margin)
+-       the stop-behind rule is not applied (cap PASSING_CAP); collision avoidance stays with
+-       YieldLatch / imminent rules / costmap / MPPI.
++     - Side-by-side (S1): the stop-behind rule is suspended (cap PASSING_CAP) only once the robot is
++       REALLY in the passing lane: |lateral| >= .80 to enter, < .70 to leave (contact .515 + clearance
++       .25 ~ .77), or the robot is alongside the body (front <= .30). With a single .60 threshold the
++       noisy lateral (.53-.66) of a decelerating walker flipped following<->beside, the .35 cap let the
++       robot close to front .8 / lat .4 and MPPI got trapped against the body disk
++       (diagnostic_v2_headway_1). Otherwise the 1.2 m standoff holds, leaving room to follow the
++       global detour. Collision avoidance stays with YieldLatch / imminent rules / costmap / MPPI.
+      - exits[] logs (t, reason, front, lateral) for audit."""
+     D_STANDSTILL=1.20;HEADWAY_TIME=1.0;KP=0.5;A_BRAKE=0.4;DELAY=0.3
+     PASSING_GAP_MIN=1.03;STATIONARY_SPEED=.08;STATIONARY_CONFIRM_S=.5;NOISE_GRACE_S=.3
+     RESUME_SPEED=.25;RESUME_CONFIRM_S=.5;PASSING_TIMEOUT_S=15.;PASSING_FRONT_MAX=2.0
+-    BESIDE_LAT=.60;PASSING_CAP=.35;ARM_FRONT=(.5,3.5);ARM_LAT=.50;ONCOMING_V=-.10;CROSSING_V=.16;BEHIND=-.4;LOST_HOLD_S=1.0
++    BESIDE_ENTER_LAT=.80;BESIDE_EXIT_LAT=.70;BESIDE_FRONT=.30;PASSING_CAP=.35;ARM_FRONT=(.5,3.5);ARM_LAT=.50;ONCOMING_V=-.10;CROSSING_V=.16;BEHIND=-.4;LOST_HOLD_S=1.0
+     def __init__(self):self.active_tracks={};self.exits=[]
+     def reset(self):self.active_tracks.clear()
+     @property
+@@ -284,7 +288,7 @@
+             if (self.ARM_FRONT[0]<front<self.ARM_FRONT[1] and abs(lat)<=self.ARM_LAT and along>=self.ONCOMING_V
+                     and transverse<=self.CROSSING_V):
+                 self.active_tracks[tid]={'seen_at':t,'state':'following','stationary_since':None,'moving_since':None,
+-                                         'resume_since':None,'passing_since':None,'last_front':front}
++                                         'resume_since':None,'passing_since':None,'last_front':front,'beside':False}
+         if not self.active_tracks:
+             return (.35,[{'mode':'headway_lost_conservative','limit_mps':.35}]) if hold_conservative else (None,[])
+         min_limit=None;evidences=[]
+@@ -314,10 +318,13 @@
+                     info['state']='following';self._exit(t,'resumed',front,lat)
+                 elif t-info['passing_since']>self.PASSING_TIMEOUT_S:
+                     info['state']='following';self._exit(t,'passing_timeout',front,lat)
++            # Side-by-side hysteresis (S1): enter >= .80, leave < .70, or alongside (front <= .30).
++            lat_gate=self.BESIDE_EXIT_LAT if info.get('beside',False) else self.BESIDE_ENTER_LAT
++            info['beside']=abs(lat)>=lat_gate or front<=self.BESIDE_FRONT
+             if info['state']=='passing':
+                 limit=self.PASSING_CAP
+                 ev={'mode':'headway_passing','front_m':front,'lat_m':lat,'gap_m':gap,'limit_mps':limit,'state':'passing'}
+-            elif abs(lat)>=self.BESIDE_LAT:
++            elif info['beside']:
+                 limit=self.PASSING_CAP;info['state']='beside'
+                 ev={'mode':'headway_beside','front_m':front,'lat_m':lat,'limit_mps':limit,'state':'beside'}
+             else:

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "task": "B2a1 chỉ sửa WS speaking: đang bật trước publish ở segment. Chỉ Pi ACK playing mới gửi speaking=True, ACK played/failed mới False; mouth_active callback sẵn có. Không đổi Pi camera status/logic khác. Một edit tối đa 1500 ký tự, JSON ngắn. Test hiện có.",
+  "allowed_files": ["AI ADAM/robot_backend.py"],
+  "context_files": [],
+  "file_excerpts": {
+    "AI ADAM/robot_backend.py": [[537, 560], [1092, 1110], [1155, 1185]]
+  },
+  "test_commands": [{"cwd": "AI ADAM", "argv": ["D:/robot_service/AI ADAM/venv/Scripts/python.exe", "-m", "pytest", "tests/test_audio_delivery_reliability.py", "tests/test_deepseek_tts_delivery.py", "-q"], "timeout_seconds": 120}],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

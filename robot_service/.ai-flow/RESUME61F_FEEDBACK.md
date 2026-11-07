@@ -1,0 +1,10 @@
+# repair61F — correct actual API shape and exercise real pending
+
+61E applied, 6 failures. Main checked actual assistant.py6092: provenance is under latest_user['metadata'], NOT top-level fields. find_adjacent_single_slot_intent must read validated dict metadata from ONLY latest user and require event/reason/session/raw-content equality/last_query match as contracted. Keep raw immutable, no scan older and no global fallback. Actual reason values verify in caller. Source ownership helper + pending caller only, no global pipeline edits.
+
+Three added tests are malformed fixtures, not evidence source pending broken:
+- stale_or_forged currently writes top-level fields, ignored by real metadata. Split meaningful stale-session and normalized snapshot mismatch tests; create real accepted CNC correction first, mutate that latest user metadata only, then explicit SCADA must not reconstruct old course. Current test creates pending then corrupts unrelated top-level field: pending independently valid, so that assertion is invalid. Do not weaken protections.
+- confirmed_canonical_pending first BIOS with GENERIC provider cannot create pending (earlier test explicitly expects None). Use real QuotingDeepSeek quoted unknown/known term clarification then assert actual pending and follow correction. BIOS not shared catalogue; use canonical CNC from catalogue. Do not seed pending manually.
+- actual_stream_quoted_cnc response currently unquoted 'Bạn muốn nói CNC nào?' fails capture_pending's existing quoted/term-indicator contract. Use 'Bạn muốn nói "CNC" nào?' (quote CNC) with public non-curriculum first question, real stream, then CNC, assert full intent, pending cleared, and provider invoked with full question. Keep response within language/domain guards. No classifier/capture global broadening to satisfy malformed fixture.
+
+Retain all existing tests/assertions except correct three malformed new61 fixtures as above. Repeated and chained actual-stream correction tests remain unchanged and MUST pass. Shared catalogue static native tuple, no IPA edits. Return minimal exact structured edits. Run same eight targeted files.

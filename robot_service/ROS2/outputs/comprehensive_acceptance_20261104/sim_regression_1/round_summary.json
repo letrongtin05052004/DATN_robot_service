@@ -1,0 +1,102 @@
+{
+  "round": 1,
+  "timestamp": "20261104_194234",
+  "elapsed_wall_s": 878.4767224749994,
+  "video_file": "/home/tinle/DATN/robot_service/ROS2/outputs/comprehensive_acceptance_20261104/videos/round_1_20261104_194234.mp4",
+  "video_size_mb": 15.5,
+  "exec_error": null,
+  "cases": {
+    "opposing": {
+      "status": "PASS",
+      "pass": true,
+      "clearance_m": 0.28352511019991267,
+      "contacts": 0,
+      "goal_status": "SUCCEEDED",
+      "goal_xy_cm": 6.392428138111327,
+      "home_status": "SUCCEEDED",
+      "home_xy_cm": 3.7238594316815163,
+      "speed_pass": true,
+      "yield_data": null
+    },
+    "crossing": {
+      "status": "FAIL",
+      "pass": false,
+      "clearance_m": 0.23365043887407932,
+      "contacts": 0,
+      "goal_status": "SUCCEEDED",
+      "goal_xy_cm": 8.651050778714788,
+      "home_status": "SUCCEEDED",
+      "home_xy_cm": 4.179056357455749,
+      "speed_pass": false,
+      "yield_data": {
+        "pass": false,
+        "failures": [
+          "resume"
+        ],
+        "entry_sim_s": 101.418,
+        "clear_sim_s": 104.504,
+        "resume_sim_s": null,
+        "recovery_sim_s": null,
+        "clear": 104.504,
+        "resume": null,
+        "recovery": null,
+        "corridor_m": 0.61,
+        "yield_interval": null
+      }
+    },
+    "following": {
+      "status": "PASS",
+      "pass": true,
+      "clearance_m": 0.4981484359957805,
+      "contacts": 0,
+      "goal_status": "SUCCEEDED",
+      "goal_xy_cm": 7.6776852025455105,
+      "home_status": "SUCCEEDED",
+      "home_xy_cm": 4.711047152452758,
+      "speed_pass": true,
+      "yield_data": {
+        "pass": true,
+        "failures": [],
+        "follow_start_sim_s": 187.072,
+        "stop_start_sim_s": null,
+        "clear_sim_s": 204.993,
+        "resume_sim_s": 205.043,
+        "recovery_sim_s": 0.05000000000001137,
+        "corridor_m": 0.61,
+        "yield_interval": {
+          "kind": "brake",
+          "start": 187.072,
+          "end": 205.043
+        },
+        "already_cruising_at_clear": true,
+        "pre_cleared_speed_mps": 0.34999999420898426,
+        "recovery_note": "Speed already recovered prior to clear"
+      }
+    },
+    "balcony": {
+      "status": "FAIL",
+      "pass": false,
+      "clearance_m": 0.9813944399917665,
+      "contacts": 0,
+      "goal_status": "SUCCEEDED",
+      "goal_xy_cm": 5.125283800383484,
+      "home_status": "SUCCEEDED",
+      "home_xy_cm": 7.677022630784813,
+      "speed_pass": false,
+      "yield_data": {
+        "pass": true,
+        "failures": [],
+        "block_start_sim_s": 334.172,
+        "clear_sim_s": 339.17,
+        "resume_sim_s": 345.732,
+        "recovery_sim_s": 6.562000000000012,
+        "yield_interval": {
+          "kind": "brake",
+          "start": 334.172,
+          "end": 345.732
+        }
+      }
+    }
+  },
+  "round_pass": false
+}

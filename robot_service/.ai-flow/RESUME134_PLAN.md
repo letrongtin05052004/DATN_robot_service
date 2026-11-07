@@ -1,0 +1,9 @@
+# repair134 — fixture ACK hữu hạn, không đổi app
+
+Full133 retry kết thúc194.40s:2770PASS132subtests4oldskip/1FAIL, XMLpytest_resume133_full_retry.xml/stdout/stderr. Failure MemoryError tại backend2051 mocked time.sleep(). Thread worker cũng MemoryError; không fullPASS. Riêng test lỗi Codex1PASS20.065s (suite22.786s), XMLpytest_resume133_delivery_single.xml. Các source app ngoài helper giữ131; helper1337C435076364276F99F41EE39274BC7F95F69150CC82874A80B7D949F1862DC15.
+
+Nguyên nhân source/test kiểm trực tiếp: test_subtitle_with_same_message_id_precedes_mouth_on_synchronous_playing_ack sync_publish giữ snapshot playing mãi, patch global time.sleep bằng MagicMock no-op. Samplingloop app bounded20s wallclock nhưng chạy nóng và tíchlũy mockcalls đếnMemoryError khi hostcommitgần16.95GB. Không chứng minh appmemoryleak ngoàimockscene. Không đổiOS/pagefile/killIDE.
+
+DeepSeek sole owner `AI ADAM/tests/test_audio_delivery_reliability.py`, duy nhất fixture sync_publish của test trên. Sau synchronous `_on_audio_ack(message_id,"playing")` đã recordmouth, cập nhật get_turn_segments.return_value thành played cùngmessage_id rồireturnTrue. Không thay thứ tự subtitle/mouth, capturedids, assertions, patchsleep, test khác hoặc app. Comment ngắn lý do terminalfixture tránh20sbusyloop. Đây không bỏ coverage: test vẫn phải nhận actualACKplaying khi snapshotplaying và kiểmsubtitleđãtrướcđó; snapshotplayed chỉ kết thúc sampling sau sự kiện đangtest. Actualtimers/productionACK không đổi.
+
+ValidationcwdAIADAM: `venv/Scripts/python.exe -X utf8 -m pytest tests/test_audio_delivery_reliability.py -q --tb=short`; rerun257focused133; full đúnghand off với XMLpytest_resume134_full.xml/backendOFF. Không bỏplugin/cache/skip/xfail/oracle. Gemini phản biệnfixture trước/saudiff; Codex độc lập inspect/counters/runtime. Sau full/sourcePASS mớihardware. AllgatesOPEN.

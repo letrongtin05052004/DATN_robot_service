@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "task": "Repair R2a: ws_server.send_subtitle accepts optional message_id and includes it in subtitle payload. Do not change existing callers; add focused test of payload including ID and legacy no-ID. This is backend ownership assigned in PLAN repair. Short JSON edits, old_text unique.",
+  "allowed_files": ["AI ADAM/src/ws_server.py", "AI ADAM/tests/test_audio_delivery_reliability.py"],
+  "context_files": [],
+  "file_excerpts": {
+    "AI ADAM/src/ws_server.py": [[247, 285]],
+    "AI ADAM/tests/test_audio_delivery_reliability.py": [[1, 100], [485, 535]]
+  },
+  "test_commands": [{"cwd": "AI ADAM", "argv": ["D:/robot_service/AI ADAM/venv/Scripts/python.exe", "-m", "pytest", "tests/test_audio_delivery_reliability.py", "-q"], "timeout_seconds": 120}],
+  "max_rounds": 2,
+  "max_prompt_chars": 28000
+}

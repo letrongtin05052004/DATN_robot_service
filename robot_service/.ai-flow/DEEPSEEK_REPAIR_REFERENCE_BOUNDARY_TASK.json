@@ -1,0 +1,14 @@
+{
+ "version":1,
+ "task":"Correction batch3 after GPT+Gemini review. Existingcodealreadyapplied, no broadrefactor. New test fixture _state currently SessionState() then __new__ fallback creates invalid state; replace minimal with real SessionState(session_id='test-major-reference') and set domain_history/active_major only as needed, no hasattr bypass in reset test; actually call clear_sensitive_memory and assert followup clarifies. Do NOT add missingattrs piecemeal or change SessionState production. Production recommendation extraction: remove unsafe arbitrary 16char preceding conditional test and40char cross-sentence window behavior. Confirmed bad: 'Nếu bạn thực sự thích robot và có điều kiện học cơ cấu, em khuyên chọn Cơ điện tử.' resolves definite despite conditional; must clarify. Add this regression. Clear recommendation sentence followed by separate comparison e.g. 'Em khuyên chọn Cơ điện tử. Tự động hóa thiên về PLC.' should resolve Cơ điện tử, not count major in other sentence as another recommendation. Use conservative sentence/clause boundaries and explicit recommendation anchors, not arbitrary character distances. Negation/condition applying to recommendation clause => clarify; do not use a negated recommendation as positive. Parallel dual/either recommendation still clarify. Existing actual A1 and Vẫn ưu tiên positive must remain. _find_recommended_major_in_history must NOT skip latest substantive refusal/contradictory assistant to mine older recommendation; add history[oldA1, latest 'Em không thể tư vấn chọn ngành lúc này.'] =>clarify. Recognize chế tạo máy alias for Cơ khí chế tạo if using KNOWN_MAJOR_PATTERNS perplan. Do not add state or change otherguards/ownership. Preserve testassertions, fix fixture only where invalid, add above tests. Keep minimal readable diff and bounded ponytail comment. All focusedtests pass.",
+ "allowed_files":["AI ADAM/src/conversation/context_resolver.py","AI ADAM/tests/test_major_recommendation_reference.py"],
+ "context_files":[],
+ "file_excerpts":{
+  ".ai-flow/REQUEST.md":[[1,8]],
+  ".ai-flow/PLAN.md":[[1,7]],
+  ".ai-flow/REVIEW.md":[[1,8]],
+  "AI ADAM/src/conversation/context_resolver.py":[[74,106],[545,653]]
+ },
+ "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-m","pytest","tests/test_major_recommendation_reference.py","tests/test_conversation_session.py","-q"],"timeout_seconds":180}],
+ "max_rounds":1,"max_prompt_chars":26000
+}

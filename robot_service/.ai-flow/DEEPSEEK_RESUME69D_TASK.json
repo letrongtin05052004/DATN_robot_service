@@ -1,0 +1,12 @@
+{
+ "version":1,
+ "task":"TEST-ONLY exactsmallfix. No app changes. Replace ENTIRE function test_recall_then_known_correction_full_frame in newtransporttest: make_assistant(FakeDeepSeek()); run list(stream_answer(firstbios,from_stt=True,raw_stt=firstbios)); run actual recall first question; run known correction Ý tôi là PLC; assert state.last_resolved_query == cơ điện tử có học PLC không? (preserveexactcase/punctuation seeded). Separately in SAMEfunction _run_listener raw='Ý tôi là PLC',context=service callback, fallback_text='Ý tôi là PLC.' must assert calls==[] (ZERO), collectednonempty, _candidate(collected[0]) is None. NEVER calls==[wav] on knownPLC, no native_calls field exists. Direct realstate tests alreadyfixturesknown. For new69test test_actual_stream_unsafe_history_not_quoted: delete ENTIRE introspection/signature/fallback body, direct from tests.test_scope_routing import FakeDeepSeek, make_assistant (moduleimport); assistant=make_assistant(FakeDeepSeek()); list(assistant.stream_answer(unsafe,from_stt=True,raw_stt=unsafe)); answer=''.join(assistant.stream_answer('câu đầu tiên mình hỏi là gì',from_stt=True,raw_stt='câu đầu tiên mình hỏi là gì')); assert unsafe not in answer. No inspect/getattr/signature/dynamicimports, no blanketFalsehelper. Keepallotherfunctionsassertions unchanged. Only2testfunctionreplacements+unusedimportdeletion. GPTindependent10checks unchanged. Minimaldiff.",
+ "allowed_files":["AI ADAM/tests/test_unknown_correction_and_user_recall_20261017.py","AI ADAM/tests/test_asr_correction_confirmation_transport_20261017.py"],
+ "context_files":[".ai-flow/RESUME69C_REVIEW.md"],
+ "file_excerpts":{
+ ".ai-flow/REQUEST.md":[[1,6]],".ai-flow/PLAN.md":[[1,6]],".ai-flow/REVIEW.md":[[1,6]],
+ "AI ADAM/tests/test_asr_correction_confirmation_transport_20261017.py":[[1,43],[181,202]]
+ },
+ "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_unknown_correction_and_user_recall_20261017.py","tests/test_asr_correction_confirmation_transport_20261017.py","tests/test_asr_correction_confirmation_20261017.py","tests/test_explicit_correction_context_20261017.py","tests/test_round2_session_memory.py","tests/test_round2_clarification_integration.py","../artifacts/session_context_20261017/review_resume68.py","../artifacts/session_context_20261017/review_resume69.py","--runxfail","-q","--tb=short"],"timeout_seconds":120}],
+ "max_rounds":1,"max_prompt_chars":28000
+}

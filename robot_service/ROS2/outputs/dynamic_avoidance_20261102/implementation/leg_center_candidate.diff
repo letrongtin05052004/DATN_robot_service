@@ -1,0 +1,94 @@
+--- /home/tinle/DATN/robot_service/ROS2/scripts/dynamic_speed_guard.py
++++ /home/tinle/DATN/robot_service/ROS2/outputs/dynamic_avoidance_20261102/implementation/leg_center_candidate.py
+@@ -61,8 +61,12 @@
+     return []
+ 
+ 
+-def clusters(points,origin=(0.,0.)):
++def clusters(points,origin=(0.,0.),meta=None):
+     groups=[];legs=[];part=[];last=None
++    def set_meta(k,v):
++        if meta is not None:
++            if k in meta and meta[k]!=v:meta[k]=None
++            elif k not in meta:meta[k]=v
+     for point in points+[None]:
+         if point is None or (last is not None and math.dist(point,last)>.16):
+             # Leg fitting enumerates pairs and scores every return (O(n^3)).
+@@ -109,7 +113,8 @@
+                             candidates=[(mx+h*nx,my+h*ny),(mx-h*nx,my-h*ny)]
+                             center=max(candidates,key=lambda p:math.dist(p,origin))
+                             if max(abs(math.dist(p,center)-radius) for p in part)<.025:accepted=center
+-                    if accepted is not None and accepted!='leg':groups.append(accepted)
++                    if accepted is not None and accepted!='leg':
++                        groups.append(accepted);set_meta(accepted,None)
+             part=[]
+         if point is not None:part.append(point)
+         last=point
+@@ -121,8 +126,11 @@
+         if i in used:continue
+         matches=[(math.dist(a,b),j,b) for j,b in enumerate(legs) if j>i and j not in used and .12<math.dist(a,b)<.32]
+         if matches:
+-            _,j,b=min(matches);used.add(j);groups.append(((a[0]+b[0])/2,(a[1]+b[1])/2))
+-        else:groups.append(a)
++            _,j,b=min(matches);used.add(j)
++            center=((a[0]+b[0])/2,(a[1]+b[1])/2)
++            groups.append(center);set_meta(center,(a,b))
++        else:
++            groups.append(a);set_meta(a,(a,))
+     return groups
+ 
+ 
+@@ -173,7 +181,7 @@
+ 
+ class Tracker:
+     def __init__(self):self.tracks=[];self.last_time=None
+-    def update(self,t,centers,observed_points=(),origin=(0.,0.)):
++    def update(self,t,centers,observed_points=(),origin=(0.,0.),meta=None):
+         if self.last_time is not None and (t<=self.last_time or t-self.last_time>1.):self.tracks=[]
+         self.last_time=t;used=set();updated=[]
+         # A partial leg arc can produce a second body hypothesis for one
+@@ -190,18 +198,35 @@
+                 dt=t-track['last'];px,py=track['points'][-1][1:]
+                 d=math.hypot(x-px-track['vx']*dt,y-py-track['vy']*dt)
+                 if d<.40:options.append((d,i))
++            is_new=False
+             if options:
+                 _,i=min(options);track=self.tracks[i];used.add(i)
+-            else:track={'points':deque(maxlen=25),'vx':0.,'vy':0.,'born':t,'x':x,'y':y}
++            else:
++                track={'points':deque(maxlen=25),'vx':0.,'vy':0.,'born':t,'x':x,'y':y,'pair':None}
++                is_new=True
+             track['points'].append((t,x,y));track['last']=t;track['last_center']=t
+-            # Regress multiple compensated observations. Endpoint differencing
+-            # mistakes alternating visible trouser legs for lateral velocity,
+-            # making the selected passing axis flicker during a straight walk.
+-            # Raw centre + plain 1s OLS EMA .5. A slope-shrink/fitted-position
+-            # variant was trialled and removed; it did not fix primary speed
+-            # and attenuated slow motion. ponytail: re-add only with runtime
+-            # slow-walker evidence.
+-            track['x'],track['y']=x,y
++            cx,cy=x,y
++            m=meta.get((x,y)) if meta is not None else None
++            # Validate metadata structure and values
++            m_valid=m is not None and isinstance(m,tuple) and all(isinstance(p,tuple) and len(p)==2 and math.isfinite(p[0]) and math.isfinite(p[1]) for p in m)
++            if m_valid and len(m)==2:
++                o1=(m[0][0]-x,m[0][1]-y);o2=(m[1][0]-x,m[1][1]-y)
++                if math.hypot(*o1)<=.16 and math.hypot(*o2)<=.16:
++                    if not is_new:
++                        track['pair']=(t,o1,o2)
++            elif m_valid and len(m)==1:
++                p_mem=track.get('pair')
++                if p_mem is not None:
++                    p_t,o1,o2=p_mem
++                    if 0.<=t-p_t<=.4:
++                        dt=t-track['points'][-2][0] if len(track['points'])>=2 else 0.
++                        px=track['x']+track['vx']*dt;py=track['y']+track['vy']*dt
++                        c1=(px+o1[0],py+o1[1]);c2=(px+o2[0],py+o2[1])
++                        d1=math.hypot(x-c1[0],y-c1[1]);d2=math.hypot(x-c2[0],y-c2[1])
++                        if abs(d2-d1)>.05:
++                            chosen=o1 if d1<d2 else o2
++                            cx,cy=x-chosen[0],y-chosen[1]
++            track['x'],track['y']=cx,cy
+             history=[p for p in track['points'] if t-p[0]<=1.]
+             if len(history)>=4 and history[-1][0]-history[0][0]>=.3:
+                 mt=sum(p[0]-t for p in history)/len(history)

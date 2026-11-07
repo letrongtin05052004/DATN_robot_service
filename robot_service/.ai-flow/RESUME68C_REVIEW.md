@@ -1,0 +1,9 @@
+CHANGES_REQUIRED
+
+GPT independent new actualstreamcheck `review_resume68.py -k after_confirmed`: FAIL. Sau bios->proposalPLC->đúng rồi->Ý tôi là SCADA, last_resolved_query chỉ 'Ý tôi là SCADA'. Root cause helper525 reason list chỉ adjacent_correction/pending_correction, thiếu asr_candidate_confirmed. Thêm đúngreason này với tất cả ràng buộc event/session/raw==content/last_query==normalized hiện có; không nới metadata khác.
+
+68B2 focused6FAIL99PASS. Newtest Google result bị đổi sai key: FAKE GOOGLE trả {'alternative': alt} (số ít), còn listener.last_stt_info['alternatives'] (số nhiều). Hiện mock plural khiến primaryempty rồi gọi emptyfallback, mất raw. Fix đúng một key Google, không đổi production. Test noantecedent đang seed courseavailability +pendingFalse nên thực ra adjacentantecedent hợp lệ; seed original='Encoder dùng làm gì?' pendingFalse cho test này. Processfixture emotion_policy trên svc, KHÔNG svc.assistant; đổi đúng2references. Imported unittestduplicate đã gỡ. Không sửa assertions semantics để chefail.
+
+Backend guards cần CẢ raw và original: hiện batch trước thay rawcheck thànhoriginal, bỏ originalofftopic. Dùng for guard_text in (raw,original): self.assistant._raw_guard_blocks(guard_text) or self.assistant._is_independent_offtopic(guard_text) =>None. Rawscope blockedcategory/social phải skip, original scopeallowed/notblocked/notsocial giữ. Không speculative APIs.
+
+Thêm actual new listenerloop revisionchange negative bằng contextcallback trả count1 trước/count2 sau; nativeerror thật dùng fallback_exc (testhiệncontextthrows, khôngphảinativeerror). Token-after đổi thử optional token_callback trong fixture, đổi value khi context callback lần2, assert no publish. Core count mismatch test actualstream khôngproposal, countbool/negative reject. Các test cũ bất biến. Chưa fullsuite/live.

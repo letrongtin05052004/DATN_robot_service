@@ -1,0 +1,90 @@
+[
+  {
+    "pid": 82781,
+    "cmd": "/usr/bin/python3 /opt/ros/jazzy/bin/ros2 launch adam_bringup centered_navigation.launch.py headless:=false rviz:=true "
+  },
+  {
+    "pid": 82841,
+    "cmd": "/opt/ros/jazzy/lib/robot_state_publisher/robot_state_publisher --ros-args -r __node:=robot_state_publisher --params-file /tmp/launch_params_z4z4x87e "
+  },
+  {
+    "pid": 82842,
+    "cmd": "/bin/sh -c ruby /opt/ros/jazzy/opt/gz_tools_vendor/bin/gz sim -r /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/share/adam_bringup/worlds/iuh_x03_realistic.sdf --force-version 8 "
+  },
+  {
+    "pid": 82844,
+    "cmd": "/opt/ros/jazzy/lib/ros_gz_bridge/parameter_bridge --ros-args -r __node:=ros_gz_bridge --params-file /tmp/launch_params_smah12ql "
+  },
+  {
+    "pid": 82845,
+    "cmd": "gz sim -r /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/share/adam_bringup/worlds/iuh_x03_realistic.sdf                                                               "
+  },
+  {
+    "pid": 82846,
+    "cmd": "/opt/ros/jazzy/lib/robot_localization/ekf_node --ros-args -r __node:=ekf_filter_node --params-file /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/share/adam_bringup/config/ekf_mapping.yaml -r odometry/filtered:=/odom "
+  },
+  {
+    "pid": 82847,
+    "cmd": "/opt/ros/jazzy/lib/nav2_map_server/map_server --ros-args --log-level info --ros-args -r __node:=map_server -p use_sim_time:=True --params-file /tmp/launch_params_o210mq56 --params-file /tmp/launch_params_vvflrvqg -r /tf:=tf -r /tf_static:=tf_static "
+  },
+  {
+    "pid": 82848,
+    "cmd": "/opt/ros/jazzy/lib/nav2_amcl/amcl --ros-args --log-level info --ros-args -r __node:=amcl -p use_sim_time:=True --params-file /tmp/launch_params_o210mq56 -r /tf:=tf -r /tf_static:=tf_static "
+  },
+  {
+    "pid": 82849,
+    "cmd": "/opt/ros/jazzy/lib/nav2_lifecycle_manager/lifecycle_manager --ros-args --log-level info --ros-args -r __node:=lifecycle_manager_localization -p use_sim_time:=True --params-file /tmp/launch_params_389jatvd --params-file /tmp/launch_params_rvn_qdtn "
+  },
+  {
+    "pid": 82850,
+    "cmd": "python3 /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/lib/adam_bringup/dynamic_speed_guard.py --ros-args -r __node:=adam_dynamic_speed_guard --params-file /tmp/launch_params_bsl9neh5 "
+  },
+  {
+    "pid": 82853,
+    "cmd": "/opt/ros/jazzy/lib/nav2_controller/controller_server --ros-args -r __node:=controller_server --params-file /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/share/adam_bringup/config/nav2_iuh_centered.yaml --params-file /tmp/launch_params_yr9_5kx9 -r /tf:=tf -r /tf_static:=tf_static -r cmd_vel:=cmd_vel_nav "
+  },
+  {
+    "pid": 82854,
+    "cmd": "/opt/ros/jazzy/lib/nav2_smoother/smoother_server --ros-args -r __node:=smoother_server --params-file /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/share/adam_bringup/config/nav2_iuh_centered.yaml --params-file /tmp/launch_params_ewen1hkn -r /tf:=tf -r /tf_static:=tf_static "
+  },
+  {
+    "pid": 82855,
+    "cmd": "/opt/ros/jazzy/lib/nav2_planner/planner_server --ros-args -r __node:=planner_server --params-file /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/share/adam_bringup/config/nav2_iuh_centered.yaml --params-file /tmp/launch_params_6px3vflo -r /tf:=tf -r /tf_static:=tf_static "
+  },
+  {
+    "pid": 82858,
+    "cmd": "/opt/ros/jazzy/lib/nav2_behaviors/behavior_server --ros-args -r __node:=behavior_server --params-file /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/share/adam_bringup/config/nav2_iuh_centered.yaml --params-file /tmp/launch_params_o_kgu3vu -r /tf:=tf -r /tf_static:=tf_static -r cmd_vel:=cmd_vel_nav "
+  },
+  {
+    "pid": 82861,
+    "cmd": "/opt/ros/jazzy/lib/nav2_velocity_smoother/velocity_smoother --ros-args -r __node:=velocity_smoother --params-file /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/share/adam_bringup/config/nav2_iuh_centered.yaml --params-file /tmp/launch_params_52vn8uys -r /tf:=tf -r /tf_static:=tf_static -r cmd_vel:=cmd_vel_nav "
+  },
+  {
+    "pid": 82866,
+    "cmd": "/opt/ros/jazzy/lib/nav2_collision_monitor/collision_monitor --ros-args -r __node:=collision_monitor --params-file /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/share/adam_bringup/config/nav2_iuh_centered.yaml --params-file /tmp/launch_params_zinu88k1 -r /tf:=tf -r /tf_static:=tf_static "
+  },
+  {
+    "pid": 82870,
+    "cmd": "/opt/ros/jazzy/lib/nav2_bt_navigator/bt_navigator --ros-args -r __node:=bt_navigator --params-file /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/share/adam_bringup/config/nav2_iuh_centered.yaml --params-file /tmp/launch_params_yldnw9hx -r /tf:=tf -r /tf_static:=tf_static "
+  },
+  {
+    "pid": 82876,
+    "cmd": "/opt/ros/jazzy/lib/nav2_lifecycle_manager/lifecycle_manager --ros-args -r __node:=lifecycle_manager_mapping --params-file /tmp/launch_params_4k82kqdz "
+  },
+  {
+    "pid": 82881,
+    "cmd": "python3 /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/lib/adam_bringup/home_landmark.py --ros-args -r __node:=adam_home_landmark --params-file /tmp/launch_params_ekji0xjc "
+  },
+  {
+    "pid": 82889,
+    "cmd": "/opt/ros/jazzy/lib/rviz2/rviz2 -d /home/tinle/DATN/robot_service/ROS2/install/adam_bringup/share/adam_bringup/config/adam_nav2.rviz --ros-args -r __node:=rviz2_centered_navigation --params-file /tmp/launch_params_2s46ytns "
+  },
+  {
+    "pid": 83120,
+    "cmd": "gz sim server                                                                                                                                                                    "
+  },
+  {
+    "pid": 83123,
+    "cmd": "gz sim gui                                                                                                                                                                       "
+  }
+]

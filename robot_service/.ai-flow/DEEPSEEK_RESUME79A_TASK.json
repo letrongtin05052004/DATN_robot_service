@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "task": "79A theo RESUME79A_PLAN: smallest symmetric uncertainty change ONLY in existing _bounded_uncertain_acronym_span and its detector comment. Existing unknown-primary vs canonical-alt stays. ALSO allow canonical consonant-only primary vs UNKNOWN consonant-only alt, same-frame single-token difference, equal length/Hamming1. Return primary heard token, NEVER choose PLC or another meaning. Preserve URL/email/repeated/uniqueheard/correction/bio/PCPOC guards. No aliases, new helper/provider/state, tests edits, runtime/deploy/phase changes. Independent immutable baseline8FAIL16PASS. Exact negatives must pass. Report risks and deliberate bounded ceiling; no claim all ASR solved.",
+  "allowed_files": ["AI ADAM/src/session_speech_context.py"],
+  "context_files": [".ai-flow/RESUME79A_PLAN.md", "artifacts/session_context_20261018/review_resume79.py"],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [[1,10]],
+    ".ai-flow/PLAN.md": [[1,10]],
+    ".ai-flow/REVIEW.md": [[1,10]],
+    "AI ADAM/src/session_speech_context.py": [[650,785]]
+  },
+  "test_commands": [{
+    "cwd": ".",
+    "argv": ["D:/robot_service/AI ADAM/venv/Scripts/python.exe", "-X", "utf8", "-m", "pytest", "artifacts/session_context_20261018/review_resume79.py", "artifacts/session_context_20261018/review_resume78.py", "artifacts/session_context_20261018/review_resume76.py", "-k", "not transport", "-q", "--tb=short"],
+    "timeout_seconds": 60
+  }],
+  "max_rounds": 1,
+  "max_prompt_chars": 19000
+}

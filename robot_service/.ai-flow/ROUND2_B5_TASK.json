@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "task": "B5 narrow repairs. Existing failures are test fixture/API mistakes, do NOT change production domain_history semantics to satisfy them.\nTests: use real SessionManager.end_session(), not nonexistent reset_session(). After end assert old state's transcript empty, manager inactive, no old content in new recall; do not invent exact reset-response prose. _remember_verified_pair may append verified domain pairs twice, but must NOT change message_history or session_transcript: capture and assert those exact lists unchanged; domain length after two calls is +4 (bounded6), not+2. Ordinal safe fixture rejects 'câu hỏi 1', which is SECOND user turn: ordinal1 must be 'câu hỏi 0', ordinal2 None, ordinal3 'câu hỏi 2'. Replace fake expired-context test with REAL two early-return tests: 'thế còn hệ thống này?' gives context_resolver and exactly one user/assistant pair; 'tóm tắt lời em vừa nói' also gives context_resolver and one pair. Assert no provider call and correct response; no branch mocks needed.\nProduction narrow bug discovered: clean_voice_input removes embedded Adam, so 'tóm tắt lời Adam vừa nói' loses identity and becomes scope refusal. Immediately after cleaning, preserve original question ONLY when both existing _is_explicit_prior_words_reference(original) AND _is_bounded_self_reference_summary(original) match. All raw guards and subsequent verification remain unchanged. Do not globally change wake-word stripping or taxonomy. Add exact named-Adam self-reference test, both from_stt False/True, no antecedent asks clarification rather than out-of-scope; with verified antecedent preserve existing behavior. No injection/offtopic bypass.\nsession_speech_context.py: import Tuple used in annotation, add literal ponytail: prefix to bounded grammar comment. Do not change ordinal algorithm (it already counts before safety). Keep all prior tests.\nOnly small exact anchors, no whole-file rewrites.",
+  "allowed_files": [
+    "AI ADAM/src/assistant.py",
+    "AI ADAM/src/session_speech_context.py",
+    "AI ADAM/tests/test_round2_clarification_integration.py",
+    "AI ADAM/tests/test_round2_session_memory.py"
+  ],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    "AI ADAM/src/assistant.py": [
+      [
+        5425,
+        5465
+      ]
+    ],
+    "AI ADAM/src/session_speech_context.py": [
+      [
+        1,
+        67
+      ]
+    ],
+    "AI ADAM/tests/test_round2_clarification_integration.py": [
+      [
+        1,
+        128
+      ]
+    ],
+    "AI ADAM/tests/test_round2_session_memory.py": [
+      [
+        170,
+        203
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_round2_clarification_integration.py",
+        "tests/test_round2_session_memory.py",
+        "tests/test_round2_session_retention.py",
+        "tests/test_semantic_repair_and_memory.py",
+        "tests/test_video_concise_followup.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 240
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

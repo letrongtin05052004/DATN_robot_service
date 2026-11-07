@@ -1,0 +1,180 @@
+{
+  "robot": {
+    "x": 8.04639074677882,
+    "y": 10.565813553684606,
+    "z": -2.0978058701063397e-09,
+    "yaw_deg": 179.45946119919768
+  },
+  "proxy": [
+    12083.772,
+    17.477999999998378,
+    5.75,
+    11.95,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0
+  ],
+  "guard": {
+    "sim_s": 12083.3,
+    "limit_mps": 0.0,
+    "controller": "FollowPath",
+    "moving_tracks": 0,
+    "risk": [],
+    "frames": {
+      "received": 6318,
+      "processed": 6308,
+      "expired": 10
+    }
+  },
+  "lifecycle": {
+    "controller_server": "active",
+    "planner_server": "active",
+    "bt_navigator": "active",
+    "collision_monitor": "active"
+  },
+  "cmd_vel_publishers": [
+    "collision_monitor"
+  ],
+  "nodes": [
+    "adam_manual_room_test",
+    "robot_state_publisher",
+    "ros_gz_bridge",
+    "ekf_filter_node",
+    "transform_listener_impl_6548275a8280",
+    "map_server",
+    "amcl",
+    "lifecycle_manager_localization",
+    "adam_dynamic_speed_guard",
+    "controller_server",
+    "local_costmap",
+    "transform_listener_impl_5606e7c36a40",
+    "smoother_server",
+    "planner_server",
+    "global_costmap",
+    "transform_listener_impl_57e49bdbdb00",
+    "behavior_server",
+    "velocity_smoother",
+    "collision_monitor",
+    "bt_navigator",
+    "bt_navigator_navigate_to_pose_rclcpp_node",
+    "bt_navigator_navigate_through_poses_rclcpp_node",
+    "lifecycle_manager_mapping",
+    "rviz2_centered_navigation",
+    "transform_listener_impl_59f237c39f50",
+    "adam_dynamic_final_audit"
+  ],
+  "map_base_tf": 1,
+  "guard_fresh": true,
+  "static_models": [
+    {
+      "name": "adam_manual_random_31031_01",
+      "id": 877,
+      "xyz": [
+        -6.191,
+        10.668,
+        0.325
+      ]
+    },
+    {
+      "name": "adam_manual_random_31031_02",
+      "id": 881,
+      "xyz": [
+        1.403,
+        11.366,
+        0.325
+      ]
+    },
+    {
+      "name": "adam_manual_random_31031_03",
+      "id": 885,
+      "xyz": [
+        -11.426,
+        3.452,
+        0.325
+      ]
+    },
+    {
+      "name": "adam_manual_random_31031_04",
+      "id": 889,
+      "xyz": [
+        -10.72,
+        -7.452,
+        0.325
+      ]
+    },
+    {
+      "name": "adam_manual_random_31031_05",
+      "id": 893,
+      "xyz": [
+        -4.259,
+        -14.455,
+        0.325
+      ]
+    },
+    {
+      "name": "adam_manual_random_31031_06",
+      "id": 897,
+      "xyz": [
+        5.927,
+        -13.548,
+        0.325
+      ]
+    },
+    {
+      "name": "adam_manual_random_31031_07",
+      "id": 901,
+      "xyz": [
+        10.696,
+        2.627,
+        0.325
+      ]
+    },
+    {
+      "name": "adam_manual_random_31031_08",
+      "id": 905,
+      "xyz": [
+        11.393,
+        -4.382,
+        0.325
+      ]
+    },
+    {
+      "name": "adam_manual_random_31031_balcony_center",
+      "id": 909,
+      "xyz": [
+        2.5,
+        -14.0,
+        0.325
+      ]
+    },
+    {
+      "name": "adam_manual_random_31031_ptn_co_dien_tu_block",
+      "id": 929,
+      "xyz": [
+        -11.035,
+        8.5,
+        0.325
+      ]
+    }
+  ],
+  "dynamic_models": [
+    "adam_dynamic_crossing"
+  ],
+  "world_sha256": "f6f66732e72c0b6b853131f8ee6167d6a92f45063791270a79e32473ffc4f45a",
+  "checks": {
+    "ten_static": true,
+    "demo_paused": true,
+    "demo_no_contact": true,
+    "sole_cmd_vel": true,
+    "nav_active": true,
+    "one_guard": true,
+    "no_slam": true,
+    "tf": 1,
+    "guard_fresh": true,
+    "world_unchanged": true
+  },
+  "status": "PASS"
+}

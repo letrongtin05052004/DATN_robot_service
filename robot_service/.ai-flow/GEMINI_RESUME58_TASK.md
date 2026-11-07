@@ -1,0 +1,7 @@
+# Gemini repair58 — read-only review
+
+User yêu cầu GPT/DeepSeek/Gemini review phản biện, logic và loa–mic thật; Pi175, playback0.6. DeepSeek đã kết thúc, backend dừng. Review chỉ đọc app/test; chỉ được ghi `.ai-flow/GEMINI_RESUME58_REVIEW.md`. Tối đa7toolcalls, không dò toàn repo, không view_file(metadata only): dùng run_command Get-Content -Encoding UTF8 với range.
+
+Đọc `AI ADAM/src/session_speech_context.py` lines250–375; `AI ADAM/src/assistant.py` lines137–250; toàn `AI ADAM/tests/test_academic_context_generalization_20261017.py`. Hai nguyên nhân: rawpoc + same-framebio-c alternatives từng bị bỏ -> đoánPLC; curriculum từng hardcodePLC, sau đó co hoc quá rộng -> robot tự học thành chươngtrìnhIUH. Hiện sửa exact prefix/suffixalignment trả primaryspan, grammar academic subject/explicitIUH hoặc subjectless fullmatch. Không mappingglobalpocPLC. Test backend clean envelope realrepair pending, 4corrections fullintent+rawarchive, no mockedsemanticrepair. Guards/source/timers/voice/VAD khôngđổi.
+
+Phản biện bằng 3counterexamples mới (negative/positive), chạy read-only purefunctions nếu cần. Python đúng `D:/robot_service/AI ADAM/venv/Scripts/python.exe` (KHÔNG .venv). Cwd AI ADAM. Không test toàn bộ, GPT đang chạy fullsuite. Có thể chạy riêng newtest nếu cần. Không sửa app/test hoặc weakercriteria. Report PASS/CHANGES_REQUIRED phạmvisource, findings exactfile/line/repro. Không coi sourcePASS là physicalPASS. Không claim100%mọitìnhhuống. Return concise Vietnamese.

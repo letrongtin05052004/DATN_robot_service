@@ -1,0 +1,71 @@
+{
+  "cases": [
+    {
+      "case": "opposing",
+      "status": "FAIL",
+      "initial_home": {
+        "test_id": 1,
+        "destination_id": "home",
+        "destination": "Trạm xuất phát Homing",
+        "nav2_status": "SUCCEEDED",
+        "measurement_valid": true,
+        "measurement_note": "SETTLED_GAZEBO",
+        "target_x_cm": 800.0,
+        "target_y_cm": 1050.0,
+        "target_z_cm": 0.0,
+        "target_yaw_deg": 179.9998479605043,
+        "actual_x_cm": 797.736601896132,
+        "actual_y_cm": 1054.34508274456,
+        "actual_z_cm": -2.097806722391818e-07,
+        "actual_yaw_deg": 179.28500414720142,
+        "dx_cm": -2.263398103867953,
+        "dy_cm": 4.345082744559825,
+        "dz_cm": -2.097806722391818e-07,
+        "xy_cm": 4.899256579692942,
+        "yaw_error_deg": -0.7148438133028654,
+        "axis_15_pass": true,
+        "started_wall": "2026-10-31T19:40:39.181+07:00",
+        "finished_wall": "2026-10-31T19:40:40.281+07:00",
+        "started_sim_s": 25223.457000000002,
+        "measured_sim_s": 25224.443,
+        "gazebo_age_wall_s": 0.017031151997798588,
+        "recoveries": 0,
+        "error_code": 0,
+        "error_msg": "",
+        "cancel_reason": "",
+        "origin": "manual",
+        "return_trigger_test_id": null,
+        "accuracy_result": "DAT"
+      },
+      "error": "RuntimeError('Conservative clearance below 2cm; abort encounter')",
+      "metrics": {
+        "samples": 216,
+        "min_conservative_footprint_clearance_m": 0.019098603677857706,
+        "max_sample_gap_sim_s": 0.10199999999895226,
+        "stationary_near_obstacle_sim_s": 1.3729999999995925,
+        "min_measured_speed_near_mps": 2.920137479262355e-10,
+        "max_measured_speed_mps": 0.49223288195265535,
+        "proxy_travel_m": 3.401010499723438,
+        "contact_sensor_available": true,
+        "robot_contact_samples": 0,
+        "perception": {
+          "scan_messages": 201,
+          "scan_hits_total": 2508,
+          "scan_hits_max": 47,
+          "global_hits_max": 202,
+          "local_hits_max": 208
+        },
+        "clearance_pass": false,
+        "perception_pass": true,
+        "predictive_limit_messages": 84,
+        "mppi_selection_messages": 0,
+        "robot_contact_steps": 0,
+        "max_robot_interpolation_bracket_s": 0.0650000000023283,
+        "scan_tf_processing_fraction": 1.0
+      }
+    }
+  ],
+  "session": "docs/avoidance_repair_20261031/opposing16/sessions/20261031_194032_776537",
+  "static_scene_unchanged": true,
+  "all_pass": false
+}

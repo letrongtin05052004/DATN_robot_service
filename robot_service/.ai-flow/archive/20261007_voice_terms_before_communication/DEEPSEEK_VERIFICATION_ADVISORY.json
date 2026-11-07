@@ -1,0 +1,59 @@
+{
+  "status": "success",
+  "request_id": "dd009491-d4fd-4e27-b246-160296ca9532",
+  "model": "deepseek-flash",
+  "result": {
+    "summary": "Subtitle guard dùng validate_vietnamese_text trên cụm ngắn như \"Dạ\" thất bại vì thiếu dấu/tín hiệu Việt (insufficient_vietnamese_signal), khiến tablet hiện câu xin lỗi trong ~1s dù wake ACK đã phát. Cần nới guard cho các utterance ACK ngắn mà không phá trust boundary.",
+    "evidence": [
+      "logger subtitle blocked insufficient_vietnamese_signal cho prefix ngắn `Dạ`",
+      "ws_server.py import: from src.language_policy import validate_vietnamese_text, OUTPUT_LANGUAGE_FALLBACK",
+      "language_policy._VI_FUNCTION_WORDS gồm token không dấu (\"da\", \"em\", \"xin\", \"chao\") nhưng khó khớp token 1 từ \"Dạ\" sau fold"
+    ],
+    "risks": [
+      "Nới lỏng guard cho chuỗi ngắn có thể mở đường cho subtitle ngoại ngữ/không hợp lệ (vi phạm OUTPUT trust boundary).",
+      "Ngưỡng độ dài/token khác nhau giữa INPUT và OUTPUT validation có thể làm hành vi không nhất quán.",
+      "Fallback OUTPUT_LANGUAGE_FALLBACK chính là câu xin lỗi gây nhấp nháy UI 1s; nếu guard tiếp tục chặn ACK, triệu chứng lặp lại."
+    ],
+    "suggested_checks": [
+      "Viết unit test: validate_vietnamese_text(\"Dạ\") và các ACK ngắn (\"Vâng\", \"Dạ vâng ạ\", \"Ừ\") phải allowed=True, reason không phải insufficient_vietnamese_signal.",
+      "Test phản hồi: text ngắn ngoại ngữ (\"ok\", \"hello\", \"yes\") vẫn phải bị chặn để giữ trust boundary.",
+      "Chạy live wake trên Pi và xác nhận tablet không hiện OUTPUT_LANGUAGE_FALLBACK trong 1s đầu; kiểm tra log không còn insufficient_vietnamese_signal cho ACK."
+    ],
+    "confidence": "medium"
+  },
+  "finish_reason": "stop",
+  "usage": {
+    "prompt_tokens": 4759,
+    "completion_tokens": 490,
+    "total_tokens": 5249,
+    "prompt_cache_hit_tokens": 128,
+    "prompt_cache_miss_tokens": 4631,
+    "reasoning_tokens": 0
+  },
+  "truncations": [
+    {
+      "file": "AI ADAM/src/ws_server.py",
+      "target": "AI ADAM/src/ws_server.py",
+      "original_chars": 13065,
+      "included_chars": 4600,
+      "truncated": true
+    },
+    {
+      "file": "AI ADAM/src/language_policy.py",
+      "target": "AI ADAM/src/language_policy.py",
+      "original_chars": 14440,
+      "included_chars": 4600,
+      "truncated": true
+    },
+    {
+      "file": "AI ADAM/robot_backend.py",
+      "target": "AI ADAM/robot_backend.py",
+      "original_chars": 83377,
+      "included_chars": 4563,
+      "truncated": true
+    }
+  ],
+  "advisory_stage": "verification",
+  "mode": "live",
+  "generated_at_utc": "2026-10-06T16:23:31.8408293Z"
+}

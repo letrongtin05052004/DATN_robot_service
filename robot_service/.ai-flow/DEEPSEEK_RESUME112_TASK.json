@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "task": "repair112 exactminimal helperfix per RESUME112_PLAN. Prior111failedcompile duplicated namedcontext; actualcode doesn'tmatchreport. Apply specifiedwordregex precisely, deleteunusedconstants, onecontextgroup, fullmatchsubject<=40. No applicationotherfiles.",
+  "allowed_files": [
+    "AI ADAM/src/session_speech_context.py"
+  ],
+  "context_files": [
+    ".ai-flow/RESUME112_PLAN.md",
+    "artifacts/session_context_20261018/review_subject110.py"
+  ],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        10
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        14
+      ]
+    ],
+    ".ai-flow/REVIEW.md": [
+      [
+        1,
+        10
+      ]
+    ],
+    "AI ADAM/src/session_speech_context.py": [
+      [
+        808,
+        832
+      ],
+      [
+        902,
+        978
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "../artifacts/session_context_20261018/review_subject110.py",
+        "../artifacts/session_context_20261018/review_mixed107.py",
+        "../artifacts/session_context_20261018/review_context109.py",
+        "tests/test_asr_correction_confirmation_20261017.py",
+        "tests/test_unknown_correction_and_user_recall_20261017.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 120
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

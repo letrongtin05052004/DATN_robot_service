@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "task": "repair149 instrumentation only. Existing module uses print, not safe_print. Immediately after state.last_resolved_query = resolution.resolved_query, add if from_stt: print(f\"[QUERY RESOLUTION] session_id={state.session_id!r} raw_stt={raw_cleaned_question!r} resolved_query={resolution.resolved_query!r} reason={((self._stt_correction_audit or {}).get('reason') or 'direct')!r}\", flush=True). Exact prefix and repr values required. Do not move early returns or change any existing behavior/state/provider/API/TTS/query/metadata. Raw and history already logged; no secrets. Backend OFF. Tests read-only. Baseline 2 failures missing evidence,3 pass. Keep smallest diff, assistant only. Review plan and tests before edit. Report actual tests.",
+  "allowed_files": ["AI ADAM/src/assistant.py"],
+  "context_files": [".ai-flow/RESUME149_PLAN.md", "artifacts/session_context_20261018/review_resolution149.py"],
+  "file_excerpts": {".ai-flow/REQUEST.md": [[1,8]], ".ai-flow/PLAN.md": [[1,12]], ".ai-flow/REVIEW.md": [[1,12]], "AI ADAM/src/assistant.py": [[6335,6380]]},
+  "test_commands": [{"cwd": "AI ADAM", "argv": ["D:/robot_service/AI ADAM/venv/Scripts/python.exe", "-X", "utf8", "-m", "pytest", "../artifacts/session_context_20261018/review_resolution149.py", "../artifacts/session_context_20261018/review_neutral139.py", "../artifacts/session_context_20261018/review_subject147.py", "tests/test_asr_correction_confirmation_20261017.py", "tests/test_asr_correction_confirmation_transport_20261017.py", "-q", "--tb=short"], "timeout_seconds": 120}],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

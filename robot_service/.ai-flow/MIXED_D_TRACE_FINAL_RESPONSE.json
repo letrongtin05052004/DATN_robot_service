@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "summary": "D trace final + integration repair (camera_server.py, ws_server.py, test_subtitle_trace.py): WS _log_ws_trace thêm event_mono/event_wall chốt per-client trong finally của _send_to_client (no_clients lấy mốc ngay tại chỗ); camera ACK log khôi phục đúng legacy prefix '[Avatar MQTT] Pi ACK: msg_id=<id> status=<status>' với ID không quote + sanitize allowlist [A-Za-z0-9_-]{1,128} (sai -> '<invalid-id>', không khớp regex collector cũ, không chèn newline) và status 4 giá trị đã biết (khác -> unknown), rồi mới append recv_mono/recv_wall để tools/e2e_la1_acoustic_run.py:179 và ACK_RE trong tools/e2e_la1_evidence.py:44 vẫn parse được; thêm test gọi đúng on_message lồng trong run_camera qua client MQTT giả + _RUNNING=False.",
+  "batch": "MIXED_D_TRACE_FINAL",
+  "mode": "response_only_not_applied",
+  "allowed_files": [
+    "AI ADAM/src/camera_server.py",
+    "AI ADAM/src/ws_server.py",
+    "AI ADAM/tests/test_subtitle_trace.py"
+  ],
+  "edits": [
+    {
+      "path": "AI ADAM/src/camera_server.py",
+      "operation": "replace",
+      "old_text": "def _trace_id(value: Any) -> str:\n    \"\"\"repr + cắt ngắn ID cho log: chống log injection, không lộ payload/text.\"\"\"\n    try:\n        text = value if isinstance(value, str) else str(value)\n    except Exception:\n        text = \"<unprintable>\"\n    return repr(text[:64])",
+      "new_text": "def _trace_id(value: Any) -> str:\n    \"\"\"repr + cắt ngắn ID cho log: chống log injection, không lộ payload/text.\"\"\"\n    try:\n        text = value if isinstance(value, str) else str(value)\n    except Exception:\n        text = \"<unprintable>\"\n    return repr(text[:64])\n\n\n# ID/status cho dòng log ACK legacy mà tools/e2e_la1_*.py parse bằng regex.\n_ACK_LOG_ID_ALLOWED = frozenset(\n    \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-\"\n)\n_ACK_LOG_STATUSES = (\"queued\", \"playing\", \"played\", \"failed\")\n\n\ndef _ack_log_id(value) -> str:\n    \"\"\"ID an toàn cho log collector: chỉ [A-Za-z0-9_-]{1,128}.\n\n    Sai/không phải str -> '<invalid-id>': chứa '>' '<' nên không khớp regex\n    legacy của collector (id chỉ gồm chữ, số, gạch) và không thể chèn newline\n    để giả dòng 'played'.\n    \"\"\"\n    text = value if isinstance(value, str) else \"\"\n    if 1 <= len(text) <= 128 and all(ch in _ACK_LOG_ID_ALLOWED for ch in text):\n        return text\n    return \"<invalid-id>\"\n\n\ndef _ack_log_status(value) -> str:\n    \"\"\"Status chỉ nhận 4 giá trị đã biết; khác -> 'unknown' (không chèn text lạ).\"\"\"\n    text = value if isinstance(value, str) else \"\"\n    return text if text in _ACK_LOG_STATUSES else \"unknown\""
+    },
+    {
+      "path": "AI ADAM/src/camera_server.py",
+      "operation": "replace",
+      "old_text": "                        safe_print(\n                            f\"[Avatar MQTT] Pi ACK recv_mono={ack_recv_mono:.3f} \"\n                            f\"recv_wall={ack_recv_wall:.3f} \"\n                            f\"msg_id={_trace_id(msg_id)} status={_trace_id(st)}\"\n                        )",
+      "new_text": "                        # Giữ nguyên prefix legacy 'Pi ACK: msg_id=<id> status=<status>'\n                        # (ID không quote) cho collector cũ, rồi mới thêm mốc thời gian.\n                        safe_print(\n                            f\"[Avatar MQTT] Pi ACK: msg_id={_ack_log_id(msg_id)} \"\n                            f\"status={_ack_log_status(st)} \"\n                            f\"recv_mono={ack_recv_mono:.3f} recv_wall={ack_recv_wall:.3f}\"\n                        )"
+    },
+    {
+      "path": "AI ADAM/src/ws_server.py",
+      "operation": "replace",
+      "old_text": "def _log_ws_trace(msg_id, queue_ms, lock_wait_ms, send_ms, outcome) -> None:\n    def _fmt(v):\n        return \"None\" if v is None else f\"{v:.2f}\"\n    safe_print(\n        f\"[WS Trace] msg_id={_trace_id(msg_id)} outcome={outcome} \"\n        f\"queue_ms={_fmt(queue_ms)} lock_wait_ms={_fmt(lock_wait_ms)} \"\n        f\"send_ms={_fmt(send_ms)}\"\n    )",
+      "new_text": "def _log_ws_trace(msg_id, queue_ms, lock_wait_ms, send_ms, outcome, event_mono=None, event_wall=None) -> None:\n    def _fmt(v):\n        return \"None\" if v is None else f\"{v:.2f}\"\n\n    def _stamp(v):\n        return \"None\" if v is None else f\"{v:.3f}\"\n\n    safe_print(\n        f\"[WS Trace] msg_id={_trace_id(msg_id)} outcome={outcome} \"\n        f\"queue_ms={_fmt(queue_ms)} lock_wait_ms={_fmt(lock_wait_ms)} \"\n        f\"send_ms={_fmt(send_ms)} event_mono={_stamp(event_mono)} \"\n        f\"event_wall={_stamp(event_wall)}\"\n    )"
+    },
+    {
+      "path": "AI ADAM/src/ws_server.py",
+      "operation": "replace",
+      "old_text": "            try:\n                await asyncio.wait_for(ws.close(), timeout=0.5)\n            except Exception:\n                pass",
+      "new_text": "            try:\n                await asyncio.wait_for(ws.close(), timeout=0.5)\n            except Exception:\n                pass\n        finally:\n            # Mốc thật của client này, chốt ngay lúc gửi xong/lỗi (không lấy sau gather)\n            # nên peer chậm không kéo lệch log của peer nhanh.\n            if trace is not None:\n                trace[\"event_mono\"] = time.monotonic()\n                trace[\"event_wall\"] = time.time()"
+    },
+    {
+      "path": "AI ADAM/src/ws_server.py",
+      "operation": "replace",
+      "old_text": "                _log_ws_trace(msg_id, queue_ms, None, None, \"no_clients\")",
+      "new_text": "                _log_ws_trace(msg_id, queue_ms, None, None, \"no_clients\", time.monotonic(), time.time())"
+    },
+    {
+      "path": "AI ADAM/src/ws_server.py",
+      "operation": "replace",
+      "old_text": "                _log_ws_trace(\n                    t.get(\"msg_id\"),\n                    t.get(\"queue_ms\"),\n                    t.get(\"lock_wait_ms\"),\n                    t.get(\"send_ms\"),\n                    t.get(\"outcome\", \"unknown\"),\n                )",
+      "new_text": "                _log_ws_trace(\n                    t.get(\"msg_id\"),\n                    t.get(\"queue_ms\"),\n                    t.get(\"lock_wait_ms\"),\n                    t.get(\"send_ms\"),\n                    t.get(\"outcome\", \"unknown\"),\n                    t.get(\"event_mono\"),\n                    t.get(\"event_wall\"),\n                )"
+    },
+    {
+      "path": "AI ADAM/tests/test_subtitle_trace.py",
+      "operation": "replace",
+      "old_text": "def test_broadcast_sync_passes_queued_mono_and_msg_id(monkeypatch):",
+      "new_text": "def test_send_to_client_records_real_event_stamps(monkeypatch):\n    srv = ws_server.RobotWebSocketServer()\n    ws = FakeWS(\"ok\")\n    srv._clients.add(ws)\n    monkeypatch.setattr(\n        ws_server, \"time\", FakeClock([10.0, 11.0, 12.0, 13.0, 14.0, 15.0], [500.0, 501.0])\n    )\n    trace = {\"msg_id\": \"m6\"}\n\n    asyncio.run(srv._send_to_client(ws, \"m\", trace=trace))\n\n    assert trace[\"outcome\"] == \"sent\"\n    assert trace[\"event_mono\"] == 13.0  # chốt trong _send_to_client, ngay sau khi send xong\n    assert trace[\"event_wall\"] == 500.0\n\n\ndef test_send_to_client_records_event_stamps_on_failure(monkeypatch):\n    srv = ws_server.RobotWebSocketServer()\n    ws = FakeWS(\"bad\", fail=True)\n    srv._clients.add(ws)\n    monkeypatch.setattr(\n        ws_server, \"time\", FakeClock([10.0, 11.0, 12.0, 13.0, 14.0, 15.0], [500.0, 501.0])\n    )\n    trace = {\"msg_id\": \"m7\"}\n\n    asyncio.run(srv._send_to_client(ws, \"m\", trace=trace))\n\n    assert trace[\"outcome\"] == \"failure\"\n    assert trace[\"event_mono\"] == 13.0\n    assert trace[\"event_wall\"] == 500.0\n    assert ws not in srv._clients\n\n\ndef test_broadcast_async_event_stamps_per_client_including_failure(monkeypatch, capsys):\n    srv = ws_server.RobotWebSocketServer()\n    ok, bad = FakeWS(\"ok\"), FakeWS(\"bad\", fail=True)\n    srv._clients.update({ok, bad})\n    monkeypatch.setattr(\n        ws_server,\n        \"time\",\n        FakeClock(\n            [100.0] + [200.0 + 0.1 * i for i in range(12)],\n            [1000.0 + i for i in range(4)],\n        ),\n    )\n\n    asyncio.run(srv._broadcast_async(\"m\", queued_mono=100.0, msg_id=\"m8\"))\n    out = capsys.readouterr().out\n    lines = [line for line in out.splitlines() if \"[WS Trace]\" in line]\n\n    assert len(lines) == 2\n    assert any(\"outcome=sent\" in line for line in lines)\n    assert any(\"outcome=failure\" in line for line in lines)\n    for line in lines:\n        assert \"event_mono=None\" not in line, line\n        assert \"event_wall=None\" not in line, line\n    # Mỗi client có mốc wall riêng tại thời điểm gửi xong/lỗi, không dùng chung mốc sau gather.\n    walls = {tok for tok in out.split() if tok.startswith(\"event_wall=\")}\n    assert len(walls) == 2, out\n\n\ndef test_broadcast_sync_passes_queued_mono_and_msg_id(monkeypatch):"
+    },
+    {
+      "path": "AI ADAM/tests/test_subtitle_trace.py",
+      "operation": "replace",
+      "old_text": "    captured.clear()\n    srv.broadcast_sync({\"type\": \"emotion\", \"emotion\": \"happy\"})\n    assert captured[\"msg_id\"] is None\n    assert captured[\"queued_mono\"] is None",
+      "new_text": "    captured.clear()\n    srv.broadcast_sync({\"type\": \"emotion\", \"emotion\": \"happy\"})\n    assert captured[\"msg_id\"] is None\n    assert captured[\"queued_mono\"] is None\n\n\ndef _run_on_message(monkeypatch, capsys, payload):\n    \"\"\"Gọi đúng on_message lồng trong run_camera qua client MQTT giả (_RUNNING=False).\"\"\"\n    import json\n\n    class FakeClient:\n        instances = []\n\n        def __init__(self, **kwargs):\n            self.on_message = None\n            FakeClient.instances.append(self)\n\n        def connect(self, *args, **kwargs):\n            return None\n\n        def loop_start(self):\n            return None\n\n        def loop_stop(self):\n            return None\n\n        def disconnect(self):\n            return None\n\n    class FakeMqtt:\n        Client = FakeClient\n\n    saved_state = dict(cs.STATE)\n    monkeypatch.setattr(cs, \"mqtt\", FakeMqtt)\n    monkeypatch.setattr(cs, \"_RUNNING\", False)\n    try:\n        cs.run_camera()\n        client = FakeClient.instances[-1]\n        topic = getattr(cs.config, \"MQTT_AUDIO_ACK_TOPIC\", \"robot/audio/ack\")\n        msg = type(\n            \"Msg\", (),\n            {\"topic\": topic, \"payload\": json.dumps(payload).encode(\"utf-8\")},\n        )()\n        client.on_message(client, None, msg)\n    finally:\n        cs.STATE.update(saved_state)\n    return capsys.readouterr().out\n\n\ndef test_on_message_ack_keeps_legacy_collector_contract(monkeypatch, capsys):\n    import re\n\n    out = _run_on_message(\n        monkeypatch, capsys,\n        {\"message_id\": \"m-1\", \"status\": \"played\", \"duration_ms\": 500},\n    )\n\n    # Regex y nguyên collector: tools/e2e_la1_acoustic_run.py (played) và ACK_RE trong\n    # tools/e2e_la1_evidence.py -> ID phải KHÔNG quote và theo sau là ' status='.\n    assert re.findall(r\"Pi ACK: msg_id=([A-Za-z0-9_-]+) status=played\", out) == [\"m-1\"], out\n    match = re.search(r\"Pi ACK:\\s*msg_id=(\\S+)\\s+status=(\\w+)\", out)\n    assert match and match.groups() == (\"m-1\", \"played\"), out\n    assert \"msg_id='m-1'\" not in out\n    assert \"recv_mono=\" in out and \"recv_wall=\" in out\n\n\ndef test_on_message_ack_rejects_invalid_id_and_status_injection(monkeypatch, capsys):\n    import re\n\n    out = _run_on_message(\n        monkeypatch, capsys,\n        {\n            \"message_id\": \"x\\n[Avatar MQTT] Pi ACK: msg_id=forged status=played\",\n            \"status\": \"PLAYED\",\n        },\n    )\n\n    assert re.findall(r\"Pi ACK: msg_id=([A-Za-z0-9_-]+) status=played\", out) == [], out\n    assert \"<invalid-id>\" in out\n    assert \"status=unknown\" in out\n    assert \"forged\" not in out\n    assert out.count(\"Pi ACK\") == 1, out"
+    }
+  ],
+  "notes": [
+    "Ownership mở rộng đúng yêu cầu: camera_server.py + ws_server.py + tests/test_subtitle_trace.py; không sửa tools/collector, không đổi history.",
+    "Legacy line khôi phục: '[Avatar MQTT] Pi ACK: msg_id=m-1 status=played recv_mono=... recv_wall=...' — giữ cả recv_mono/recv_wall, không xoá timing.",
+    "ID sanitize không cần import mới (camera_server.py không import re): frozenset [A-Za-z0-9_-]{1,128}; sai -> '<invalid-id>' nên không khớp regex id của collector cũ và không thể chèn newline.",
+    "Status chỉ queued/playing/played/failed, khác -> unknown. Docstring không chứa escape \\w nên không còn SyntaxWarning.",
+    "Test assert theo đúng allowlist collector (id chữ/số/gạch) và case injection không tạo dòng played giả.",
+    "Chưa chạy pytest, chưa apply app; Codex chạy guarded executor."
+  ]
+}

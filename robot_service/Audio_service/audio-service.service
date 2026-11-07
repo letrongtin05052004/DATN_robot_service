@@ -1,0 +1,18 @@
+[Unit]
+Description=Audio Service for Raspberry Pi 5 (INMP441 & MAX98357A)
+After=sound.target alsa-mic-init.service mosquitto.service
+Requires=alsa-mic-init.service mosquitto.service
+StartLimitIntervalSec=60s
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=pi5
+WorkingDirectory=/home/pi5/Audio_service
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /home/pi5/Audio_service/main.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

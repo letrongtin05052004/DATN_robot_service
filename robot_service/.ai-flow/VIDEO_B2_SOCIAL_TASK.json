@@ -1,0 +1,14 @@
+{
+  "version":1,
+  "task":"USER_VIDEO_PLAN B2b minimal robot_backend.py social followup suppression. Existing social followup adds two sentences after model honors explicit 2-3 sentences. Add one narrow condition to existing followup gate using normalize_text(cleaned_question) (already imported): skip social boilerplate for explicit ngắn/ngắn gọn/súc tích/tóm tắt/chốt/kết luận or numeric/Vietnamese count sentence request e.g. 2-3 câu, hai đến ba câu. IMPORTANT use word-boundary regex, NEVER substring ngan in nganh, chot in ordinary product names. Preserve model answer intact, all existing affect/error/delivery/interrupt/face policy and no global emotion/timer changes. New test_video_concise_followup.py exercise real RobotBackendService.process_question, reuse fixture SocialFollowupIntegrationTests from test_social_followup_integration or minimal subclass without duplicating existing tests, fake clock controlled; sustained happy face and valid audio scenario would normally trigger, assert NO followup publication/subtitle for short request; ordinary question including nganh still triggers. Do not change provider, protocol, gain, Vision, source policy, unrelated source. Structured edits only, no runtime/audio/dependencies.",
+  "allowed_files":["AI ADAM/robot_backend.py","AI ADAM/tests/test_video_concise_followup.py"],
+  "context_files":["artifacts/user_video_review_20261015/fixture_api.md"],
+  "file_excerpts":{
+    ".ai-flow/REQUEST.md":[[1,5]],
+    ".ai-flow/PLAN.md":[[1,5]],
+    "AI ADAM/robot_backend.py":[[175,190],[1085,1095],[1855,1920]]
+  },
+  "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_video_concise_followup.py","tests/test_social_followup_integration.py","-q","--tb=short"],"timeout_seconds":240}],
+  "max_rounds":2,
+  "max_prompt_chars":28000
+}

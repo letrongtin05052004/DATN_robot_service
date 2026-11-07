@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "task": "Make only three small integrity repairs in assistant.py.\n1. In _remember_verified_pair, delete the entire block that directly appends user/assistant to message_history. Keep domain_history updates. Actual emitted messages are already recorded by add_message or _record_and_yield_text; current sync duplicates them and invents resolved user turns. Update docstring accordingly.\n2. Two early return branches in stream_answer (technical_ellipsis without verified antecedent; unverified bounded self-reference) currently emit assistant response without recording user. Add exactly ONE session_manager.add_message('user', raw original question appropriate to that branch) before _record_and_yield_text. Do not change guard order or other paths.\n3. Local archive recall prefix currently depends on from_stt, so typed 'Adam vừa hỏi gì' gets wrong role. Choose assistant prefix when original recall_query explicitly refers to Adam (including future ordinal recall); otherwise user prefix. Do not use from_stt to infer role. Canonicalize before recording and yielding.\nDo not touch tests in this batch. Next batch adds archive middle-turn recall tests. Existing memory, voice, semantic and video tests must pass. Small unique replacement anchors only.",
+  "allowed_files": [
+    "AI ADAM/src/assistant.py"
+  ],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    "AI ADAM/src/assistant.py": [
+      [
+        1820,
+        1880
+      ],
+      [
+        5570,
+        5665
+      ],
+      [
+        5730,
+        5785
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_round2_clarification_integration.py",
+        "tests/test_round2_session_memory.py",
+        "tests/test_round2_session_retention.py",
+        "tests/test_semantic_repair_and_memory.py",
+        "tests/test_video_concise_followup.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 240
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

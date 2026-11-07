@@ -1,0 +1,177 @@
+--- outputs/dynamic_avoidance_20261102/implementation/latest_plan_before_audit.py
++++ scripts/test_dynamic_navigation.py
+@@ -317,14 +317,26 @@
+     return out
+ 
+ 
+-def speed_audit(rows,path,events=(),restart_grace=0.):
++def speed_audit(rows,path,events=(),restart_grace=0.,plans=()):
+     """Phase-labelled speed audit; only start/goal/brake/turn are exemptions."""
+     failures=[];heading_ok=False;coverage=[];samples=[];phases={}
+     def add(name):
+         if name not in failures:failures.append(name)
+-    if not rows or len(path or [])<2:return {'pass':False,'failures':['data'],'straight_pass':False,'straight_longest_s':0.,'samples':[],'phases':{}}
++    plan_mode=plans!=()  # Empty tuple preserves legacy; [] opts in with missing plans.
++    if plan_mode and not isinstance(plans,(list,tuple)):add('speed_data');plans=[]
++    if not rows or (not plan_mode and len(path or [])<2):return {'pass':False,'failures':['data'],'straight_pass':False,'straight_longest_s':0.,'samples':[],'phases':{}}
+     if isinstance(restart_grace,bool) or not isinstance(restart_grace,(int,float)) or not math.isfinite(restart_grace) or not 0<=restart_grace<=1.5:
+         return {'pass':False,'failures':['restart_grace'],'straight_pass':False,'straight_longest_s':0.,'samples':[],'phases':{}}
++    plan_events=[]
++    if plan_mode:
++        for index,p in enumerate(plans or []):
++            if not isinstance(p,dict):add('speed_data');continue
++            times=(p.get('sim_seconds'),p.get('header_sim_s'))
++            if any(isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) or v<0 for v in times):add('speed_data');continue
++            if p.get('frame') not in ('map','/map'):continue
++            points=p.get('points')
++            if not isinstance(points,(list,tuple)) or len(points)<2 or any(not isinstance(q,(list,tuple)) or len(q)<2 or any(isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) for v in q[:2]) for q in points):add('speed_data');continue
++            plan_events.append((p['sim_seconds'],index,dict(p,index=p.get('index',index))))
+     last_actual_turn=None
+     events=list(events or [])
+     brake_events=[e for e in events if e.get('kind') in ('brake','collision','collision_monitor')]
+@@ -348,7 +360,13 @@
+     if not valid:return {'pass':False,'failures':failures,'straight_pass':False,'straight_longest_s':0.,'samples':[],'phases':{}}
+     start=valid[0][1]+1.5
+     for r,t,v,x,y,yaw,goal in valid:
+-        reasons=[];ref=_path_ref(path,x,y);geometry=_straight_geometry(path,ref)
++        reasons=[];matched=None;active_path=path
++        if plan_mode:
++            eligible=[(receipt,index,p) for receipt,index,p in plan_events if receipt<=t and p['header_sim_s']<=t and isinstance(r.get('phase'),str) and r['phase'] and p.get('phase')==r['phase']]
++            matched=max(eligible,key=lambda item:item[:2],default=(None,None,None))[2]
++            active_path=matched['points'] if matched else []
++        ref=_path_ref(active_path,x,y);geometry=_straight_geometry(active_path,ref)
++        if plan_mode and ref is None and t>=start:add('speed_data')
+         aligned=ref is not None and ref[0]<=.05**2 and geometry is not None and geometry[0]<=.05 and abs(math.remainder(yaw-geometry[1],2*math.pi))<=.1
+         heading_ok=heading_ok or aligned
+         start_exc=t<start;goal_exc=goal<=.6;brake=any(active(e,t) for e in brake_events)
+@@ -373,6 +391,7 @@
+         if aligned and not exempt and not conflict:coverage.append(t)
+         phases[phase]=phases.get(phase,0)+1
+         samples.append({'sim_s':t,'speed_mps':v,'phase':phase,'reasons':reasons})
++        if plan_mode:samples[-1].update(plan_index=matched.get('index') if matched else None,plan_receipt_sim_s=matched['sim_seconds'] if matched else None,plan_header_sim_s=matched['header_sim_s'] if matched else None)
+     if not heading_ok:add('heading')
+     longest=0.;begin=None;last=None
+     for t in coverage:
+--- outputs/dynamic_avoidance_20261102/implementation/latest_plan_before_tests.py
++++ tests/check_dynamic_scenarios.py
+@@ -1198,5 +1198,61 @@
+    for row in rows:row.update(speed_mps=.55,nav_v=.55,nav_w=0.,angular_speed_rps=0.)
+    self.assertFalse(speed_audit(rows,[(0.,0.),(20.,0.)],restart_grace=value)['pass'])
+ 
++class LatestPlanSpeedAudit(unittest.TestCase):
++ def rows(self):
++  return [dict(r,phase='home') for r in SpeedAudit().rows()]
++ def plan(self,index,receipt,header,y=0.,phase='home',frame='map'):
++  return dict(index=index,sim_seconds=receipt,header_sim_s=header,phase=phase,frame=frame,points=[(0.,y),(20.,y)])
++ def test_lower_first_path_upper_replan(self):
++  rows=self.rows()
++  for r in rows:
++   if r['sim_s']>=4.:r['y']=1.
++  plans=[self.plan(0,0.,0.),self.plan(1,4.,4.,1.)]
++  audit=speed_audit(rows,[],plans=plans)
++  self.assertTrue(audit['pass'],audit['failures'])
++  self.assertEqual(audit['samples'][39]['plan_index'],0)
++  self.assertEqual(audit['samples'][40]['plan_index'],1)
++  self.assertEqual(audit['samples'][40]['plan_header_sim_s'],4.)
++ def test_future_and_other_leg_plans_not_selected(self):
++  plans=[self.plan(0,0.,0.),self.plan(1,3.,6.,1.),self.plan(2,10.,0.,1.),self.plan(3,3.,3.,1.,phase='outbound'),self.plan(4,3.,3.,1.,frame='odom')]
++  audit=speed_audit(self.rows(),[],plans=plans)
++  self.assertEqual(audit['samples'][40]['plan_index'],0)
++  self.assertEqual(audit['samples'][60]['plan_index'],1)
++ def test_receipt_order_and_equal_receipt_latest_observed(self):
++  plans=[self.plan(2,2.,1.,1.),self.plan(0,0.,0.),self.plan(3,2.,0.,0.)]
++  audit=speed_audit(self.rows(),[],plans=plans)
++  self.assertEqual(audit['samples'][30]['plan_index'],3)
++ def test_missing_after_start_is_data_failure(self):
++  audit=speed_audit(self.rows(),[],plans=[self.plan(0,2.,2.)])
++  self.assertIn('speed_data',audit['failures'])
++  self.assertIn('speed_data',speed_audit(self.rows(),[],plans=[])['failures'])
++  rows=self.rows()
++  for row in rows:row.pop('phase')
++  plan=self.plan(0,0.,0.);plan.pop('phase')
++  self.assertIn('speed_data',speed_audit(rows,[],plans=[plan])['failures'])
++ def test_initial_no_plan_keeps_all_speed_checks(self):
++  rows=self.rows();plans=[self.plan(0,1.4,1.4)]
++  self.assertTrue(speed_audit(rows,[],plans=plans)['pass'])
++  rows[2]['speed_mps']=.61
++  self.assertIn('overspeed',speed_audit(rows,[],plans=plans)['failures'])
++ def test_malformed_plan_times_fail_even_with_valid_plan(self):
++  for key in ['sim_seconds','header_sim_s']:
++   for value in [float('nan'),float('inf'),-1.,True,'0',None]:
++    plans=[self.plan(0,0.,0.),self.plan(1,1.,1.)];plans[1][key]=value
++    self.assertIn('speed_data',speed_audit(self.rows(),[],plans=plans)['failures'])
++ def test_degenerate_reference_fails_but_short_goal_chord_is_not_data_error(self):
++  rows=self.rows();plan=self.plan(0,0.,0.);plan['points']=[(0.,0.),(0.,0.)]
++  self.assertIn('speed_data',speed_audit(rows,[],plans=[plan])['failures'])
++  plan['points']=[(0.,0.),(4.1,0.)]
++  self.assertNotIn('speed_data',speed_audit(rows,[],plans=[plan])['failures'])
++ def test_bad_plan_containers_fail_without_losing_speed_checks(self):
++  rows=self.rows();rows[0]['speed_mps']=.61
++  for plans in [True,1,'bad',{}]:
++   audit=speed_audit(rows,[],plans=plans)
++   self.assertIn('speed_data',audit['failures']);self.assertIn('overspeed',audit['failures'])
++ def test_omitted_plans_keeps_legacy_result(self):
++  rows=self.rows();path=[(0.,0.),(20.,0.)]
++  self.assertEqual(speed_audit(rows,path),speed_audit(rows,path,plans=()))
++
+ if __name__=='__main__':unittest.main()
+ 
+--- outputs/dynamic_avoidance_20261102/implementation/latest_plan_before_runner.py
++++ outputs/dynamic_avoidance_20261102/implementation/static_speed_runner.py
+@@ -174,6 +174,7 @@
+     def on_plan(msg):
+         if phase in ['outbound_point','return_home_online_replanning'] and msg.poses:
+             planned_paths.append({'sim_seconds':node.get_clock().now().nanoseconds*1e-9,
++                'header_sim_s':msg.header.stamp.sec+msg.header.stamp.nanosec*1e-9,'index':len(planned_paths),
+                 'phase':phase,'frame':msg.header.frame_id,
+                 'points':[[p.pose.position.x,p.pose.position.y] for p in msg.poses]})
+     node.create_subscription(Float64MultiArray,'/corridor_plan_yield',on_yield,10)
+@@ -372,7 +373,7 @@
+                         target = POINT if leg == 'outbound_point' else HOME
+                         dist = math.hypot(t.translation.x - target['x'], t.translation.y - target['y'])
+                         rows.append({
+-                            'sim_s': s['sim_s'],
++                            'sim_s': s['sim_s'],'phase':leg,
+                             'speed_mps': s['speed_mps'],
+                         'angular_speed_rps':s.get('wz'),
+                             'x': t.translation.x,
+@@ -398,7 +399,8 @@
+                     tail_gap = math.inf
+                     max_gap = math.inf
+                     coverage_valid = False
+-                audit = speed_audit(rows, plan, events=(),restart_grace=1.5)
++                plans=[p for p in planned_paths if p['phase']==leg and p.get('frame') in ('map','/map')]
++                audit = speed_audit(rows, plan, events=(),restart_grace=1.5,plans=plans)
+                 leg_audits[leg] = {
+                     'coverage': {
+                         'valid': coverage_valid,
+--- outputs/dynamic_avoidance_20261102/implementation/latest_plan_before_runner_check.py
++++ outputs/dynamic_avoidance_20261102/implementation/check_static_speed_runner.py
+@@ -32,3 +32,27 @@
+  else:raise AssertionError('serialization failure missing')
+  assert dest.read_text()==saved
+ print('PASS actual finalization failure preserves raw/atomic checkpoint and cleans all surfaces')
++
++# Execute actual plan callback, then actual same-leg filter/audit call from collector.
++callback=next(n for n in main.body if isinstance(n,ast.FunctionDef) and n.name=='on_plan')
++ns={'phase':'outbound_point','planned_paths':[],
++ 'node':types.SimpleNamespace(get_clock=lambda:types.SimpleNamespace(now=lambda:types.SimpleNamespace(nanoseconds=12500000000)))}
++exec(compile(ast.fix_missing_locations(ast.Module(body=[callback],type_ignores=[])),str(p),'exec'),ns)
++msg=types.SimpleNamespace(header=types.SimpleNamespace(frame_id='map',stamp=types.SimpleNamespace(sec=12,nanosec=200000000)),
++ poses=[types.SimpleNamespace(pose=types.SimpleNamespace(position=types.SimpleNamespace(x=x,y=0.))) for x in (0.,20.)])
++ns['on_plan'](msg)
++assert ns['planned_paths'][0]['sim_seconds']==12.5 and ns['planned_paths'][0]['header_sim_s']==12.2
++assert ns['planned_paths'][0]['index']==0 and ns['planned_paths'][0]['phase']=='outbound_point'
++ns['phase']='after_goal';ns['on_plan'](msg);assert len(ns['planned_paths'])==1
++ns['phase']='return_home_online_replanning';ns['on_plan'](msg)
++from test_dynamic_navigation import speed_audit
++ns.update(leg='outbound_point',speed_audit=speed_audit,rows=[{'sim_s':12.5+i*.1,'x':i*.05,'y':0.,'yaw':0.,'speed_mps':.5,'goal_distance_m':10.,'phase':'outbound_point'} for i in range(81)])
++assignments=[n for n in ast.walk(main) if isinstance(n,ast.Assign) and len(n.targets)==1 and isinstance(n.targets[0],ast.Name)]
++for name in ['plan','plans','audit']:
++ statement=next(n for n in assignments if n.targets[0].id==name)
++ exec(compile(ast.fix_missing_locations(ast.Module(body=[statement],type_ignores=[])),str(p),'exec'),ns)
++assert len(ns['plans'])==1 and ns['audit']['pass']
++assert all(row['plan_index']==0 and row['plan_receipt_sim_s']==12.5 and row['plan_header_sim_s']==12.2 for row in ns['audit']['samples'])
++row_dict=next(n for n in ast.walk(main) if isinstance(n,ast.Dict) and any(isinstance(k,ast.Constant) and k.value=='cmd_age_s' for k in n.keys))
++assert any(isinstance(k,ast.Constant) and k.value=='phase' and isinstance(v,ast.Name) and v.id=='leg' for k,v in zip(row_dict.keys,row_dict.values))
++print('PASS actual collector callback/header/receipt/index, leg filter, audit association and row phase')

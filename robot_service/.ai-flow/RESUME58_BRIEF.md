@@ -1,0 +1,23 @@
+# Technical Context Brief repair58
+
+Physical source57 failures: REVIEW top. Pi192.168.1.175 gainAdam0.6/mic1.1 Audio2367/MQTT1608; WindowsMQTT4924 giữ. Backend16940/launcher19332 cần dừng trước codingtests, sourcehashknown. Gemini57 vàDeepSeek đã kết thúc, không worker khác.
+
+## Root cause A — alternatives chỉ kiểm lại raw, không giải quyết bất đồng
+
+session_speech_context.py259 regex chỉ bio-c/bioc/bai-o-c; detect_academic_ambiguity272 nhận alternatives nhưng vòngalt333 chỉ returncand nếu cand.lower() đã chứa trong text/raw, trong khi raw đã được check ở trên. Do đó mọi alternative có giá trị mới bị bỏ. Physical raw `thế Mình muốn hỏi là cơ điện tử có học poc không`, alts samefullsentence doc/bio-c/bioc/DC, conf.90578, calls listener repair1297 vẫn clean. Không phải retry ASR bypass, log xác nhận Retry->SemanticRepair đã gọi. Không thêm global poc->PLC hoặc mọi POCmơhồ: POC/PC đúng thuậtngữ vẫn hợp lệ khi không có mâu thuẫn.
+
+Sửa tổng quát nhỏ: khi cùng câu có alternative chứa ambiguity marker hiệncó và primary chỉ khác đúngspan thuậtngữ, derive heardspan từ primary bằng anchor prefix/suffix khớp cả câu. Trả heardspan của PRIMARY (poc/doc/từ khác), không termaltbio-c và không đoánPLC. Nếu alt khác câu/phủđịnh/ngành thì không mượn. Giữcorrection/biolegitimate/PC/POCexplicitmeaning excludes vàrawsafety ordering. Pendinglưu originalprimary và heardspan để câu `ý tôi là SCADA/IoT/Python/PLC` khôi phục cả intent, khôngtiedPLC. Có thể stdlib alignment đơn giản; không thêmfuzzyglobal/newdeps/LLMcall.
+
+## Root cause B — curriculum routing hardcode PLC, roleprompt chưa đủ
+
+assistant.py137 `_IUH_CURRICULUM_MARKERS` chỉ chuongtrinhhoc/daotao/cohocplckhong. `_is_iuh_curriculum_query`181 dùng 3string exact. `Cơ điện tử có học SCADA không?`, IoT/biếnthe PLC đều bypass internal-source gate. MECHANICAL_EXPERT_PROMPT107 códefaultIUH nhưng actualprovider vẫn hỏi trường. Cần nhận cấu trúc câu hỏi chươngtrình/học phần một cách bounded, không gắn PLC hay một câu duy nhất; phân biệt tựhọc/kiếnthứcchung/kỹthuậtcáchPLC hoạtđộng và trườngkhác nêu rõ. Không bịa curriculum IUH; dùngretrieval chínhthức nếu có, thiếu nguồn trả honestanswer hiệncó, không đòi têntrường mặcđịnh. Không generic relax sourceguard. Nên fix routing trước provider, không câu trả lời hardcodedPLC, khôngcắtoutput nénguồn.
+
+## Acoustic tooling finding — chưa kết luận phần cứng
+
+Originalhuman70 detect RMS501/noisefloor88/threshold265 ở0.6. Synthetic gTTS namesprimer0.6 không VAD (khôngWAV/STT), greetingACK tốt. Drivergap1.1s sauplayed; productioncooldown1.0s và capturepopflush0.25s. Không đủ bằng chứngđổcho memory. Không tănggain/VADhaytimer. Cần nguồnpeer khác/kiểm actualPCM đo mức âm bằng capture đọc thật; giữ0.6 và provenance. Synthetic nguồn raw1.0 do gTTS khôngđảm bảo loudness bằng voicehuman; không normalize/gainẩn để giảpass. Có thể dùng voicepeer nữ Azure khácAdam với cùng0.6, userđãcho phép phátloa/testTTS; không đổiAdamvoice.
+
+## Required tests
+
+Exact API constraints (không invent): assistant.stream_answer(self, question, force_provider=None, from_stt=False, raw_stt=None) KHÔNG nhận alternatives. Alternatives qua listener -> QueryEnvelope -> backend process_question, backend localclarify xử lý trước stream. Do đó test A dùng helper/repair(raw, alternatives=alts), rồi actualbackend process_question envelope với `text/raw_stt/normalized_query/alternatives/confidence/reason/needs_clarification/normalization_confidence`; service fixture từ tests.test_session_transport_20261017.TestSessionTransport20261017().setUp(); service.speak_text=MagicMock(), _dispatch_runtime_emotion=MagicMock(), process_question(envelope), session=service.assistant.session_manager.get_state(); assertpendingheard/original vàspeak_text call. Sau đó actual assistant.stream_answer('ý tôi là SCADA',from_stt=True,raw_stt=...) khôi phụcquery. FakeDeepSeek.calls phải0 ởfirstlocalclarify. Không truyền alternatives vào stream, không sửa signature chỉ để test. Module fixture alias, không importTestClass vào pytestglobal/subclass toànlegacy. Newdirectstream test từrawbio-c hiệncó vẫn được nếu cần. Không mock semanticrepair để épPASS.
+
+Purehelper+actuallistenerpublish+backendprocess stream: primarypoc/doc/custom span vs sameframe altbio-c ->askspokenclarify exactheardspan, pendingoriginal; correctionPLC/SCADA/IoT/Python restorecompleteintent and archivesraw. Negatives unrelatedalt/changednegation/explicitPOCproofconcept/PC/biolegitimate/unsafe. Curriculumgrammar differentterms/wording validinternal, explicitother-school/personal/generalknowledgenegatives; route publictechnical remains. No guards weakened/no legacytests changed. GPTdeterminesowners afteradvisor. Review/repair/test/E2E repeat. No complete from unitPASS.

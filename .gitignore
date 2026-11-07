@@ -1,0 +1,100 @@
+# =====================================================================
+# Secrets, Credentials & Local Session State
+# =====================================================================
+.env
+.env.*
+*.env
+*.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+**/.ssh_known_hosts
+.ai_provider_status
+.claude_current_session
+.codex_current_session
+
+# =====================================================================
+# Python Virtual Environments & Test/Bytecode Caches
+# =====================================================================
+**/.venv/
+**/venv/
+**/.venv*/
+**/venv*/
+**/.train-venv/
+**/.ai-flow/venv_asr_diagnostic/
+**/__pycache__/
+*.py[cod]
+*$py.class
+**/.pytest_cache/
+.coverage
+htmlcov/
+
+# =====================================================================
+# ROS2 / Colcon / CMake Build, Install & Log Directories
+# =====================================================================
+/build/
+/install/
+/log/
+**/ROS2/build/
+**/ROS2/install/
+**/ROS2/log/
+**/ROS2/tmp/
+*.log
+
+# =====================================================================
+# Flutter / Dart / Gradle / Node Build & Tooling Artifacts
+# =====================================================================
+**/node_modules/
+**/.dart_tool/
+**/.pub-cache/
+**/.flutter-plugins-dependencies
+**/apptest/build/
+**/coverage/
+*.apk
+
+# =====================================================================
+# Nested Git Worktrees & Local AI Flow Runtime Blobs (>100MB)
+# =====================================================================
+**/.worktrees/
+**/.ai-flow/artifacts/
+**/.ai-flow/asr_diagnostic_models/
+**/.ai-flow/checkpoint_paths_*.txt
+
+# =====================================================================
+# Heavy ROS2 Bags, Raw Telemetry Recordings & Runtime Dumps (>50MB-166MB)
+# =====================================================================
+**/*.mcap
+**/*.db3
+**/*.mp4
+**/*.mp4.bak
+**/ROS2/outputs/**/trajectory.jsonl
+**/ROS2/outputs/**/plans.jsonl
+**/ROS2/outputs/**/planned_paths.json
+**/ROS2/outputs/**/*.json.gz
+**/ROS2/outputs/**/*_capture.json
+**/ROS2/outputs/**/*_control.json
+**/ROS2/docs/**/*.tar.gz
+**/ROS2/docs/**/planned_paths.json
+**/ROS2/docs/**/rejected_loop_graph.*
+
+# =====================================================================
+# Runtime Audio / Vector DB / Temporary Files
+# =====================================================================
+**/tmp/
+*.pid
+*.tmp
+temp_voice_*.mp3
+temp_error.mp3
+last_received_mic.wav
+robot_service/AI ADAM/vector_db/
+dataset/
+
+# =====================================================================
+# OS & Editor Metadata
+# =====================================================================
+.idea/
+*.iml
+.DS_Store
+Thumbs.db

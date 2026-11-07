@@ -1,0 +1,7 @@
+# repair111 — fix functional110 bounds before full/physical
+
+Codex independent110focused77PASS then heldout3FAIL20PASS: context regex counts1–6characters notwords, underscores accepted. Source also rejects uppercaseAI via pronounblacklist and suffixshortanswer punctuation prevents parse. Add targeted heldouts; do not lower oracles. Gemini read-only review, DeepSeek codinghelperONLY, backendOFF, noothercodingagent.
+
+Minimal helper-only patch: reuse existing identical _COMPARE_BAD_RE/_COMPARE_TERM_RE/_COMPARE_TAIL_RE instead of duplicate_FUNC constants; deleteunused_FUNC_CONTEXT_RE. Combine7anchorregexes intoone boundedpattern ifshorter. Context1–6Unicodeletter/digitwords (no underscore), not1–6chars. Subject1–8Unicodeletter/digit/hyphenwords<=40chars, no underscores. Check existing conjunctive/conditional/deictic/negation exclusions also against context so `robot và máy CNC` or `robot khi mất điện` notguessed. Do NOT blacklistcanonicalAI through case-insensitive `ai` (removeai exclusion: guard doesn't normalize raw, originalpronoun safety elsewhere remains). After strippingoptionalshortanswer tail trim terminalquestionpunctuation again. Keep bothassistantcalls/prompt unchanged. No changed ASR/catalog/alias/security/gain/timer/Flutter.
+
+Run same focused110+109+107 transport/confirmation tests; Codexheldouts+fullOFF beforefreshphysical. This batch stillsurface-only, NOT semanticproof orrecognitionfix; allG01–G12OPEN.

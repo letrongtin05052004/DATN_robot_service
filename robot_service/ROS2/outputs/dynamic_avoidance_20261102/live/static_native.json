@@ -1,0 +1,3859 @@
+{
+  "status": "CHANGES_REQUIRED",
+  "home_target_world": {
+    "x": 8.0,
+    "y": 10.5,
+    "z": 0.0,
+    "roll": 0.0,
+    "pitch": 0.0,
+    "yaw": 3.141592653589793
+  },
+  "point_target_world": {
+    "x": -5.0,
+    "y": 11.025,
+    "z": 0.0,
+    "roll": 0.0,
+    "pitch": 0.0,
+    "yaw": 3.141592653589793
+  },
+  "measurement_frame": "Gazebo world / adam_robot model origin",
+  "goal_frame": "map, geometry map aligned with Gazebo world",
+  "ground_truth_used_for_control": false,
+  "obstacle": {
+    "name": "adam_small_static_test_20261030",
+    "center_world": [
+      2.0,
+      11.025,
+      0.3
+    ],
+    "size_m": [
+      0.4,
+      0.32,
+      0.6
+    ],
+    "static": true
+  },
+  "map_file": "/home/tinle/DATN/robot_service/ROS2/install/adam_bringup/share/adam_bringup/maps/iuh_x03_measured.yaml",
+  "runtime_controller_parameters": {},
+  "start_actual_world": {
+    "x": 8.0,
+    "y": 10.5,
+    "z": -8.284270436918983e-07,
+    "roll": 7.0625803760429325e-19,
+    "pitch": 1.0833861972524351e-10,
+    "yaw": 3.14159
+  },
+  "start_error_against_home": {
+    "delta_position_cm": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -8.284270436918982e-05
+    },
+    "delta_angle_deg": {
+      "roll": 4.046560480191779e-17,
+      "pitch": 6.207345668529224e-09,
+      "yaw": -0.00015203949571126544
+    },
+    "distance_xy_cm": 0.0,
+    "distance_xyz_cm": 8.284270436918982e-05
+  },
+  "perception_before_motion": {
+    "scan_matches_max": 6,
+    "scan_matches_total": 120,
+    "global_lethal_cells_max": 10,
+    "costmap_updates": 3
+  },
+  "error": "Unable to convert call argument '0' to Python object (#define PYBIND11_DETAILED_ERROR_MESSAGES or compile in debug mode for details)",
+  "failed_phase": "outbound_point",
+  "last_phase": "outbound_point",
+  "perception": {
+    "scan_matches_max": 7,
+    "scan_matches_total": 698,
+    "global_lethal_cells_max": 12,
+    "costmap_updates": 11
+  },
+  "clearance_audit": {
+    "outbound_point": {
+      "min_padded_footprint_clearance_cm": 490.9534358107573,
+      "pose_at_minimum": {
+        "sim_seconds": 73.935,
+        "phase": "outbound_point",
+        "x": 7.473388927242588,
+        "y": 10.771275467377267,
+        "z": -2.0978490347447892e-09,
+        "roll": -9.962749669274432e-13,
+        "pitch": 1.6305355023191553e-10,
+        "yaw": 2.1324492635099497
+      },
+      "pass_y_world_m": null,
+      "crossing_samples": 0
+    }
+  },
+  "avoidance_verified": false,
+  "speed_audit": {
+    "all_speed_pass": false,
+    "legs": {
+      "outbound_point": {
+        "coverage": {
+          "valid": false,
+          "sample_count": 464,
+          "head_gap_s": 0.003999999999990678,
+          "tail_gap_s": 0.0,
+          "max_gap_s": 0.030000000000001137,
+          "missing_tf": false
+        },
+        "audit": {
+          "pass": false,
+          "failures": [
+            "crawl",
+            "heading",
+            "straight_window"
+          ],
+          "straight_pass": false,
+          "straight_longest_s": 0.0,
+          "max_speed_mps": 0.251267579846105,
+          "samples": [
+            {
+              "sim_s": 67.78,
+              "speed_mps": 2.1992540934301723e-20,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 67.8,
+              "speed_mps": 1.1096604564624382e-20,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 67.82,
+              "speed_mps": 4.510314332970412e-22,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 67.84,
+              "speed_mps": 1.2884521800522607e-21,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 67.86,
+              "speed_mps": 1.100996054981117e-21,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 67.88,
+              "speed_mps": 1.398297282005499e-20,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 67.9,
+              "speed_mps": 0.009499981201741123,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 67.92,
+              "speed_mps": 0.02949996069984847,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 67.94,
+              "speed_mps": 0.049499961191752026,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 67.96,
+              "speed_mps": 0.054189122614812665,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 67.98,
+              "speed_mps": 0.06268911515735437,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.0,
+              "speed_mps": 0.0725493698419882,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.02,
+              "speed_mps": 0.08304936877556031,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.04,
+              "speed_mps": 0.10138319589267981,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.06,
+              "speed_mps": 0.11010270641017393,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.08,
+              "speed_mps": 0.11816194573668543,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.1,
+              "speed_mps": 0.12783433861620017,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.12,
+              "speed_mps": 0.14683432039599303,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.14,
+              "speed_mps": 0.16269402175821104,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.16,
+              "speed_mps": 0.16683247241367638,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.18,
+              "speed_mps": 0.17533246384018755,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.2,
+              "speed_mps": 0.19518473506669398,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.21,
+              "speed_mps": 0.19630200667803113,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.24,
+              "speed_mps": 0.20415862108056246,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.26,
+              "speed_mps": 0.20442480247515363,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.28,
+              "speed_mps": 0.21157381645677925,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.3,
+              "speed_mps": 0.21823607443281304,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.32,
+              "speed_mps": 0.21541800796715854,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.34,
+              "speed_mps": 0.22064565056483526,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.36,
+              "speed_mps": 0.2223592212143274,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.38,
+              "speed_mps": 0.22992457657659773,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.4,
+              "speed_mps": 0.2260510725090897,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.42,
+              "speed_mps": 0.2259312767379792,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.44,
+              "speed_mps": 0.23602359605549073,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.46,
+              "speed_mps": 0.24199955946817897,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.48,
+              "speed_mps": 0.23899977982976345,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.5,
+              "speed_mps": 0.2389997737679918,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.52,
+              "speed_mps": 0.24727916114012638,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.54,
+              "speed_mps": 0.24106199575299264,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.56,
+              "speed_mps": 0.23932293856432862,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.58,
+              "speed_mps": 0.24329538303683276,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.6,
+              "speed_mps": 0.24616685391317603,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.62,
+              "speed_mps": 0.24617808015558595,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.64,
+              "speed_mps": 0.24617808012124634,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.66,
+              "speed_mps": 0.24274795874436808,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.68,
+              "speed_mps": 0.24503983529504245,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.7,
+              "speed_mps": 0.24503983982891908,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.72,
+              "speed_mps": 0.24067021700105076,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.74,
+              "speed_mps": 0.24067020820434784,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.76,
+              "speed_mps": 0.24924417774120786,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.78,
+              "speed_mps": 0.24196881349842778,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.8,
+              "speed_mps": 0.23697785020245363,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.81,
+              "speed_mps": 0.23793002421124806,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.84,
+              "speed_mps": 0.251267579846105,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.86,
+              "speed_mps": 0.24384970232884012,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.88,
+              "speed_mps": 0.23214502171963336,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.9,
+              "speed_mps": 0.23924058331572967,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.92,
+              "speed_mps": 0.24140826172777163,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.94,
+              "speed_mps": 0.2400759371573982,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.96,
+              "speed_mps": 0.2287466835928939,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 68.98,
+              "speed_mps": 0.23099436599659948,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 69.0,
+              "speed_mps": 0.23366375058392794,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 69.02,
+              "speed_mps": 0.22967172778950032,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 69.04,
+              "speed_mps": 0.22967171976244385,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 69.06,
+              "speed_mps": 0.22450743448802302,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 69.08,
+              "speed_mps": 0.22743549651418365,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 69.1,
+              "speed_mps": 0.2272859992783619,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 69.12,
+              "speed_mps": 0.2238469965449713,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 69.14,
+              "speed_mps": 0.22384698963394017,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 69.16,
+              "speed_mps": 0.22355401844551967,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 69.18,
+              "speed_mps": 0.22355401782546433,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 69.2,
+              "speed_mps": 0.22045370322079183,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 69.22,
+              "speed_mps": 0.21651908294706682,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 69.24,
+              "speed_mps": 0.21651907504532733,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 69.26,
+              "speed_mps": 0.2149162794801694,
+              "phase": "start",
+              "reasons": [
+                "start_grace"
+              ]
+            },
+            {
+              "sim_s": 69.28,
+              "speed_mps": 0.20979390146189217,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.3,
+              "speed_mps": 0.212204632517602,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.32,
+              "speed_mps": 0.21067522985209292,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.34,
+              "speed_mps": 0.2050445475579831,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.36,
+              "speed_mps": 0.20497445969882938,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.38,
+              "speed_mps": 0.2062634521319788,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.4,
+              "speed_mps": 0.20110301056036842,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.42,
+              "speed_mps": 0.19901370101586652,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.44,
+              "speed_mps": 0.1968821644251701,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.46,
+              "speed_mps": 0.19688216013716786,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.48,
+              "speed_mps": 0.1905554495832872,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.5,
+              "speed_mps": 0.18998684243715197,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.51,
+              "speed_mps": 0.19034160844584325,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.54,
+              "speed_mps": 0.1900098039525467,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.56,
+              "speed_mps": 0.1884089604515981,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.58,
+              "speed_mps": 0.1884089572300923,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.6,
+              "speed_mps": 0.1839099060516941,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.62,
+              "speed_mps": 0.18391834313270766,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.64,
+              "speed_mps": 0.1845011824738147,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.66,
+              "speed_mps": 0.18043735536903027,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.68,
+              "speed_mps": 0.17682016713051626,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.7,
+              "speed_mps": 0.1800827328747524,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.72,
+              "speed_mps": 0.1775918364073351,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.74,
+              "speed_mps": 0.17119948802956847,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.76,
+              "speed_mps": 0.1709763866630569,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.78,
+              "speed_mps": 0.16954557953532237,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.8,
+              "speed_mps": 0.1695455766647376,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.82,
+              "speed_mps": 0.1635172381241293,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.84,
+              "speed_mps": 0.16264964863795484,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.86,
+              "speed_mps": 0.15841917088599233,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.88,
+              "speed_mps": 0.15930078787809257,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.9,
+              "speed_mps": 0.15930078963615127,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.92,
+              "speed_mps": 0.1557811289643083,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.94,
+              "speed_mps": 0.15019082667701442,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.96,
+              "speed_mps": 0.15441080550390537,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 69.98,
+              "speed_mps": 0.1507133260210838,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.0,
+              "speed_mps": 0.14976832473926704,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.02,
+              "speed_mps": 0.1487459263946344,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.04,
+              "speed_mps": 0.14874592434823397,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.06,
+              "speed_mps": 0.14081574325439344,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.08,
+              "speed_mps": 0.13993050324281472,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.1,
+              "speed_mps": 0.13879612301789226,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.12,
+              "speed_mps": 0.13364249314671495,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.14,
+              "speed_mps": 0.13347907370673479,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.16,
+              "speed_mps": 0.13278126828491943,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.18,
+              "speed_mps": 0.13210561977637758,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.2,
+              "speed_mps": 0.1322447800967261,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.22,
+              "speed_mps": 0.1260176421228131,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.24,
+              "speed_mps": 0.12601762966870528,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.26,
+              "speed_mps": 0.1253697880703347,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.28,
+              "speed_mps": 0.11768968914894293,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.3,
+              "speed_mps": 0.12581197429293076,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.32,
+              "speed_mps": 0.1164575494482103,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.34,
+              "speed_mps": 0.11328220930852613,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.36,
+              "speed_mps": 0.11895162694436011,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.38,
+              "speed_mps": 0.11157735001488811,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.4,
+              "speed_mps": 0.11282635159269172,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.42,
+              "speed_mps": 0.1108870165119023,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.44,
+              "speed_mps": 0.10570078732178172,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.46,
+              "speed_mps": 0.11431751082821087,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.48,
+              "speed_mps": 0.11074999987994603,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.5,
+              "speed_mps": 0.10179734437392418,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.52,
+              "speed_mps": 0.11029730965543189,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.54,
+              "speed_mps": 0.10734471342145448,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.56,
+              "speed_mps": 0.10210342174022491,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.58,
+              "speed_mps": 0.10945956661794841,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.6,
+              "speed_mps": 0.10949915570209869,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.62,
+              "speed_mps": 0.10299916865512357,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.64,
+              "speed_mps": 0.10440612893516245,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.66,
+              "speed_mps": 0.10222956889310847,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.68,
+              "speed_mps": 0.09757490546971784,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.7,
+              "speed_mps": 0.10003207044235733,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.72,
+              "speed_mps": 0.10003207537110642,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.74,
+              "speed_mps": 0.09443611181458235,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.76,
+              "speed_mps": 0.09522116675689084,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.78,
+              "speed_mps": 0.0939645111947873,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.8,
+              "speed_mps": 0.09396450869292074,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.82,
+              "speed_mps": 0.08812577095754251,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.84,
+              "speed_mps": 0.08800408158805345,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.86,
+              "speed_mps": 0.09170794954030868,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.88,
+              "speed_mps": 0.08417602969038901,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.9,
+              "speed_mps": 0.08721329301349053,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.92,
+              "speed_mps": 0.08721329910607513,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.94,
+              "speed_mps": 0.08734196294156987,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.96,
+              "speed_mps": 0.08004806898278852,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 70.98,
+              "speed_mps": 0.0800932558387312,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.0,
+              "speed_mps": 0.0800932559446458,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.02,
+              "speed_mps": 0.08577567487483487,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.04,
+              "speed_mps": 0.07544564930956241,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.06,
+              "speed_mps": 0.07944331147585267,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.08,
+              "speed_mps": 0.08400882509253556,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.1,
+              "speed_mps": 0.0722519896709876,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.12,
+              "speed_mps": 0.07197840436419231,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.14,
+              "speed_mps": 0.07756050453698014,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.15,
+              "speed_mps": 0.07727592292103216,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.18,
+              "speed_mps": 0.06702274711070436,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.2,
+              "speed_mps": 0.07492817391954448,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.22,
+              "speed_mps": 0.0762715748662345,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.24,
+              "speed_mps": 0.07051542338049502,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.25,
+              "speed_mps": 0.07020516449456489,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.28,
+              "speed_mps": 0.07048965123831538,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.3,
+              "speed_mps": 0.06823280779384752,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.32,
+              "speed_mps": 0.06823280329462623,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.34,
+              "speed_mps": 0.06564637661862517,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.36,
+              "speed_mps": 0.06564637146012361,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.38,
+              "speed_mps": 0.06742204249111629,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.4,
+              "speed_mps": 0.06172111146917484,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.42,
+              "speed_mps": 0.06351298352069369,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.44,
+              "speed_mps": 0.06351298712360776,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.46,
+              "speed_mps": 0.06656100618967196,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.48,
+              "speed_mps": 0.05918563841279144,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.5,
+              "speed_mps": 0.05650298694558466,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.51,
+              "speed_mps": 0.056155909402347576,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.54,
+              "speed_mps": 0.06291720422360278,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.56,
+              "speed_mps": 0.06269233599791146,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.58,
+              "speed_mps": 0.05627001706728317,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.6,
+              "speed_mps": 0.05347215805154185,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.62,
+              "speed_mps": 0.05989105359884253,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.64,
+              "speed_mps": 0.05634825031330017,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.66,
+              "speed_mps": 0.05580374579153467,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.68,
+              "speed_mps": 0.04969322539770401,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.7,
+              "speed_mps": 0.0562596799142075,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.72,
+              "speed_mps": 0.050986309946268994,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.74,
+              "speed_mps": 0.044668781961443325,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.76,
+              "speed_mps": 0.04357849129126816,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.78,
+              "speed_mps": 0.05298265069919541,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.8,
+              "speed_mps": 0.04812030076744603,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.82,
+              "speed_mps": 0.03935979122191049,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.84,
+              "speed_mps": 0.03935035166090647,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.86,
+              "speed_mps": 0.04962303639723502,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.88,
+              "speed_mps": 0.04135276611033867,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.9,
+              "speed_mps": 0.03950819593734619,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.92,
+              "speed_mps": 0.03950819226782237,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.94,
+              "speed_mps": 0.04553789643865118,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.96,
+              "speed_mps": 0.039440220190892855,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 71.98,
+              "speed_mps": 0.03671749306243123,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 72.0,
+              "speed_mps": 0.036075509890042476,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 72.02,
+              "speed_mps": 0.038062056727569786,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 72.04,
+              "speed_mps": 0.035942393359224514,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 72.06,
+              "speed_mps": 0.034200860336612064,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 72.08,
+              "speed_mps": 0.03580506428564801,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 72.1,
+              "speed_mps": 0.03140563130177395,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 72.12,
+              "speed_mps": 0.03456840263285449,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 72.13,
+              "speed_mps": 0.03421767923719084,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 72.16,
+              "speed_mps": 0.03184947227547172,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 72.18,
+              "speed_mps": 0.02959008446833043,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 72.2,
+              "speed_mps": 0.029936520101711304,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 72.22,
+              "speed_mps": 0.02993652081278023,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 72.24,
+              "speed_mps": 0.02623002077019999,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 72.26,
+              "speed_mps": 0.026230013371904705,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 72.28,
+              "speed_mps": 0.030784566661508285,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 72.3,
+              "speed_mps": 0.024859159380340775,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 72.32,
+              "speed_mps": 0.02462111872400293,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 72.34,
+              "speed_mps": 0.029150494142074258,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 72.36,
+              "speed_mps": 0.021866166923335633,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 72.38,
+              "speed_mps": 0.02048384336242011,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 72.4,
+              "speed_mps": 0.025929254981168777,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 72.42,
+              "speed_mps": 0.019394485290137438,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 72.44,
+              "speed_mps": 0.01867161684308864,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 72.46,
+              "speed_mps": 0.019828732998637046,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 72.48,
+              "speed_mps": 0.02242155274703849,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 72.5,
+              "speed_mps": 0.018162045227636592,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 72.51,
+              "speed_mps": 0.017794729554660313,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 72.54,
+              "speed_mps": 0.017210351706341918,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 72.56,
+              "speed_mps": 0.01926407040599584,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 72.58,
+              "speed_mps": 0.01628930572086248,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 72.6,
+              "speed_mps": 0.01528681869952916,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 72.62,
+              "speed_mps": 0.017447521791882366,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 72.64,
+              "speed_mps": 0.017447526133872036,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 72.66,
+              "speed_mps": 0.016018421933197163,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 72.68,
+              "speed_mps": 0.017183704358261685,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 72.7,
+              "speed_mps": 0.017183706707467456,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 72.72,
+              "speed_mps": 0.014176158216845387,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 72.74,
+              "speed_mps": 0.01367815918704613,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 72.76,
+              "speed_mps": 0.0158056505302282,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 72.78,
+              "speed_mps": 0.014018706427767367,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 72.8,
+              "speed_mps": 0.014486159752230145,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 72.82,
+              "speed_mps": 0.014157641040996042,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 72.84,
+              "speed_mps": 0.014157640400186418,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 72.86,
+              "speed_mps": 0.014782763382844608,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 72.88,
+              "speed_mps": 0.014521989254969309,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 72.9,
+              "speed_mps": 0.013376559239198348,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 72.92,
+              "speed_mps": 0.013376556963989521,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 72.94,
+              "speed_mps": 0.015561004221876791,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 72.96,
+              "speed_mps": 0.013481508171383943,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 72.98,
+              "speed_mps": 0.01319470380699684,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.0,
+              "speed_mps": 0.01697239532826643,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.02,
+              "speed_mps": 0.01697240290178456,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.04,
+              "speed_mps": 0.01636428400261132,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.06,
+              "speed_mps": 0.015451867876761321,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.08,
+              "speed_mps": 0.017188339651940467,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.1,
+              "speed_mps": 0.0166346319827243,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.12,
+              "speed_mps": 0.014394510225012366,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.14,
+              "speed_mps": 0.01794121911990602,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.16,
+              "speed_mps": 0.014774942481921126,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.18,
+              "speed_mps": 0.01477493616067586,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.2,
+              "speed_mps": 0.014775443743227422,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.22,
+              "speed_mps": 0.01762211405908421,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.24,
+              "speed_mps": 0.013006685553281973,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.26,
+              "speed_mps": 0.011298194091389433,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.28,
+              "speed_mps": 0.014387220446122811,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.3,
+              "speed_mps": 0.011620693692238494,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.32,
+              "speed_mps": 0.01197609320162266,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.34,
+              "speed_mps": 0.0119760939250094,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.36,
+              "speed_mps": 0.010405436418839393,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.38,
+              "speed_mps": 0.01243215484566633,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.4,
+              "speed_mps": 0.010918530819588226,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.42,
+              "speed_mps": 0.009990573793460569,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.44,
+              "speed_mps": 0.012503051775923216,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.46,
+              "speed_mps": 0.012503056813391145,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.48,
+              "speed_mps": 0.012008201414621162,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.49,
+              "speed_mps": 0.01178247694888866,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.52,
+              "speed_mps": 0.011142233136896747,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.54,
+              "speed_mps": 0.01064443783456881,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.56,
+              "speed_mps": 0.010644436850313254,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.58,
+              "speed_mps": 0.010199086737387125,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.6,
+              "speed_mps": 0.010938977339887801,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.62,
+              "speed_mps": 0.010913313494213433,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.64,
+              "speed_mps": 0.010359962908117519,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.66,
+              "speed_mps": 0.011425583817290037,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.68,
+              "speed_mps": 0.011448248365768444,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.7,
+              "speed_mps": 0.009677346699668634,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.72,
+              "speed_mps": 0.009677343168380906,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.74,
+              "speed_mps": 0.01063876699417511,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.76,
+              "speed_mps": 0.010638768927057897,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.78,
+              "speed_mps": 0.008874964815333458,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.8,
+              "speed_mps": 0.008874961295848962,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.82,
+              "speed_mps": 0.009149051789894601,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.84,
+              "speed_mps": 0.008317649667132098,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.86,
+              "speed_mps": 0.008723136305196064,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.88,
+              "speed_mps": 0.008430398804605688,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.9,
+              "speed_mps": 0.007748311029597231,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.92,
+              "speed_mps": 0.007748309675310535,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.94,
+              "speed_mps": 0.007385717186181834,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.96,
+              "speed_mps": 0.006832630231691851,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 73.98,
+              "speed_mps": 0.006451995091224127,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 74.0,
+              "speed_mps": 0.006232470866606974,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 74.01,
+              "speed_mps": 0.0060381118989866435,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 74.04,
+              "speed_mps": 0.005022596802230611,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 74.06,
+              "speed_mps": 0.003886723027067936,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.08,
+              "speed_mps": 0.003653466831279164,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.1,
+              "speed_mps": 0.0024765521701479503,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.12,
+              "speed_mps": 0.0024489338385029393,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.14,
+              "speed_mps": 0.0024489337934856742,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.16,
+              "speed_mps": 0.0010121662152502992,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.18,
+              "speed_mps": 1.8399887655714663e-05,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.2,
+              "speed_mps": 0.0007604323631328156,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.22,
+              "speed_mps": 0.0023881857598821994,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.24,
+              "speed_mps": 0.002388192048125003,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.26,
+              "speed_mps": 0.0033175737044642047,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.28,
+              "speed_mps": 0.002973492694077516,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.3,
+              "speed_mps": 0.0012304315738710337,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.32,
+              "speed_mps": 0.0010995140263766173,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.34,
+              "speed_mps": 0.0016594040422521152,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.36,
+              "speed_mps": 0.000641551237478691,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.38,
+              "speed_mps": 0.0008058400945580738,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.4,
+              "speed_mps": 0.000440430907402613,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.42,
+              "speed_mps": 0.00044043016719397303,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.44,
+              "speed_mps": 0.00204235869663025,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.46,
+              "speed_mps": 0.0021992609482051773,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.48,
+              "speed_mps": 0.0017428465891771803,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.5,
+              "speed_mps": 0.001742845684577264,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.52,
+              "speed_mps": 0.0009808893398069929,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.54,
+              "speed_mps": 0.0006219055615078099,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.56,
+              "speed_mps": 0.0006219048348476727,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.58,
+              "speed_mps": 0.001229389508811129,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.6,
+              "speed_mps": 0.0022218236206082817,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.62,
+              "speed_mps": 0.0020774455531486725,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.64,
+              "speed_mps": 0.0020774452717885975,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.66,
+              "speed_mps": 0.0009437861927512011,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.68,
+              "speed_mps": 0.0009437922289445096,
+              "phase": "in_place_turn",
+              "reasons": [
+                "in_place_turn"
+              ]
+            },
+            {
+              "sim_s": 74.7,
+              "speed_mps": 0.000295398343073896,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 74.72,
+              "speed_mps": 0.001276365549284478,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 74.74,
+              "speed_mps": 0.0018252499855488302,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 74.76,
+              "speed_mps": 0.001825256197004898,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 74.78,
+              "speed_mps": 0.002248623434205361,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 74.8,
+              "speed_mps": 0.00011496149994286295,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 74.82,
+              "speed_mps": 0.0010873117076567952,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 74.84,
+              "speed_mps": 0.001163185545486968,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 74.86,
+              "speed_mps": 0.0003251777048397656,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 74.88,
+              "speed_mps": 0.0013966814170019194,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 74.9,
+              "speed_mps": 0.00019087830203196412,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 74.92,
+              "speed_mps": 0.0020415987904396555,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 74.94,
+              "speed_mps": 0.0018012575265975352,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 74.96,
+              "speed_mps": 0.002468882212919901,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 74.98,
+              "speed_mps": 0.002468883073246305,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.0,
+              "speed_mps": 0.002077572594052756,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.02,
+              "speed_mps": 0.0011833640660186048,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.04,
+              "speed_mps": 0.00010739578386273919,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.06,
+              "speed_mps": 0.000790245439341155,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.08,
+              "speed_mps": 0.0005672924049487818,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.1,
+              "speed_mps": 1.237193770151063e-05,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.12,
+              "speed_mps": 0.0013371786405460954,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.14,
+              "speed_mps": 0.002071016450209834,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.16,
+              "speed_mps": 0.0020710179230972376,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.18,
+              "speed_mps": 0.0017694315322127516,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.2,
+              "speed_mps": 0.002129634390674644,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.22,
+              "speed_mps": 0.001372094860611035,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.24,
+              "speed_mps": 0.0013720933395247235,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.26,
+              "speed_mps": 0.00022019224600381814,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.28,
+              "speed_mps": 0.0008818466652738557,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.3,
+              "speed_mps": 0.0008818479936690898,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.32,
+              "speed_mps": 0.00032697790931377683,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.34,
+              "speed_mps": 0.0014948185418015164,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.36,
+              "speed_mps": 0.001494822190847134,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.38,
+              "speed_mps": 0.0016173579272214184,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.4,
+              "speed_mps": 0.0014183377296647366,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.42,
+              "speed_mps": 0.002105257854591607,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.44,
+              "speed_mps": 0.0012088379557129107,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.46,
+              "speed_mps": 0.0017781813940796077,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.48,
+              "speed_mps": 0.0014786567404375286,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.5,
+              "speed_mps": 0.0005496078236963808,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.52,
+              "speed_mps": 0.0005496059606013536,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.54,
+              "speed_mps": 7.544821777645766e-05,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.56,
+              "speed_mps": 0.00024127675648041353,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.58,
+              "speed_mps": 0.0013869569636530607,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.6,
+              "speed_mps": 0.0012094518551336916,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.62,
+              "speed_mps": 0.0014187998326306533,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.64,
+              "speed_mps": 0.0014549089570177493,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.66,
+              "speed_mps": 0.002196551139398701,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.68,
+              "speed_mps": 0.002423675900865319,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.7,
+              "speed_mps": 0.002423676350200567,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.72,
+              "speed_mps": 0.00045295673343447463,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.74,
+              "speed_mps": 0.0004529527874898517,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.76,
+              "speed_mps": 0.0005227298937326988,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.78,
+              "speed_mps": 0.0007273158164922383,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.8,
+              "speed_mps": 0.0010984011747689041,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.82,
+              "speed_mps": 0.002155396589197058,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.84,
+              "speed_mps": 0.0021553987063194844,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.86,
+              "speed_mps": 0.0010491144728281667,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.88,
+              "speed_mps": 0.00020094135184977593,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.9,
+              "speed_mps": 0.00020094384827614898,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.92,
+              "speed_mps": 0.002215947084644081,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.94,
+              "speed_mps": 0.0022159519213801222,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.96,
+              "speed_mps": 0.0002324096556138417,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 75.98,
+              "speed_mps": 0.001786082438871821,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 76.0,
+              "speed_mps": 0.001882271621685789,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 76.02,
+              "speed_mps": 0.0014116327991784109,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 76.04,
+              "speed_mps": 0.0022153300744545265,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 76.06,
+              "speed_mps": 0.00221533732478495,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 76.08,
+              "speed_mps": 0.0001719669454571999,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 76.1,
+              "speed_mps": 0.0026241904939285953,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 76.12,
+              "speed_mps": 0.00048494141206954734,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 76.14,
+              "speed_mps": 0.0007127069818774948,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 76.16,
+              "speed_mps": 0.0013917021830100714,
+              "phase": "restart",
+              "reasons": [
+                "post_turn_start_grace"
+              ]
+            },
+            {
+              "sim_s": 76.18,
+              "speed_mps": 0.001391703537526163,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.2,
+              "speed_mps": 0.001669693474577597,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.22,
+              "speed_mps": 0.0008773696368481891,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.24,
+              "speed_mps": 0.00042128886154233294,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.26,
+              "speed_mps": 0.002416594479485254,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.28,
+              "speed_mps": 0.002450247638364664,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.3,
+              "speed_mps": 0.00022556911687966795,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.32,
+              "speed_mps": 0.00022557446900463898,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.34,
+              "speed_mps": 0.0003428533580588441,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.36,
+              "speed_mps": 0.001043294389610534,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.38,
+              "speed_mps": 0.0008110364838642614,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.4,
+              "speed_mps": 0.0008110360217431549,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.42,
+              "speed_mps": 0.001464521898045285,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.44,
+              "speed_mps": 0.0009741353426645084,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.46,
+              "speed_mps": 0.0011145817219811603,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.48,
+              "speed_mps": 0.0008836945563362181,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.5,
+              "speed_mps": 0.0014715614399980128,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.52,
+              "speed_mps": 0.001471562617773057,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.54,
+              "speed_mps": 0.0029444948796763975,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.56,
+              "speed_mps": 0.0015774337821443255,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.58,
+              "speed_mps": 0.0012895302661486648,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.6,
+              "speed_mps": 0.002523484050824105,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.62,
+              "speed_mps": 0.0025234865156406857,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.64,
+              "speed_mps": 0.0031070169254769774,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.66,
+              "speed_mps": 0.0021452187212863093,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.68,
+              "speed_mps": 0.0005997764171562319,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.7,
+              "speed_mps": 0.0005997733211654275,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.72,
+              "speed_mps": 0.0029220709298211083,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.74,
+              "speed_mps": 6.473114980260451e-07,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.76,
+              "speed_mps": 0.0013936030403410694,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.78,
+              "speed_mps": 0.002030298408814385,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.8,
+              "speed_mps": 0.0012396907805671585,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.82,
+              "speed_mps": 0.0012396973222612991,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.84,
+              "speed_mps": 0.002117930833026023,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.86,
+              "speed_mps": 0.0008248551413441256,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.88,
+              "speed_mps": 0.0022719601293257514,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.9,
+              "speed_mps": 0.0025225648999101145,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.92,
+              "speed_mps": 6.685944658869599e-05,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.94,
+              "speed_mps": 0.000934184556545029,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.96,
+              "speed_mps": 0.0009341865570789386,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 76.98,
+              "speed_mps": 0.001217983731747539,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 77.0,
+              "speed_mps": 0.0012179842972060164,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 77.02,
+              "speed_mps": 0.0012001518099673475,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            },
+            {
+              "sim_s": 77.04,
+              "speed_mps": 0.0012001566476442095,
+              "phase": "steady",
+              "reasons": [
+                "crawl"
+              ]
+            }
+          ],
+          "phases": {
+            "start": 75,
+            "steady": 189,
+            "in_place_turn": 54,
+            "restart": 146
+          }
+        }
+      },
+      "return_home_online_replanning": {
+        "coverage": {
+          "valid": false,
+          "sample_count": 0,
+          "head_gap_s": Infinity,
+          "tail_gap_s": Infinity,
+          "max_gap_s": Infinity,
+          "missing_tf": false
+        },
+        "audit": {
+          "pass": false,
+          "failures": [
+            "data"
+          ],
+          "straight_pass": false,
+          "straight_longest_s": 0.0,
+          "samples": [],
+          "phases": {}
+        }
+      }
+    }
+  }
+}

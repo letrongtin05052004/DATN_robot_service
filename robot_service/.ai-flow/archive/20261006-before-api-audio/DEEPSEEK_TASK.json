@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "task": "B1 dynamic SSH sync. In sync_to_pi5.ps1 replace fixed IP 192.168.1.144 with pi5.local, keep PI_USER pi5 and same destination/files. Pin SSH identity with HostKeyAlias=robot-pi5, UserKnownHostsFile at repo-root .ssh_known_hosts using $PSScriptRoot (script resides Audio_service), StrictHostKeyChecking=yes. Check known_hosts exists before copying; fail closed and explain if missing. Use same options for scp; do not bypass known-host check or touch global known_hosts. Make script work when invoked from any cwd without changing the set of copied files. Add 1-2 focused Python unittest assertions in existing test_systemd_service.py for no fixed IP, mDNS target, pinned key and repo key path. No new dependencies. Run tests.",
+  "allowed_files": ["Audio_service/sync_to_pi5.ps1", "Audio_service/tests/test_systemd_service.py"],
+  "context_files": ["Audio_service/config.py"],
+  "file_excerpts": {
+    "Audio_service/sync_to_pi5.ps1": [[1, 18]],
+    "Audio_service/tests/test_systemd_service.py": [[1, 25], [74, 117], [170, 196]]
+  },
+  "test_commands": [{"cwd": ".", "argv": ["D:/robot_service/AI ADAM/venv/Scripts/python.exe", "-m", "pytest", "Audio_service/tests/test_systemd_service.py", "Audio_service/tests/test_adaptive_vad.py", "Audio_service/tests/test_audio_ack_protocol.py", "-q"], "timeout_seconds": 60}],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

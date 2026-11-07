@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "task": "Fix native integration contract in tts_stream.py and its tests. Actual synthesize_timed returns THREE values: (audio_bytes, timing_or_None, reason_string). The current two-value unpack is a production bug masked by wrong mocks. Unpack three and preserve the real reason (e.g. ok,timeout,canceled,timing construction failed). On failure never log raw exception text (could leak credential); fixed reason only. with_timing=True metadata must ALWAYS include original canonical display text, spoken_text, timing (None if not native/no events), timing_reason even on failure or Edge fallback; Edge must not inherit a stale Azure timeline. Defaults with_timing=False remain legacy unchanged. used_native_timing may mark success but cannot control whether display is canonical in timing mode.\nUpdate ALL native test mocks to triple values and exact reasons. Add explicit failure metadata test for timeout, Adam/IUH display preservation and Edge fallback timingNone. Use real normalizer, test helper signature return shape via its actual function annotations or integration with fake SDK if small; no network. Existing tests must remain meaningful. Do not modify speech_timeline.py. Correct API is synthesize_timed(display_text,spoken_text,ssml,key,region,timeout)->Tuple[bytes,Optional[dict],str].",
+  "allowed_files": [
+    "AI ADAM/src/tts_stream.py",
+    "AI ADAM/tests/test_round2_tts_native_integration.py"
+  ],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    "AI ADAM/src/tts_stream.py": [
+      [
+        590,
+        745
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_round2_native_timing.py",
+        "tests/test_round2_tts_native_integration.py",
+        "tests/test_single_voice_terms.py",
+        "tests/test_mixed_speech_pronunciation.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 180
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

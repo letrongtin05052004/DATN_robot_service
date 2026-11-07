@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "task": "Repair57B ONLY fix new tests to real API, NOT application code. Previous57 source edits were applied, tests fail because invented API/collector. Exact signature repair_stt_semantic(raw_stt, alternatives=None, confidence=None, session_context=None) returns dict with normalized_query, normalization_reason, raw_stt. Call result=repair_stt_semantic(raw, session_context=ctx); assert result['raw_stt']==raw, return result['normalized_query'], result['normalization_reason']. Remove tuple/dict/reflection fallback collector entirely. For every mismatch/person/noassistant negative assert normalized==raw EXACTLY (previous negative was vacuous because helper returned empty); also no context_python_repair/context_ai_canonical in reason. Genuine adjacentQA positive MUST normalized == 'mình muốn thiên về Python với AI thì sao', 'tay thật' MUST NOT remain (old test incorrectly asserted it remains). Empty-history last_query positive same exact normalized. Keep all dictionary/tuple history variants and noassistant cases. Preserve all language positives/negative/ws/stream tests. No source, legacy test, config, ownership changes. Return valid executor JSON summary/edits/notes only. Previous retry missing summary; keep response small.",
+  "allowed_files": ["AI ADAM/tests/test_technical_name_language_20261017.py"],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [[1, 7]],
+    ".ai-flow/PLAN.md": [[1, 7]],
+    ".ai-flow/REVIEW.md": [[1, 7]]
+  },
+  "test_commands": [
+    {"cwd": "AI ADAM", "argv": ["D:/robot_service/AI ADAM/venv/Scripts/python.exe", "-X", "utf8", "-m", "pytest", "tests/test_technical_name_language_20261017.py", "tests/test_vietnamese_language_policy.py", "tests/test_scope_routing.py", "tests/test_session_transport_20261017.py", "tests/test_session_context_20261017.py", "tests/test_round2_terms.py", "-q", "--tb=short"], "timeout_seconds": 180}
+  ],
+  "max_rounds": 2,
+  "max_prompt_chars": 18000
+}

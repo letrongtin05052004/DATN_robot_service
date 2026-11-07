@@ -1,0 +1,871 @@
+{
+  "approval_checkpoint": {
+    "command": [
+      "/home/tinle/.local/bin/claude",
+      "-p",
+      "--model",
+      "opus",
+      "--effort",
+      "medium",
+      "--setting-sources",
+      "user",
+      "--strict-mcp-config",
+      "--mcp-config",
+      "{\"mcpServers\":{}}",
+      "--tools",
+      "",
+      "--output-format",
+      "json"
+    ],
+    "exit_code": 0,
+    "started_at": "2026-11-06T00:10:16.007219+07:00",
+    "ended_at": "2026-11-06T00:11:08.701785+07:00",
+    "source_manifest_sha256": "a02a893d03c1c889718557cccc6f30ba1a257488ef624dc2d1fb4aca6afe0924",
+    "evidence_manifest_sha256": "653d25de8340c84773b1d031d48c47c62bbd80f02316c06fe46fb59ececab228",
+    "review_id": "grand-tour-review_4b",
+    "response_sha256": "f7955c79e1e7392c41f3b6d5d566eb56c9348fac6a8379b7d9ca6ce2357e3fc9"
+  },
+  "version": 2,
+  "locked_at": "2026-11-06T13:36:16.446576+07:00",
+  "workflow": "Codex GPT implements/tests/builds/runs; firstParty Claude Code read-only architecture/review/acceptance/final; no 9Router",
+  "criteria": {
+    "M1_max_home_error_cm": 10.0,
+    "M1_axis_strict_cm": 15.0,
+    "M2_max_contacts": 0,
+    "M2_min_clearance_floor_m": 0.1,
+    "M3_max_path_ratio": 1.15,
+    "M4_max_duration_sim_s": 420.0,
+    "M4_max_recoveries": 0,
+    "M4_no_retry_or_timeout": true,
+    "M5_min_cruise_speed_mps": 0.5,
+    "M5_min_cruise_duration_s": 3.0,
+    "M5_start_allowance_s_per_action": 1.5,
+    "M5_locked_speed_audit_required": true,
+    "E_valid_min_actor_travel_m": 0.3,
+    "E_valid_max_encounter_distance_m": 3.0,
+    "D1_resume_deadline_s": 3.0,
+    "D3_stopped_headway_min_m": 1.0,
+    "D3_overtake_deadline_s": 15.0,
+    "D4_block_geometry_m": 0.765,
+    "D4_turnaround_limit_rad": 1.5707963267948966,
+    "static_box_stop_max_s": 2.0,
+    "consecutive_rounds_pass_required": 3,
+    "E5_D5_max_low_speed_R1_R3_s": 8.7,
+    "E5_D5_max_low_speed_R2_s": 10.0,
+    "E5_D5_max_reverse_dist_m": 0.3,
+    "E5_D5_max_reverse_speed_mps": 0.1,
+    "E5_D5_max_pause_s": 6.0,
+    "E5_D5_min_person_clearance_m": 0.3,
+    "E5_D5_max_resume_delay_s": 3.0
+  },
+  "criteria_notes": [
+    "Event metrics use measured world robot/actor plus declared world corridor centreline. Speed metric uses paired map pose and actual stamped map plans.",
+    "Each NavigateToPose phase receives the same locked 1.5s start allowance; no crawl errors are waived. Straight3s criterion is evaluated over the tour.",
+    "D4 locked original absolute-x clear predicate applies westbound only. CCW locked result is reported NOT_APPLICABLE; observed direction-independent strict overlay is binding.",
+    "M2 geometric nonintersection of measured world body/box/wall footprints is explicitly distinguished from physics contact-sensor availability.",
+    "One Gazebo/Nav2 session across all3 rounds; actor/box scene reset between rounds; no video per explicit request.",
+    "D3 requires an observed robot stop <=0.05m/s with headway>=1m while the pedestrian stands. M4 recoveries0 includes Wait, deliberately stricter per handover. D2 route now bends north at y11.8 around fixed boxes.",
+    "E5 Exception (owner approved 2026-11-06): D5 narrow east corridor (width <= 2.0m) opposing encounter allows low speed <= T_max = (D_engage + 0.4)/v_person + 2*t_ramp (8.7s for R1/R3 at 0.40 m/s; 10.0s for R2 at 0.34 m/s), reverse dist <= 0.30m (|v| <= 0.10 m/s), no pause > 6s, person clearance >= 0.30m, wall clearance >= 0.10m, contacts = 0, resume >= 0.3 m/s within 3s after person behind.",
+    "D2 event window closes when pedestrian passes behind robot (front < -0.4m); crawl exemption classes use standard speed_audit classes: start grace 1.5s, goal_approach <= 0.6m, guard brake window + 0.85s ramp, in_place_turn + 1.0s restart_grace.",
+    "BT XML incorporates ForceSuccess on ComputePathToPose coupled with DetourGate planner_error_code to hold path on dynamic person block while failing immediately on static obstacle block (owner approved 2026-11-06).",
+    "Old global A1/A2/B2 and 122-run replay remain open unless separate evidence closes them; no global contract approval implied."
+  ],
+  "P01_owner_authorization": "User explicitly approved P01=(-3.5,11.025), continue acceptance. Only P01 shifts; D2 and8boxes fixed.",
+  "test_scope_user_authorization": "User explicitly permitted updates to 2 test files, production scope remains5.",
+  "option_a_owner_authorization": "User explicitly approved Option A (E5 exception, BT DetourGate error handling, and metric alignment) on 2026-11-06.",
+  "scenarios": {
+    "1": {
+      "path": "outputs/grand_tour_design/scenario_r1_nominal.json",
+      "nominal_length_m": 94.24705050936406,
+      "checkpoints": 9,
+      "sha256": "ddabb4de7f8fba10741c8e00346167230ade37d73646e3c8df2068fe57a4e042"
+    },
+    "2": {
+      "path": "outputs/grand_tour_design/scenario_r2_perturbed.json",
+      "nominal_length_m": 94.24705050936406,
+      "checkpoints": 9,
+      "sha256": "d8a37afd4048a4bd73b12ee7116a1db5946f090b8f5713c4a18738294ee1960a"
+    },
+    "3": {
+      "path": "outputs/grand_tour_design/scenario_r3_reverse.json",
+      "nominal_length_m": 94.73220805517731,
+      "checkpoints": 10,
+      "sha256": "c9400feea2cb54fb9b810362477a3f85cf30a08225a0dcf202b0c530e85ae1c8"
+    }
+  },
+  "file_hashes": {
+    "scripts/run_grand_tour.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/run_grand_tour.py",
+      "sha256": "765f77dcdce224166ec8699cc09030bdf1e6203925dd96ede276c90c7789445b",
+      "mtime_ns": 1793941695361329436,
+      "mtime": "2026-11-06T12:08:15.361329+07:00",
+      "size": 20986
+    },
+    "scripts/grand_tour_director.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/grand_tour_director.py",
+      "sha256": "b39d231c2eea477adf5060050465d4c84fb5807534f748ef57b2092b2021ee47",
+      "mtime_ns": 1793941686308904211,
+      "mtime": "2026-11-06T12:08:06.308904+07:00",
+      "size": 13231
+    },
+    "scripts/grand_tour_scenario.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/grand_tour_scenario.py",
+      "sha256": "b6056ae32619e11b84f71acf596222e4715564ee28dcf00b84bee965b6a505f1",
+      "mtime_ns": 1793943611250827960,
+      "mtime": "2026-11-06T12:40:11.250828+07:00",
+      "size": 27108
+    },
+    "scripts/grand_tour_metrics.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/grand_tour_metrics.py",
+      "sha256": "f78722211ff13e52c6810dbb8c756c4d42f14356f5d0691549aa4ab5c9aaa07b",
+      "mtime_ns": 1793946232892626838,
+      "mtime": "2026-11-06T13:23:52.892627+07:00",
+      "size": 27087
+    },
+    "src/adam_corridor_controller/include/adam_corridor_controller/detour_gate_logic.hpp": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_corridor_controller/include/adam_corridor_controller/detour_gate_logic.hpp",
+      "sha256": "78dd607aee24980f73673fc03951320754e08d532507a824f76e16a9c2989b8a",
+      "mtime_ns": 1793946103538110609,
+      "mtime": "2026-11-06T13:21:43.538110+07:00",
+      "size": 14115
+    },
+    "tests/test_grand_tour_metrics.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/tests/test_grand_tour_metrics.py",
+      "sha256": "2b9be86391da160fbb2d100f6edde316053f25e85f8ed7e6a9eef97f9fb51d59",
+      "mtime_ns": 1793946330927488750,
+      "mtime": "2026-11-06T13:25:30.927489+07:00",
+      "size": 14755
+    },
+    "tests/test_grand_tour_scenario.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/tests/test_grand_tour_scenario.py",
+      "sha256": "07d1fad8ab902622696ac1cf2b5e50de1c8ad956c93b0f3777e364f3be68afe1",
+      "mtime_ns": 1793943622668660513,
+      "mtime": "2026-11-06T12:40:22.668660+07:00",
+      "size": 5310
+    },
+    "scripts/perfect_zero_dock.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/perfect_zero_dock.py",
+      "sha256": "6768497c4a93f07d59e2d62000491df6bb4022e81a4f3bf165692a0c7917edb9",
+      "mtime_ns": 1793281337927806476,
+      "mtime": "2026-10-29T20:42:17.927806+07:00",
+      "size": 4274
+    },
+    "scripts/test_balcony_home_route.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/test_balcony_home_route.py",
+      "sha256": "cb8bf434ca60a0cdafca2ebd5a72161174bf9558d79263398d147c9863f52ff8",
+      "mtime_ns": 1793357868804142164,
+      "mtime": "2026-10-30T17:57:48.804142+07:00",
+      "size": 14550
+    },
+    "scripts/test_small_static_obstacle.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/test_small_static_obstacle.py",
+      "sha256": "2114765958c96f91570842c242938ae7d17391951346fb9b431fdf54a3ad3b2a",
+      "mtime_ns": 1793362043873234578,
+      "mtime": "2026-10-30T19:07:23.873235+07:00",
+      "size": 15702
+    },
+    "scripts/test_random_crowd_navigation.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/test_random_crowd_navigation.py",
+      "sha256": "1bdb322bc43939cce5f5794fed441f75136a506f40870f9160a64f67bed1881d",
+      "mtime_ns": 1793430785366943123,
+      "mtime": "2026-10-31T14:13:05.366943+07:00",
+      "size": 6303
+    },
+    "scripts/generate_iuh_measured_map.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/generate_iuh_measured_map.py",
+      "sha256": "1a67c190a83fe8bf1c5d90fe626d1dc5f4ff9bde28e7e1d08a4785715ca51f1e",
+      "mtime_ns": 1793342164124958156,
+      "mtime": "2026-10-30T13:36:04.124958+07:00",
+      "size": 4238
+    },
+    "scripts/iuh_slam_patrol.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/iuh_slam_patrol.py",
+      "sha256": "10839ea8fe8aaf61db1fbf4bdb915c69e904ae4d93df7dc9a9079831a3c2552c",
+      "mtime_ns": 1793276561181804578,
+      "mtime": "2026-10-29T19:22:41.181805+07:00",
+      "size": 15724
+    },
+    "scripts/audit_sim_slam.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/audit_sim_slam.py",
+      "sha256": "26edfe9192ff611657ef89f943312b56c067bfb623f521ca8caadd972b57105f",
+      "mtime_ns": 1793350508912674245,
+      "mtime": "2026-10-30T15:55:08.912674+07:00",
+      "size": 3250
+    },
+    "scripts/resume_balcony_home.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/resume_balcony_home.py",
+      "sha256": "b1073a3db1c9f89415a2446e2879f7bbdc7d9a24516d7e561bdf48b39a95d7dd",
+      "mtime_ns": 1793359066660837945,
+      "mtime": "2026-10-30T18:17:46.660838+07:00",
+      "size": 8126
+    },
+    "scripts/random_static_obstacles.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/random_static_obstacles.py",
+      "sha256": "0c3f6599d9b7e4bee94a419d3f2c8ee0f8462c178527dde0549544ccd8b9932f",
+      "mtime_ns": 1793416851083097931,
+      "mtime": "2026-10-31T10:20:51.083098+07:00",
+      "size": 13158
+    },
+    "scripts/test_nav2_goal.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/test_nav2_goal.py",
+      "sha256": "6acfd00b30b7f1c4aea64ee43597933928180d61e889ac10c54c8b81ad169a15",
+      "mtime_ns": 1793261804009238034,
+      "mtime": "2026-10-29T15:16:44.009238+07:00",
+      "size": 3621
+    },
+    "scripts/build_map.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/build_map.py",
+      "sha256": "9d2de9b0cbdfb85b3ffd2a8cff8a5b32dce8834e600955a209d76f2b0d0ccda2",
+      "mtime_ns": 1793260976683410930,
+      "mtime": "2026-10-29T15:02:56.683411+07:00",
+      "size": 5554
+    },
+    "scripts/pedestrian_model.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/pedestrian_model.py",
+      "sha256": "9425e19b58ac20e9ffe5dd867fbd5c98bba0fb4a349c9d3a15c8283afff60d1f",
+      "mtime_ns": 1793426351963307481,
+      "mtime": "2026-10-31T12:59:11.963307+07:00",
+      "size": 2051
+    },
+    "scripts/scan_iuh_clean_map.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/scan_iuh_clean_map.py",
+      "sha256": "5014fffb2e9d71f290c363f89f363c4494337e6c729326e2cd605ff4682f46e7",
+      "mtime_ns": 1793352151819705784,
+      "mtime": "2026-10-30T16:22:31.819706+07:00",
+      "size": 19042
+    },
+    "scripts/upgrade_iuh_scene.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/upgrade_iuh_scene.py",
+      "sha256": "ea1caba0527e241bd0929171855dee9eefcebe8d7a85fa9082aa702b5824765f",
+      "mtime_ns": 1793345352501500275,
+      "mtime": "2026-10-30T14:29:12.501500+07:00",
+      "size": 15640
+    },
+    "scripts/crowd_dashboard.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/crowd_dashboard.py",
+      "sha256": "220daa943b7e7506ff0e00a4006225a7eac30b31e4d17fbf2554a3ad15ebcede",
+      "mtime_ns": 1793446138235766915,
+      "mtime": "2026-10-31T18:28:58.235767+07:00",
+      "size": 7510
+    },
+    "scripts/long_route_scenario.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/long_route_scenario.py",
+      "sha256": "65db3851c54ffd97bb5262aa00d15ff432332d4e03f45cb50f9f10edcac3af8e",
+      "mtime_ns": 1793363288406362244,
+      "mtime": "2026-10-30T19:28:08.406362+07:00",
+      "size": 2955
+    },
+    "scripts/generate_home_landmark.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/generate_home_landmark.py",
+      "sha256": "55f25d2ff4a17b7382350f2a3161efaf1874e88e514a19b33662bd8d84b79ef2",
+      "mtime_ns": 1793428592440064338,
+      "mtime": "2026-10-31T13:36:32.440064+07:00",
+      "size": 4019
+    },
+    "scripts/obstacle_audit.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/obstacle_audit.py",
+      "sha256": "cbd3c026c0ab567554bb38a9661ed41b5af3fc77c124a589bae11cf90c421161",
+      "mtime_ns": 1793359467379823530,
+      "mtime": "2026-10-30T18:24:27.379823+07:00",
+      "size": 1093
+    },
+    "scripts/iuh_dynamic_obstacle.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/iuh_dynamic_obstacle.py",
+      "sha256": "05aab219658870337c5e33c0806d915ddfd7dd43b097e7200b049d5d5d390fd8",
+      "mtime_ns": 1793339528493342295,
+      "mtime": "2026-10-30T12:52:08.493342+07:00",
+      "size": 3599
+    },
+    "scripts/dynamic_obstacle_demo.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/dynamic_obstacle_demo.py",
+      "sha256": "6ec75cb1ae3c949cfc0fc963b33c5ab68fdcafd51dc4354d75ebedbea6b50fc3",
+      "mtime_ns": 1793426395020966664,
+      "mtime": "2026-10-31T12:59:55.020967+07:00",
+      "size": 1615
+    },
+    "scripts/update_iuh_room_waypoints.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/update_iuh_room_waypoints.py",
+      "sha256": "94186f05aefd59f7f2c61161495e50a3b3ec52b6d53a434b2b2cd0db2e2e45fb",
+      "mtime_ns": 1793377182969532732,
+      "mtime": "2026-10-30T23:19:42.969533+07:00",
+      "size": 6848
+    },
+    "scripts/return_home.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/return_home.py",
+      "sha256": "e6a400d03cf75371b499036bc039720dd89911caf8be2089c53e5d0c73697c91",
+      "mtime_ns": 1793270031597207655,
+      "mtime": "2026-10-29T17:33:51.597208+07:00",
+      "size": 2619
+    },
+    "scripts/spawn_long_static_scenario.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/spawn_long_static_scenario.py",
+      "sha256": "5d344f97a06ab72270cbe11deb82ee5484d54fe7f9b2c16a2eacbb091d0e85f7",
+      "mtime_ns": 1793374031766365609,
+      "mtime": "2026-10-30T22:27:11.766366+07:00",
+      "size": 1945
+    },
+    "scripts/calibrate_sim_odometry.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/calibrate_sim_odometry.py",
+      "sha256": "269a191ca6b713dd604417dca522f10511b3e1599b13e8bedf1c5492b6ee23a4",
+      "mtime_ns": 1793351480356765863,
+      "mtime": "2026-10-30T16:11:20.356766+07:00",
+      "size": 8094
+    },
+    "scripts/manual_room_test.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/manual_room_test.py",
+      "sha256": "a8fe106d413640df32b9aa7b471aaef0fdb36336c0bb240d9a18f1dcd7f1c26d",
+      "mtime_ns": 1793616070805431022,
+      "mtime": "2026-11-02T17:41:10.805431+07:00",
+      "size": 45726
+    },
+    "scripts/adam_manual_core.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/adam_manual_core.py",
+      "sha256": "4cf1c34ae44c60e3eeb897b75ec90f2e81e4b43f12396bfe3b19d2a7d36d83a4",
+      "mtime_ns": 1793418919083533150,
+      "mtime": "2026-10-31T10:55:19.083533+07:00",
+      "size": 10857
+    },
+    "scripts/verify_corridor_tracking.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/verify_corridor_tracking.py",
+      "sha256": "b3dc8a4fb5e354c75f5dd381057a44a9ee63af14e6ce618fa3b23226d1fdd3c5",
+      "mtime_ns": 1793355600137815913,
+      "mtime": "2026-10-30T17:20:00.137816+07:00",
+      "size": 7296
+    },
+    "scripts/test_full_corridor_homing.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/test_full_corridor_homing.py",
+      "sha256": "fd4cb6056544ad8a1f2535986ae27cb68ecb83e74afa92919b307db1c1f8dff3",
+      "mtime_ns": 1793281458614808995,
+      "mtime": "2026-10-29T20:44:18.614809+07:00",
+      "size": 10542
+    },
+    "scripts/home_landmark.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/home_landmark.py",
+      "sha256": "e36b5f3a77ad53b3957380bd1a92011b951a0889a52b12ee475b10364a46ce6e",
+      "mtime_ns": 1793428955475390993,
+      "mtime": "2026-10-31T13:42:35.475391+07:00",
+      "size": 5612
+    },
+    "scripts/long_route_metrics.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/long_route_metrics.py",
+      "sha256": "75c31f03fc8f9f84a2809710a12b90b51f250c9847024c25eb6b4d5b49ec37b6",
+      "mtime_ns": 1793364552298316127,
+      "mtime": "2026-10-30T19:49:12.298316+07:00",
+      "size": 3156
+    },
+    "scripts/iuh_nav_obstacle_test.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/iuh_nav_obstacle_test.py",
+      "sha256": "2c9c14060889e1e43041389312b91dbe94a0ac0dc04dc52c45b6e1c034d776a0",
+      "mtime_ns": 1793277184942487957,
+      "mtime": "2026-10-29T19:33:04.942488+07:00",
+      "size": 8062
+    },
+    "scripts/run_long_static_test.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/run_long_static_test.py",
+      "sha256": "79fa8195794dfe8c2e2167d83a3c5c5d2b267d4f10a852fcc0ae5620d1e2318d",
+      "mtime_ns": 1793375077591781661,
+      "mtime": "2026-10-30T22:44:37.591782+07:00",
+      "size": 20650
+    },
+    "scripts/restore_sim_home_heading.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/restore_sim_home_heading.py",
+      "sha256": "bf4dad5759027f6eb0bca689baae5bc5e1d20bee3d989633d652ce2789185508",
+      "mtime_ns": 1793352151819705784,
+      "mtime": "2026-10-30T16:22:31.819706+07:00",
+      "size": 3654
+    },
+    "scripts/start_navigation_when_ready.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/start_navigation_when_ready.py",
+      "sha256": "afa7be397f4ac000d0d1610a413f50b8a6abe6d31c10aee65d60f32b80fcc158",
+      "mtime_ns": 1793352555825441762,
+      "mtime": "2026-10-30T16:29:15.825442+07:00",
+      "size": 1960
+    },
+    "scripts/generate_iuh_world.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/generate_iuh_world.py",
+      "sha256": "19a38cfcfc6aa621b02cfdcc80577aaaa45b6710db64e2cb8b2f4ebac7c30efc",
+      "mtime_ns": 1793273328535924416,
+      "mtime": "2026-10-29T18:28:48.535924+07:00",
+      "size": 12001
+    },
+    "scripts/crowd_scenarios.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/crowd_scenarios.py",
+      "sha256": "71d38e6b1425361788fbf13dfeb52878b61b1a61d0ad9e3992114d5666d7cf35",
+      "mtime_ns": 1793429233526773075,
+      "mtime": "2026-10-31T13:47:13.526773+07:00",
+      "size": 4894
+    },
+    "scripts/homing.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/homing.py",
+      "sha256": "81af3da311745358bdcb40bdaa60ae25f77905034d3b43ab09b13e5a96e5b74f",
+      "mtime_ns": 1793281478626818224,
+      "mtime": "2026-10-29T20:44:38.626818+07:00",
+      "size": 6515
+    },
+    "scripts/dynamic_speed_guard.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/dynamic_speed_guard.py",
+      "sha256": "1a28048edba7036accf5f3bb5c2b3f0b7d1144471c412eedfff7f6f50fb90afe",
+      "mtime_ns": 1793877942372976826,
+      "mtime": "2026-11-05T18:25:42.372977+07:00",
+      "size": 48624
+    },
+    "scripts/precision_docking.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/precision_docking.py",
+      "sha256": "05215fbf00b6b2e1ef706bc2202d46d683201aeb30ec0a1923ead6dda99c41be",
+      "mtime_ns": 1793279684874133602,
+      "mtime": "2026-10-29T20:14:44.874134+07:00",
+      "size": 5322
+    },
+    "scripts/analyze_avoidance_trial.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/analyze_avoidance_trial.py",
+      "sha256": "6848a1eeaf7170ab16e33fe27b37cb810edbfd29b3eaadaa127afa0a4332d3ad",
+      "mtime_ns": 1793361799142489217,
+      "mtime": "2026-10-30T19:03:19.142489+07:00",
+      "size": 3107
+    },
+    "scripts/dock_now.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/dock_now.py",
+      "sha256": "0850b7e29deaa5f2bab0380b08d046d58293aba0d9f3d53c57695a5ba9da8f1f",
+      "mtime_ns": 1793281217256912335,
+      "mtime": "2026-10-29T20:40:17.256912+07:00",
+      "size": 3100
+    },
+    "scripts/dynamic_scenarios.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/dynamic_scenarios.py",
+      "sha256": "304aa14f076394c45addd69756272600c5c43863f32392b35f0d798269ed3799",
+      "mtime_ns": 1793875272872895596,
+      "mtime": "2026-11-05T17:41:12.872895+07:00",
+      "size": 16385
+    },
+    "scripts/generate_static_map.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/generate_static_map.py",
+      "sha256": "201aae20483ea35eb232ef8193df9c0d93dee34d164b4dec7abebd967472182c",
+      "mtime_ns": 1793274106388519312,
+      "mtime": "2026-10-29T18:41:46.388519+07:00",
+      "size": 5557
+    },
+    "scripts/test_dynamic_navigation.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/test_dynamic_navigation.py",
+      "sha256": "6d8337da80da7fa923c2da24be8d69bf7b27d9dc38dad3e39749cc19436e21aa",
+      "mtime_ns": 1793807032398389260,
+      "mtime": "2026-11-04T22:43:52.398389+07:00",
+      "size": 68103
+    },
+    "scripts/test_homing_cycle.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/test_homing_cycle.py",
+      "sha256": "fbfa85e1b1564e45274afeb130e64242ef4478d5e4f87ca87d5d8200aae08736",
+      "mtime_ns": 1793279130222298326,
+      "mtime": "2026-10-29T20:05:30.222298+07:00",
+      "size": 3487
+    },
+    "scripts/report_long_static_test.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/report_long_static_test.py",
+      "sha256": "6222b4a2ca1d17a07d36de87cd4b7b07e5202276ba92a16b9e131c91b5e6b701",
+      "mtime_ns": 1793365168315229481,
+      "mtime": "2026-10-30T19:59:28.315229+07:00",
+      "size": 15789
+    },
+    "scripts/dynamic_dashboard.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/scripts/dynamic_dashboard.py",
+      "sha256": "d000994a7d02cf1d31eae3667e82d8a5270ca70cfed1c0a3a0b8fc3538ba1ef1",
+      "mtime_ns": 1793426394925735104,
+      "mtime": "2026-10-31T12:59:54.925735+07:00",
+      "size": 5038
+    },
+    "build/adam_dynamic_obstacles/libadam_dynamic_person_v4.so": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/build/adam_dynamic_obstacles/libadam_dynamic_person_v4.so",
+      "sha256": "f86b4de41a05411d3474d7cf783198ec8d2202ee000df096e369c37f1d99c697",
+      "mtime_ns": 1793426450184003242,
+      "mtime": "2026-10-31T13:00:50.184003+07:00",
+      "size": 2322976
+    },
+    "build/adam_dynamic_obstacles/libadam_dynamic_motion.so": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/build/adam_dynamic_obstacles/libadam_dynamic_motion.so",
+      "sha256": "20bb8545d9fbc171479d333794292a29db7ec671921015bb495c1990e7baa053",
+      "mtime_ns": 1793420765850038672,
+      "mtime": "2026-10-31T11:26:05.850039+07:00",
+      "size": 1834920
+    },
+    "build/adam_dynamic_obstacles/libadam_dynamic_wander_v6.so": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/build/adam_dynamic_obstacles/libadam_dynamic_wander_v6.so",
+      "sha256": "94bd0c121a494aa9da4fab1583b7b028d25f455024a5ce2fd1125292617be363",
+      "mtime_ns": 1793429252650578334,
+      "mtime": "2026-10-31T13:47:32.650578+07:00",
+      "size": 2806784
+    },
+    "build/adam_dynamic_obstacles/libadam_dynamic_motion_v3.so": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/build/adam_dynamic_obstacles/libadam_dynamic_motion_v3.so",
+      "sha256": "0869793fba47b80c0fead42bb0b3bf53089f2b7d6879e02864f1d4ef2ff87635",
+      "mtime_ns": 1793423146576712880,
+      "mtime": "2026-10-31T12:05:46.576713+07:00",
+      "size": 2151936
+    },
+    "build/adam_dynamic_obstacles/libadam_dynamic_person_v5.so": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/build/adam_dynamic_obstacles/libadam_dynamic_person_v5.so",
+      "sha256": "768540db7ed0d6fb45b39461c3202d0c91225b00c69809087e161c879701093d",
+      "mtime_ns": 1793426664140359067,
+      "mtime": "2026-10-31T13:04:24.140359+07:00",
+      "size": 2531952
+    },
+    "build/adam_dynamic_obstacles/libadam_dynamic_motion_v2.so": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/build/adam_dynamic_obstacles/libadam_dynamic_motion_v2.so",
+      "sha256": "a0c78070af58a2528cd36c3adf759cf0bd58cbc6cb22c578f7ad2b1b80ccdea0",
+      "mtime_ns": 1793423036058538820,
+      "mtime": "2026-10-31T12:03:56.058539+07:00",
+      "size": 2151936
+    },
+    "src/adam_bringup/config/nav2_iuh_calibration.yaml": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/config/nav2_iuh_calibration.yaml",
+      "sha256": "c8c61b0af3be1b44b4e9a790bf824ca32b289dc7a3cf1fdfe5067ab36d52bcb5",
+      "mtime_ns": 1793349305413954784,
+      "mtime": "2026-10-30T15:35:05.413955+07:00",
+      "size": 10630
+    },
+    "src/adam_bringup/config/nav2_iuh_measured.yaml": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/config/nav2_iuh_measured.yaml",
+      "sha256": "1b264f11d6469cf13f5eee688a505724f61ea3e13b09b525b36be3e1e8afee3d",
+      "mtime_ns": 1793345353132379597,
+      "mtime": "2026-10-30T14:29:13.132380+07:00",
+      "size": 10591
+    },
+    "src/adam_bringup/config/nav_to_pose_stall_watchdog.xml": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/config/nav_to_pose_stall_watchdog.xml",
+      "sha256": "2e359de71c94a279a2305539036b2adec26af4be6fd638a536ccfc400169ab24",
+      "mtime_ns": 1793946131421792723,
+      "mtime": "2026-11-06T13:22:11.421793+07:00",
+      "size": 968
+    },
+    "src/adam_bringup/config/adam_sim.rviz": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/config/adam_sim.rviz",
+      "sha256": "2c5c9894f0438dbc7a3d89a496f7c21845a345664b4100165fbd4f4d7e3f0bed",
+      "mtime_ns": 1793268627313486290,
+      "mtime": "2026-10-29T17:10:27.313486+07:00",
+      "size": 7473
+    },
+    "src/adam_bringup/config/sim_encoder_calibration.yaml": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/config/sim_encoder_calibration.yaml",
+      "sha256": "78a920b01276632e7f23377d9b85ea41067736a1c916d79991731102cb87217f",
+      "mtime_ns": 1793349733988401981,
+      "mtime": "2026-10-30T15:42:13.988402+07:00",
+      "size": 291
+    },
+    "src/adam_bringup/config/iuh_x03_waypoints.yaml": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/config/iuh_x03_waypoints.yaml",
+      "sha256": "2c966d4f9d0de9355fdcc8170296de7d0e3a16252c9c9540452710bc15d4721b",
+      "mtime_ns": 1793377056181684418,
+      "mtime": "2026-10-30T23:17:36.181684+07:00",
+      "size": 7577
+    },
+    "src/adam_bringup/config/readme.md": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/config/readme.md",
+      "sha256": "2d6d3de8d3b678e60642d1bb9a9d98b535928c0cf87757996b18849f4f065939",
+      "mtime_ns": 1792661823000000000,
+      "mtime": "2026-10-22T16:37:03+07:00",
+      "size": 387
+    },
+    "src/adam_bringup/config/nav2_params.yaml": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/config/nav2_params.yaml",
+      "sha256": "d959111bb3e14f34c5a5f8b8d8e6896e27b7c24932d50da3dd769459da22d6cb",
+      "mtime_ns": 1793280784713705587,
+      "mtime": "2026-10-29T20:33:04.713706+07:00",
+      "size": 10723
+    },
+    "src/adam_bringup/config/adam_slam.rviz": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/config/adam_slam.rviz",
+      "sha256": "549a908f5658f6ef483b4f170ab0ec393872f9cdd3a1cf04847f211501fef402",
+      "mtime_ns": 1793346417869626175,
+      "mtime": "2026-10-30T14:46:57.869626+07:00",
+      "size": 4971
+    },
+    "src/adam_bringup/config/nav2_iuh_mapping.yaml": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/config/nav2_iuh_mapping.yaml",
+      "sha256": "5aabe14b7412b9a4194cbf9eaa6cba51c41792bbd8cc269fda31673df44dec19",
+      "mtime_ns": 1793352289803106592,
+      "mtime": "2026-10-30T16:24:49.803107+07:00",
+      "size": 10632
+    },
+    "src/adam_bringup/config/slam_toolbox_params.yaml": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/config/slam_toolbox_params.yaml",
+      "sha256": "f7a85438f8aba2924a2b2acb7980d1ed524c7b32b5e0444a2edb90a16029594e",
+      "mtime_ns": 1793270799553858115,
+      "mtime": "2026-10-29T17:46:39.553858+07:00",
+      "size": 1913
+    },
+    "src/adam_bringup/config/ros_gz_bridge.yaml": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/config/ros_gz_bridge.yaml",
+      "sha256": "e73c91587370a55995be0b4829ec26ede57bf85c6a1f7e08b1249be5c4290303",
+      "mtime_ns": 1793263601381922907,
+      "mtime": "2026-10-29T15:46:41.381923+07:00",
+      "size": 930
+    },
+    "src/adam_bringup/config/nav2_iuh_centered.yaml": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/config/nav2_iuh_centered.yaml",
+      "sha256": "86a2b47cd7e8fe8d4af9bb266b4341ffbc815b6b9366832b41ce866fc45f44ce",
+      "mtime_ns": 1793894043987034555,
+      "mtime": "2026-11-05T22:54:03.987035+07:00",
+      "size": 13234
+    },
+    "src/adam_bringup/config/iuh_gui_template.xml": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/config/iuh_gui_template.xml",
+      "sha256": "cded29972514ffe40914bf58232cd808b773490f454f85e788f1fb9b12318c49",
+      "mtime_ns": 1793343092921351206,
+      "mtime": "2026-10-30T13:51:32.921351+07:00",
+      "size": 8375
+    },
+    "src/adam_bringup/config/ros_gz_mapping_bridge.yaml": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/config/ros_gz_mapping_bridge.yaml",
+      "sha256": "3ea9cd1aeda547dc22fb587a0443340413ecc661b069f853231c9ef520c19340",
+      "mtime_ns": 1793350464142721059,
+      "mtime": "2026-10-30T15:54:24.142721+07:00",
+      "size": 894
+    },
+    "src/adam_bringup/config/slam_iuh_calibrated.yaml": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/config/slam_iuh_calibrated.yaml",
+      "sha256": "544fc64561d3b5e099b64f765f36a9a8540a063e9f7b4145b198da2db0b49228",
+      "mtime_ns": 1793349733995158817,
+      "mtime": "2026-10-30T15:42:13.995159+07:00",
+      "size": 1801
+    },
+    "src/adam_bringup/config/ekf_mapping.yaml": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/config/ekf_mapping.yaml",
+      "sha256": "d537eebc69d7855837a64e55f8b477b44c691d1e6f735dc849707b7c85182f6f",
+      "mtime_ns": 1793350464144020821,
+      "mtime": "2026-10-30T15:54:24.144021+07:00",
+      "size": 958
+    },
+    "src/adam_bringup/config/adam_nav2.rviz": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/config/adam_nav2.rviz",
+      "sha256": "ee16ab5c29b1bf20c170809c28362367d406d071732978a87add0728272ef87e",
+      "mtime_ns": 1793651238230929936,
+      "mtime": "2026-11-03T03:27:18.230930+07:00",
+      "size": 12485
+    },
+    "src/adam_bringup/launch/sim_slam.launch.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/launch/sim_slam.launch.py",
+      "sha256": "a50541e1106406d7965a66db413f1a633316c2cd047b1e70885a249f0c2f62ea",
+      "mtime_ns": 1793350525065213003,
+      "mtime": "2026-10-30T15:55:25.065213+07:00",
+      "size": 3429
+    },
+    "src/adam_bringup/launch/clean_mapping.launch.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/launch/clean_mapping.launch.py",
+      "sha256": "c1e21baaa78aad3ad4bd6d4f4132227612cac0f7f89a1672f496a47c4e6df75c",
+      "mtime_ns": 1793353003250690977,
+      "mtime": "2026-10-30T16:36:43.250691+07:00",
+      "size": 2507
+    },
+    "src/adam_bringup/launch/centered_navigation.launch.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/launch/centered_navigation.launch.py",
+      "sha256": "7a13a6e08d904c6179f6f961abe52b0277fe9145a185d42d6fbd152857e26a3e",
+      "mtime_ns": 1793803266552979304,
+      "mtime": "2026-11-04T21:41:06.552979+07:00",
+      "size": 4604
+    },
+    "src/adam_bringup/launch/manual_room_test.launch.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/launch/manual_room_test.launch.py",
+      "sha256": "e82deae8558123f81c114b636c836379b0efe6e566b7da106517ae1fee69b84d",
+      "mtime_ns": 1793411555784841939,
+      "mtime": "2026-10-31T08:52:35.784842+07:00",
+      "size": 2540
+    },
+    "src/adam_bringup/launch/inspect.launch.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/launch/inspect.launch.py",
+      "sha256": "84d893b4366bd72ea089f5f4df20efc033ae2c71ecb0d55ad95eaedae312bba1",
+      "mtime_ns": 1792661816000000000,
+      "mtime": "2026-10-22T16:36:56+07:00",
+      "size": 830
+    },
+    "src/adam_bringup/launch/mapping_navigation.launch.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/launch/mapping_navigation.launch.py",
+      "sha256": "34acbeac29ff08029cfeb01a102056fb82594e2f5fe2f1b4efd8c5dce1c8dc52",
+      "mtime_ns": 1793612977134940331,
+      "mtime": "2026-11-02T16:49:37.134940+07:00",
+      "size": 2163
+    },
+    "src/adam_bringup/launch/sim.launch.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/launch/sim.launch.py",
+      "sha256": "d5b3dcee5bfe01ed946d7d7d7528d89bb1147e4eb4d2356701671657bac88ff1",
+      "mtime_ns": 1793350464018973485,
+      "mtime": "2026-10-30T15:54:24.018974+07:00",
+      "size": 6797
+    },
+    "src/adam_bringup/launch/sim_navigation.launch.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/launch/sim_navigation.launch.py",
+      "sha256": "76af2d0a4760157cfc2ccb093013f762b1013726fa5a3cf62049a7b2d1effed2",
+      "mtime_ns": 1793341098872678521,
+      "mtime": "2026-10-30T13:18:18.872679+07:00",
+      "size": 4727
+    },
+    "src/adam_bringup/launch/slam.launch.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/launch/slam.launch.py",
+      "sha256": "95db6d639f1a93b8dd5f9f6480af8b165411d542a7005023cb60b443535644a2",
+      "mtime_ns": 1793260920173665847,
+      "mtime": "2026-10-29T15:02:00.173666+07:00",
+      "size": 1620
+    },
+    "src/adam_bringup/launch/navigation.launch.py": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/launch/navigation.launch.py",
+      "sha256": "0c27a9e26ddbf4dabaebf374cbb0f3baa6a0015ee5dfdc5a00e9d08770707f88",
+      "mtime_ns": 1793341254279913398,
+      "mtime": "2026-10-30T13:20:54.279913+07:00",
+      "size": 3736
+    },
+    "src/adam_bringup/maps/iuh_x03_clean_slam_imu_20261030.pgm": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/maps/iuh_x03_clean_slam_imu_20261030.pgm",
+      "sha256": "48f76af6e48dfc5432021bfb6fcc6998ac9dbe7662d5f1857fe77fa457c9eca7",
+      "mtime_ns": 1793351604478643390,
+      "mtime": "2026-10-30T16:13:24.478643+07:00",
+      "size": 268050
+    },
+    "src/adam_bringup/maps/iuh_x03_clean_slam_imu_20261030.yaml": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/maps/iuh_x03_clean_slam_imu_20261030.yaml",
+      "sha256": "7a503e520022f24dc8cf7e9a8fe154e98ad018c791a8936e45dc4dee3e9ae27e",
+      "mtime_ns": 1793351604478999162,
+      "mtime": "2026-10-30T16:13:24.478999+07:00",
+      "size": 153
+    },
+    "src/adam_bringup/maps/iuh_x03_map.yaml": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/maps/iuh_x03_map.yaml",
+      "sha256": "c9414046f96153e9e19383130dcd68bebc76e8804920c897a5711a1011bdf3ee",
+      "mtime_ns": 1793282034356152323,
+      "mtime": "2026-10-29T20:53:54.356152+07:00",
+      "size": 134
+    },
+    "src/adam_bringup/maps/iuh_x03_measured.png": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/maps/iuh_x03_measured.png",
+      "sha256": "76270f32a7bc8620c4d0a9db79e2bac73be6a047360c2ece47ef5b24990be35d",
+      "mtime_ns": 1793345353098497543,
+      "mtime": "2026-10-30T14:29:13.098498+07:00",
+      "size": 2657
+    },
+    "src/adam_bringup/maps/adam_map.yaml": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/maps/adam_map.yaml",
+      "sha256": "441fb1fbd25dcfcde1177c1323bffbecbfc9385686acffd5fccd6cdc97467efd",
+      "mtime_ns": 1793277012764449518,
+      "mtime": "2026-10-29T19:30:12.764450+07:00",
+      "size": 130
+    },
+    "src/adam_bringup/maps/iuh_x03_map.pgm": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/maps/iuh_x03_map.pgm",
+      "sha256": "81bfa3df84949c2d992e3c8b732e8f670df536280b43e9abeb05fc95ff608386",
+      "mtime_ns": 1793282034355742255,
+      "mtime": "2026-10-29T20:53:54.355742+07:00",
+      "size": 312015
+    },
+    "src/adam_bringup/maps/adam_map.pgm": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/maps/adam_map.pgm",
+      "sha256": "b9d9135b9736633d39f12c379bff17ed7c0eac7051f5bbb08419cac9b8e2cc9e",
+      "mtime_ns": 1793279023306023025,
+      "mtime": "2026-10-29T20:03:43.306023+07:00",
+      "size": 229965
+    },
+    "src/adam_bringup/maps/iuh_x03_measured.pgm": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/maps/iuh_x03_measured.pgm",
+      "sha256": "ccee864b455c8a8f37ca0c6e4d29550e99b553855936edd44021af48970d73f5",
+      "mtime_ns": 1793345353095067427,
+      "mtime": "2026-10-30T14:29:13.095068+07:00",
+      "size": 739215
+    },
+    "src/adam_bringup/maps/iuh_x03_map.png": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/maps/iuh_x03_map.png",
+      "sha256": "45be02b8701527cc82aeee13e3f3f935c4c67aa9bee6ce0b13530a5f268911bb",
+      "mtime_ns": 1793282034356233810,
+      "mtime": "2026-10-29T20:53:54.356234+07:00",
+      "size": 1663
+    },
+    "src/adam_bringup/maps/iuh_x03_clean_slam_imu_20261030.png": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/maps/iuh_x03_clean_slam_imu_20261030.png",
+      "sha256": "ce78738e984a9e5aca8f43186f44a9f68195924cc4cd16bda1659bd2330a3a40",
+      "mtime_ns": 1793351604479099214,
+      "mtime": "2026-10-30T16:13:24.479099+07:00",
+      "size": 2983
+    },
+    "src/adam_bringup/maps/iuh_x03_measured.yaml": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/maps/iuh_x03_measured.yaml",
+      "sha256": "89138644785a355e6ab25922cb5a097f7a5d5beb6d27b3f3a205d15e102c352f",
+      "mtime_ns": 1793345353101404179,
+      "mtime": "2026-10-30T14:29:13.101404+07:00",
+      "size": 140
+    },
+    "src/adam_bringup/worlds/iuh_x03_realistic_overview.sdf": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/worlds/iuh_x03_realistic_overview.sdf",
+      "sha256": "0a587309cec20bea5c8cdbe29f944ac81727019daffd78dd8a5477cd75b71757",
+      "mtime_ns": 1793345352854498660,
+      "mtime": "2026-10-30T14:29:12.854499+07:00",
+      "size": 437864
+    },
+    "src/adam_bringup/worlds/iuh_x03_world.sdf": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/worlds/iuh_x03_world.sdf",
+      "sha256": "17806d9120dd1b7f27e183e86581f15beed6419a73cfa072f33ff4490d63ea09",
+      "mtime_ns": 1793277072764982129,
+      "mtime": "2026-10-29T19:31:12.764982+07:00",
+      "size": 29486
+    },
+    "src/adam_bringup/worlds/iuh_x03_realistic.sdf": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/worlds/iuh_x03_realistic.sdf",
+      "sha256": "f6f66732e72c0b6b853131f8ee6167d6a92f45063791270a79e32473ffc4f45a",
+      "mtime_ns": 1793345352827498783,
+      "mtime": "2026-10-30T14:29:12.827499+07:00",
+      "size": 459230
+    },
+    "src/adam_bringup/worlds/iuh_x03_dynamic.sdf": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/worlds/iuh_x03_dynamic.sdf",
+      "sha256": "fc11b6d54f0e782146ff32b8119ffe9e853587bb18b2656eb5d4a49b9984bde0",
+      "mtime_ns": 1793345352891498490,
+      "mtime": "2026-10-30T14:29:12.891499+07:00",
+      "size": 463523
+    },
+    "src/adam_bringup/worlds/adam_world.sdf": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/worlds/adam_world.sdf",
+      "sha256": "a435d119c89d7efb438567271555640b76ed66e06e7d351eabae95be63d9b8aa",
+      "mtime_ns": 1793172949261589645,
+      "mtime": "2026-10-28T14:35:49.261590+07:00",
+      "size": 6259
+    },
+    "build/adam_corridor_controller/libadam_predictive_critic.so": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/build/adam_corridor_controller/libadam_predictive_critic.so",
+      "sha256": "c8e133f8eaa7e7e37983dcdf8bc18bfcb04a12b88659b211f054c811b75e32bc",
+      "mtime_ns": 1793941857487383714,
+      "mtime": "2026-11-06T12:10:57.487384+07:00",
+      "size": 975992
+    },
+    "build/adam_corridor_controller/libadam_dynamic_prediction_layer.so": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/build/adam_corridor_controller/libadam_dynamic_prediction_layer.so",
+      "sha256": "03e35aba6ce8bcf8ddb8f125983c0c87d02b3656211d80d179e1db3bcae1e88a",
+      "mtime_ns": 1793686200061311120,
+      "mtime": "2026-11-03T13:10:00.061311+07:00",
+      "size": 5094480
+    },
+    "build/adam_corridor_controller/libadam_detour_gate_bt_node.so": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/build/adam_corridor_controller/libadam_detour_gate_bt_node.so",
+      "sha256": "96863495875bac68523e053eed96b6788623404c58de8e476078c98162e24401",
+      "mtime_ns": 1793946938629276275,
+      "mtime": "2026-11-06T13:35:38.629276+07:00",
+      "size": 7038528
+    },
+    "outputs/grand_tour_design/scenario_r1_nominal.json": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/outputs/grand_tour_design/scenario_r1_nominal.json",
+      "sha256": "ddabb4de7f8fba10741c8e00346167230ade37d73646e3c8df2068fe57a4e042",
+      "mtime_ns": 1793946976410598436,
+      "mtime": "2026-11-06T13:36:16.410599+07:00",
+      "size": 7190
+    },
+    "outputs/grand_tour_design/scenario_r2_perturbed.json": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/outputs/grand_tour_design/scenario_r2_perturbed.json",
+      "sha256": "d8a37afd4048a4bd73b12ee7116a1db5946f090b8f5713c4a18738294ee1960a",
+      "mtime_ns": 1793946976411733306,
+      "mtime": "2026-11-06T13:36:16.411733+07:00",
+      "size": 7207
+    },
+    "outputs/grand_tour_design/scenario_r3_reverse.json": {
+      "path": "/home/tinle/DATN/robot_service/ROS2/outputs/grand_tour_design/scenario_r3_reverse.json",
+      "sha256": "c9400feea2cb54fb9b810362477a3f85cf30a08225a0dcf202b0c530e85ae1c8",
+      "mtime_ns": 1793946976412763358,
+      "mtime": "2026-11-06T13:36:16.412763+07:00",
+      "size": 7164
+    }
+  },
+  "command": "DISPLAY=:1 python3 scripts/run_grand_tour.py --rounds 1 2 3 --no-video",
+  "review_checkpoint": "review_4b",
+  "evidence_root": "/home/tinle/DATN/robot_service/ROS2/outputs/grand_tour_design/acceptance_20261105"
+}

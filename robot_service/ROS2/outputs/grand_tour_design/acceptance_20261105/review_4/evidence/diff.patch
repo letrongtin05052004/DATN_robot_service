@@ -1,0 +1,51 @@
+--- approved3/scripts/grand_tour_scenario.py
++++ repair/scripts/grand_tour_scenario.py
+@@ -32,7 +32,9 @@
+ }
+ 
+ CHECKPOINTS_CCW = [
+-    {'name': 'P01_North', 'x': -2.0, 'y': 11.025, 'z': 0.0, 'yaw': math.pi},
++    # D2 initially occupies (-2, 11.025). A goal there makes the planner abort
++    # before ADAM can reach D2's trigger. Keep the goal beyond the encounter.
++    {'name': 'P01_North', 'x': -3.5, 'y': 11.025, 'z': 0.0, 'yaw': math.pi},
+     {'name': 'P02_NW', 'x': -11.035, 'y': 11.025, 'z': 0.0, 'yaw': math.pi},
+     {'name': 'P03_West', 'x': -11.035, 'y': 0.0, 'z': 0.0, 'yaw': -math.pi / 2},
+     {'name': 'P04_SW', 'x': -11.035, 'y': -14.0, 'z': 0.0, 'yaw': -math.pi / 2},
+@@ -580,6 +582,10 @@
+         wps = act['waypoints']
+         assert len(wps) >= 2, f"{act['id']} has < 2 waypoints"
+         assert wps[0][0] == 0.0, f"{act['id']} initial time != 0.0"
++        for cp in data['checkpoints']:
++            robot = dict(cp, size=[.54, .53])
++            clearance = segment_box_clearance(wps[0][1:3], wps[0][1:3], robot) - act['radius_m']
++            assert clearance >= .10, f"checkpoint {cp['name']} overlaps initial actor {act['id']}"
+ 
+         # Speed check
+         for a, b in zip(wps, wps[1:]):
+--- approved3/tests/test_grand_tour_metrics.py
++++ repair/tests/test_grand_tour_metrics.py
+@@ -155,7 +155,7 @@
+         if index==0:
+             move(7.3,11.025);mark('D1');move(6.6,11.025);pause(4.0)
+             move(3.2,11.025);move(3.2,10.35);move(.8,10.35);mark('D2')
+-            move(-2.,10.35);move(-2.,11.025)
++            move(cp['x'],10.35);move(cp['x'],11.025)
+         elif index==1:
+             move(-4.8,11.025);move(-4.8,10.35);move(-7.2,10.35)
+             move(-8.,11.025);move(-11.035,11.025)
+--- approved3/tests/test_grand_tour_scenario.py
++++ repair/tests/test_grand_tour_scenario.py
+@@ -48,6 +48,13 @@
+                 for box in data['obstacles'][:2]:
+                     self.assertGreaterEqual(abs(box['x'] + 2.), 3.5)
+ 
++    def test_checkpoint_cannot_be_inside_initial_actor(self):
++        data = generate_scenario(1)
++        actor = next(a for a in data['actors'] if a['id'] == 'D2')
++        data['checkpoints'][0]['x'], data['checkpoints'][0]['y'] = actor['waypoints'][0][1:3]
++        with self.assertRaisesRegex(AssertionError, 'checkpoint.*actor'):
++            validate(data)
++
+     def test_mutant_box_outside_aisle_fails_validation(self):
+         data = generate_scenario(1)
+         # Move S1 outside corridor (y=13.0 > 12.225)

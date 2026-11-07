@@ -1,0 +1,93 @@
+{
+  "timestamp": "20261105_172223",
+  "rounds_requested": [
+    1
+  ],
+  "rounds_passed": 0,
+  "all_rounds_pass": false,
+  "results": [
+    {
+      "round_id": 1,
+      "direction": "ccw",
+      "m1_checkpoints_pass": false,
+      "m2_contacts_pass": true,
+      "m3_path_length_pass": true,
+      "m4_duration_recoveries_pass": true,
+      "m5_speed_pass": true,
+      "event_valid_pass": true,
+      "overall_pass": false,
+      "details": {
+        "m1": {
+          "completed": 2,
+          "total": 10,
+          "home_error_cm": 16.47,
+          "home_axis_cm": {
+            "x": -16.46,
+            "y": -0.57
+          },
+          "pass": false
+        },
+        "m2": {
+          "contacts": 0,
+          "min_box_clearance_m": 0.114,
+          "pass": true
+        },
+        "m3": {
+          "actual_path_length_m": 31.82,
+          "nominal_length_m": 94.5,
+          "max_allowed_m": 108.67,
+          "pass": true
+        },
+        "m4": {
+          "duration_sim_s": 118.68,
+          "recoveries": 0,
+          "pass": true
+        },
+        "m5": {
+          "max_speed_mps": 0.59,
+          "cruise_3s_achieved": true,
+          "pass": true
+        }
+      },
+      "events": {
+        "D1": {
+          "triggered": true,
+          "cleared": true,
+          "pass": true
+        },
+        "D2": {
+          "triggered": true,
+          "cleared": true,
+          "pass": true
+        },
+        "D3": {
+          "triggered": true,
+          "cleared": true,
+          "pass": true
+        },
+        "D4": {
+          "triggered": true,
+          "cleared": true,
+          "pass": true
+        },
+        "D5": {
+          "triggered": true,
+          "cleared": true,
+          "pass": true
+        }
+      },
+      "boxes": {
+        "adam_gt_s1": 0.114,
+        "adam_gt_s2": 0.12,
+        "adam_gt_s3": 0.259,
+        "adam_gt_s4": 6.176,
+        "adam_gt_s5": 14.472,
+        "adam_gt_s6": 16.514,
+        "adam_gt_s7": 16.317,
+        "adam_gt_s8": 5.201
+      },
+      "video_file": "/home/tinle/DATN/robot_service/ROS2/outputs/grand_tour_acceptance_20261105_172223/videos/round_1_20261105_172223.mp4",
+      "video_size_mb": 34.5
+    }
+  ]
+}

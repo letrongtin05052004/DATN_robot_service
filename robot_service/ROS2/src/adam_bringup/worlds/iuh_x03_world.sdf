@@ -1,0 +1,797 @@
+<?xml version="1.0" ?>
+<sdf version="1.8">
+  <world name="iuh_x03_world">
+    <physics name="1ms" type="ignored">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+
+    <!-- Plugin vật lý và cảm biến bắt buộc cho Gazebo Harmonic -->
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics" />
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands" />
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster" />
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+
+    <!-- Tắt hoàn toàn ô lưới để mặt sàn phẳng lì, sạch đẹp -->
+    <scene>
+      <grid>false</grid>
+      <ambient>0.6 0.6 0.6 1.0</ambient>
+      <background>0.88 0.88 0.88 1.0</background>
+      <shadows>false</shadows>
+    </scene>
+
+    <!-- Ánh sáng mặt trời -->
+    <light type="directional" name="sun">
+      <cast_shadows>false</cast_shadows>
+      <pose>0 0 35 0 0 0</pose>
+      <diffuse>0.95 0.95 0.95 1</diffuse>
+      <specular>0.3 0.3 0.3 1</specular>
+      <direction>-0.3 0.2 -0.9</direction>
+    </light>
+
+    <!-- Mặt sàn toàn toà nhà: 60m x 60m phẳng lì sạch sẽ -->
+    <model name="ground_plane">
+      <static>true</static>
+      <pose>0 0 0 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal><size>60 60</size></plane></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><plane><normal>0 0 1</normal><size>60 60</size></plane></geometry>
+          <material>
+            <ambient>0.92 0.92 0.92 1</ambient>
+            <diffuse>0.92 0.92 0.92 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- MÔ HÌNH TOÀ NHÀ TẦNG 3 NHÀ X - KHOA CÔNG NGHỆ CƠ KHÍ (IUH) -->
+    <!-- Hành lang khép kín 100%, tất cả các phòng đều có CỬA ĐÓNG KÍN ngăn robot -->
+    <model name="iuh_building_x03">
+      <static>true</static>
+      <pose>0 0 0 0 0 0</pose>
+      
+      <link name="wall_north_corr_1">
+        <pose>-10.250 11.250 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>2.500 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>2.500 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="door_bcn_pho_b">
+        <pose>-8.250 11.250 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>1.500 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>1.500 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.42 0.22 0.1 1.0</ambient>
+            <diffuse>0.42 0.22 0.1 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_north_corr_2">
+        <pose>-4.750 11.250 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>5.500 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>5.500 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="door_bcn_pho_a">
+        <pose>-1.250 11.250 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>1.500 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>1.500 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.42 0.22 0.1 1.0</ambient>
+            <diffuse>0.42 0.22 0.1 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_north_corr_3">
+        <pose>1.750 11.250 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>4.500 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>4.500 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="door_bcn_truong_khoa">
+        <pose>4.750 11.250 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>1.500 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>1.500 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.42 0.22 0.1 1.0</ambient>
+            <diffuse>0.42 0.22 0.1 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_north_corr_4">
+        <pose>7.250 11.250 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>3.500 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>3.500 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="door_bcn_giao_vu">
+        <pose>9.600 11.250 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>1.200 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>1.200 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.42 0.22 0.1 1.0</ambient>
+            <diffuse>0.42 0.22 0.1 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_north_corr_5">
+        <pose>10.850 11.250 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>1.300 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>1.300 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_north_outer">
+        <pose>0.000 16.000 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>23.000 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>23.000 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="div_bcn_1">
+        <pose>-6.000 13.625 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 4.600 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 4.600 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="div_bcn_2">
+        <pose>0.000 13.625 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 4.600 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 4.600 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="div_bcn_3">
+        <pose>6.000 13.625 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 4.600 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 4.600 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_mid_north_1">
+        <pose>-5.500 9.750 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>9.000 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>9.000 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="door_mid_north_x0307">
+        <pose>-0.250 9.750 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>1.500 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>1.500 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.42 0.22 0.1 1.0</ambient>
+            <diffuse>0.42 0.22 0.1 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_mid_north_2">
+        <pose>5.250 9.750 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>9.500 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>9.500 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_west_corr_1">
+        <pose>-11.500 9.625 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 3.250 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 3.250 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="door_west_co_dien_tu">
+        <pose>-11.500 7.250 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 1.500 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 1.500 2.500</size></box></geometry>
+          <material>
+            <ambient>0.42 0.22 0.1 1.0</ambient>
+            <diffuse>0.42 0.22 0.1 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_west_corr_2">
+        <pose>-11.500 4.250 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 4.500 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 4.500 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="door_west_tu_dong_hoa">
+        <pose>-11.500 1.250 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 1.500 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 1.500 2.500</size></box></geometry>
+          <material>
+            <ambient>0.42 0.22 0.1 1.0</ambient>
+            <diffuse>0.42 0.22 0.1 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_west_corr_3">
+        <pose>-11.500 -1.750 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 4.500 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 4.500 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="door_west_khi_nen">
+        <pose>-11.500 -4.750 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 1.500 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 1.500 2.500</size></box></geometry>
+          <material>
+            <ambient>0.42 0.22 0.1 1.0</ambient>
+            <diffuse>0.42 0.22 0.1 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_west_corr_4">
+        <pose>-11.500 -7.750 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 4.500 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 4.500 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="door_west_bm_cdt">
+        <pose>-11.500 -10.750 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 1.500 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 1.500 2.500</size></box></geometry>
+          <material>
+            <ambient>0.42 0.22 0.1 1.0</ambient>
+            <diffuse>0.42 0.22 0.1 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_west_corr_5">
+        <pose>-11.500 -13.125 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 3.250 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 3.250 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_west_outer">
+        <pose>-17.000 0.250 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 31.500 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 31.500 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="div_west_1">
+        <pose>-14.250 4.000 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>5.500 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>5.500 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="div_west_2">
+        <pose>-14.250 -2.000 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>5.500 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>5.500 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="div_west_3">
+        <pose>-14.250 -8.000 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>5.500 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>5.500 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_mid_west_1">
+        <pose>-10.000 8.125 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 3.250 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 3.250 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="door_mid_west_x0307">
+        <pose>-10.000 5.750 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 1.500 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 1.500 2.500</size></box></geometry>
+          <material>
+            <ambient>0.42 0.22 0.1 1.0</ambient>
+            <diffuse>0.42 0.22 0.1 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_mid_west_2">
+        <pose>-10.000 2.000 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 6.000 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 6.000 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="door_mid_west_x0308">
+        <pose>-10.000 -1.750 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 1.500 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 1.500 2.500</size></box></geometry>
+          <material>
+            <ambient>0.42 0.22 0.1 1.0</ambient>
+            <diffuse>0.42 0.22 0.1 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_mid_west_3">
+        <pose>-10.000 -5.500 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 6.000 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 6.000 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="door_mid_west_x0309">
+        <pose>-10.000 -9.250 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 1.500 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 1.500 2.500</size></box></geometry>
+          <material>
+            <ambient>0.42 0.22 0.1 1.0</ambient>
+            <diffuse>0.42 0.22 0.1 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_mid_west_4">
+        <pose>-10.000 -11.625 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 3.250 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 3.250 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="div_mid_1">
+        <pose>0.000 2.100 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>20.000 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>20.000 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="div_mid_2">
+        <pose>0.000 -5.600 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>20.000 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>20.000 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_mid_east">
+        <pose>10.000 -1.750 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 23.000 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 23.000 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_east_corr_1">
+        <pose>11.500 9.125 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 4.250 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 4.250 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="door_east_do_luong">
+        <pose>11.500 6.250 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 1.500 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 1.500 2.500</size></box></geometry>
+          <material>
+            <ambient>0.42 0.22 0.1 1.0</ambient>
+            <diffuse>0.42 0.22 0.1 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_east_corr_2">
+        <pose>11.500 2.250 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 6.500 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 6.500 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="door_east_cnc2">
+        <pose>11.500 -1.750 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 1.500 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 1.500 2.500</size></box></geometry>
+          <material>
+            <ambient>0.42 0.22 0.1 1.0</ambient>
+            <diffuse>0.42 0.22 0.1 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_east_corr_3">
+        <pose>11.500 -5.750 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 6.500 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 6.500 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="door_east_in_3d">
+        <pose>11.500 -9.750 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 1.500 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 1.500 2.500</size></box></geometry>
+          <material>
+            <ambient>0.42 0.22 0.1 1.0</ambient>
+            <diffuse>0.42 0.22 0.1 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_east_corr_4">
+        <pose>11.500 -12.625 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 4.250 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 4.250 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_east_outer">
+        <pose>17.000 0.250 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>0.150 31.500 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>0.150 31.500 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="div_east_1">
+        <pose>14.250 2.000 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>5.500 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>5.500 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="div_east_2">
+        <pose>14.250 -6.000 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>5.500 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>5.500 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_mid_south">
+        <pose>0.000 -13.250 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>20.000 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>20.000 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="balcony_railing">
+        <pose>0.000 -14.750 0.550 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>34.000 0.150 1.100</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>34.000 0.150 1.100</size></box></geometry>
+          <material>
+            <ambient>0.2 0.45 0.85 1.0</ambient>
+            <diffuse>0.2 0.45 0.85 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_corner_sw">
+        <pose>-14.250 -14.750 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>5.500 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>5.500 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="wall_corner_se">
+        <pose>14.250 -14.750 1.250 0 0 0</pose>
+        <collision name="col">
+          <geometry><box><size>5.500 0.150 2.500</size></box></geometry>
+        </collision>
+        <visual name="vis">
+          <geometry><box><size>5.500 0.150 2.500</size></box></geometry>
+          <material>
+            <ambient>0.55 0.55 0.58 1.0</ambient>
+            <diffuse>0.55 0.55 0.58 1.0</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Chướng ngại vật kiểm thử tính năng tự hành né vật cản của Robot ADAM -->
+    <!-- Vật cản 1 (Hộp cam): đặt tại xM = 3.5m, yM = +0.20m (lệch phía phải so với hướng đi) -->
+    <model name="obstacle_box_1">
+      <static>true</static>
+      <pose>4.5 10.30 0.35 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box><size>0.30 0.30 0.70</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>0.30 0.30 0.70</size></box>
+          </geometry>
+          <material>
+            <ambient>0.95 0.55 0.1 1.0</ambient>
+            <diffuse>0.95 0.55 0.1 1.0</diffuse>
+            <specular>0.4 0.4 0.4 1.0</specular>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Vật cản 2 (Hộp đỏ): đặt tại xM = 7.0m, yM = -0.20m (lệch phía trái so với hướng đi) -->
+    <model name="obstacle_box_2">
+      <static>true</static>
+      <pose>1.0 10.70 0.35 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box><size>0.30 0.30 0.70</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>0.30 0.30 0.70</size></box>
+          </geometry>
+          <material>
+            <ambient>0.85 0.15 0.15 1.0</ambient>
+            <diffuse>0.85 0.15 0.15 1.0</diffuse>
+            <specular>0.4 0.4 0.4 1.0</specular>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+  </world>
+</sdf>

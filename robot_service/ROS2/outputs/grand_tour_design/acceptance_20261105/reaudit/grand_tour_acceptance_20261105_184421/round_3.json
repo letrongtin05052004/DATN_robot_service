@@ -1,0 +1,118 @@
+{
+  "round_id": 3,
+  "direction": "cw",
+  "overall_pass": false,
+  "details": {
+    "m1": {
+      "completed": 2,
+      "total": 11,
+      "home_error_cm": 684.22,
+      "home_axis_cm": {
+        "x": -73.88,
+        "y": 680.22
+      },
+      "pass": false
+    },
+    "m2": {
+      "contacts": 0,
+      "contact_basis": "nonintersection from complete world geometry + actor contact telemetry",
+      "min_box_clearance_m": 0.9471412974375586,
+      "min_person_clearance_m": null,
+      "min_wall_clearance_m": 0.0,
+      "pass": false
+    },
+    "m3": {
+      "actual_path_length_m": 7.684756410872688,
+      "nominal_length_m": 95.24000000000001,
+      "max_allowed_m": 109.526,
+      "pass": false
+    },
+    "m4": {
+      "duration_sim_s": null,
+      "recoveries": 0,
+      "pass": false
+    },
+    "m5": {
+      "pass": false,
+      "failures": [
+        "straight_window",
+        "paired_speed_data_missing"
+      ],
+      "legs": {},
+      "straight_pass": false,
+      "straight_longest_s": 0.0
+    }
+  },
+  "events": {
+    "D5": {
+      "triggered": false,
+      "cleared": false,
+      "pass": false,
+      "valid": false,
+      "failures": [
+        "trigger_or_clear_missing",
+        "actor_telemetry_missing"
+      ]
+    },
+    "D4": {
+      "triggered": false,
+      "cleared": false,
+      "pass": false,
+      "valid": false,
+      "failures": [
+        "trigger_or_clear_missing",
+        "actor_telemetry_missing"
+      ]
+    },
+    "D3": {
+      "triggered": false,
+      "cleared": false,
+      "pass": false,
+      "valid": false,
+      "failures": [
+        "trigger_or_clear_missing",
+        "actor_telemetry_missing"
+      ]
+    },
+    "D2": {
+      "triggered": true,
+      "cleared": true,
+      "pass": false,
+      "valid": false,
+      "failures": [
+        "actor_telemetry_missing"
+      ]
+    },
+    "D1": {
+      "triggered": true,
+      "cleared": true,
+      "pass": false,
+      "valid": false,
+      "failures": [
+        "actor_telemetry_missing"
+      ]
+    }
+  },
+  "boxes": {
+    "adam_gt_s8": 0.9471412974375586,
+    "adam_gt_s7": 12.290286958434741,
+    "adam_gt_s6": 23.756726525547272,
+    "adam_gt_s5": 26.190991753944143,
+    "adam_gt_s4": 25.137271669765802,
+    "adam_gt_s3": 19.626564000330944,
+    "adam_gt_s2": 13.42550785146922,
+    "adam_gt_s1": 5.432159632792059
+  },
+  "evidence_failures": [
+    "world_pose_unverified",
+    "trajectory_gaps"
+  ],
+  "m1_checkpoints_pass": false,
+  "m2_contacts_pass": false,
+  "m3_path_length_pass": false,
+  "m4_duration_recoveries_pass": false,
+  "m5_speed_pass": false,
+  "event_valid_pass": false,
+  "event_criteria_pass": false,
+  "static_stall_pass": false
+}

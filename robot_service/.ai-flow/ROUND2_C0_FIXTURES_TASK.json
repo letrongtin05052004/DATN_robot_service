@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "task": "Repair ONLY test_round2_native_timing fixtures, keep substantive assertions. Import normalize_tts_text from src.tts_stream. self.spoken_text MUST normalize_tts_text(self.display_text), actual room X10.01 expands 'ích mười chấm không một', not literal X10.01. Both successfake SDKwordevents and build_timeline wordlist derive tokens from actualnormalizedself.spoken_text (strip punctuation allowed) at 10ms increments, <=1000duration; ensures all expansion syllables covered. Assert exact canonical UTF16 end list [3,8,14,18,21,28] and collapsed alias first offsets (Adam starts at20ms, IUH40ms), NOT compare adjacent collapsedends equal. Native SDK patch dictsys.modules works after helper usesimportlib. Keep timeout/cancel/setup/latecallbacks tests. Add standalone small tests strictversionbool/textNone/lonesurrogate/hugeint/malformedcount, NFD repeatedwords and descending offsets within merged alias; no network, no mocks replacing actual normalize or actualmapping. Include test partialmissing word failclosed (unknown word yieldsNone), exact fullmapping normalizerroompasses. Do not change source. Current synthesis corrected separately. Preserve old assertions except fixtureinvalid wordcounts/ends, explain correctedfixture not acceptanceweakening.",
+  "allowed_files": [
+    "AI ADAM/tests/test_round2_native_timing.py"
+  ],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        1
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_round2_native_timing.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 180
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

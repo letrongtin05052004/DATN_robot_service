@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "task": "GPT replaces Claude; Gemini primary backend reviewer. TEST ONLY RED phase. Add two small regression tests to existing RobotSocketService Audio Event group using existing setUp/tearDown. Capture debugPrint synchronously and restore in finally. Sequence subtitle nonempty with ID, mouth active true ID duration3000, updatePlaybackProgressForTesting(3000) (ensure full progress while still active), then speaking value=false, then mouth active=false same ID. Other test uses state speaking=false conversation_active=true instead of speaking event, initial state active before subtitle. Assert final caption full text, typing false, original messageId retained, exactly ONE Subtitle completed marker containing exact ID, and mouth not speaking. Duplicate terminal must not add marker. These are desired invariants and SHOULD FAIL current code because fail-safe clears active playback ID and finalize drops caption ID. Do not change app code or existing tests, do not skip/soften assertions. No new deps. Return structured edits only; failing validation expected, max_rounds1 so do NOT repair. Add tests near group setup to keep diff small.",
+  "allowed_files": ["Adam_face_tablet/apptest/test/robot_socket_audio_events_test.dart"],
+  "context_files": [],
+  "file_excerpts": {
+    "Adam_face_tablet/apptest/test/robot_socket_audio_events_test.dart": [[1,100]]
+  },
+  "test_commands": [{"cwd":"Adam_face_tablet/apptest","argv":["C:/src/flutter/flutter/bin/flutter.bat","test","--no-pub","test/robot_socket_audio_events_test.dart","--reporter","expanded"],"timeout_seconds":180}],
+  "max_rounds":1,
+  "max_prompt_chars":26000
+}

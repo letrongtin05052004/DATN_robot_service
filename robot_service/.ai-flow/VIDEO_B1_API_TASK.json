@@ -1,0 +1,9 @@
+{
+ "version":1,
+ "task":"Two exact small API fixes ONLY. In assistant.py role_ack branch replace state.messages.append({...}) with self.session_manager.add_message('user', raw_cleaned_question). SessionState has message_history (list of dict role/content), no messages and no add_message. SessionManager.add_message exists and handles history limits. In test_video_iuh_identity.py replace ENTIRE _recorded_roles compatibility-search helper with return [item['role'] for item in assistant.session_manager.ensure_session().message_history]. Keep all tests/assertions. Remove unnecessary os/sys path scaffold (pytest already imports src correctly) if desired; no other code edits. Error currently AttributeError state.messages. Do not guess APIs. Return structured edits only.",
+ "allowed_files":["AI ADAM/src/assistant.py","AI ADAM/tests/test_video_iuh_identity.py"],
+ "context_files":[],
+ "file_excerpts":{".ai-flow/REQUEST.md":[[1,5]],".ai-flow/PLAN.md":[[1,5]],"AI ADAM/src/assistant.py":[[5490,5510]]},
+ "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_video_iuh_identity.py","tests/test_scope_routing.py","tests/test_source_grounding.py","-q","--tb=short"],"timeout_seconds":240}],
+ "max_rounds":1,"max_prompt_chars":16000
+}

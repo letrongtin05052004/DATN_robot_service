@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "task": "repair124 ONLY exact RESUME124_PLAN. Threebugs confirmed: candidate metadata storedonly2fields vs full validated candidate_payload; originalinitial actualfullAzurealternativeflowdeleted; backendduplicate initialelif never reaches commonclarifyemit. Fixminimum asplan explicit; reuseONEexisting commonclarifybranch, no newbranchcopies. NormalNoQueryEnvelope dictfallbacktoo. No testfixture/oracle/helper/native edits. Smallold/newhunks, totalJSONunder11000chars, nofullfile. No deploy.",
+  "allowed_files": [
+    "AI ADAM/src/voice_listener.py",
+    "AI ADAM/robot_backend.py"
+  ],
+  "context_files": [
+    ".ai-flow/RESUME124_PLAN.md"
+  ],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        8
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        8
+      ]
+    ],
+    ".ai-flow/REVIEW.md": [
+      [
+        1,
+        8
+      ]
+    ],
+    "AI ADAM/src/voice_listener.py": [
+      [
+        2202,
+        2263
+      ],
+      [
+        2420,
+        2463
+      ]
+    ],
+    "AI ADAM/robot_backend.py": [
+      [
+        1234,
+        1310
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "../artifacts/session_context_20261018/review_head_transport123.py",
+        "../artifacts/session_context_20261018/review_initial_head121.py",
+        "../artifacts/session_context_20261018/review_initial113.py",
+        "../artifacts/session_context_20261018/review_context109.py",
+        "tests/test_asr_correction_confirmation_transport_20261017.py",
+        "tests/test_asr_correction_confirmation_20261017.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 120
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

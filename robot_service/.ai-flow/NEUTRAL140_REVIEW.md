@@ -1,0 +1,13 @@
+# Review neutral139–140 — CHANGES_REQUIRED tổng thể
+
+Codex full140 đã hoàn tất:2816PASS/132subtests/4skip cũ/149.85s, exit0; XMLpytest_resume140_full.xml. So full1342771PASS tăng45neutralchecks;40abandoned nativeexperiment không có trong full134 và không được tính. Thêm39pureheldout Unicode/forgedemptyfields/bare/negation riêng PASS0.30s/XMLpytest_neutral140_heldout.xml (tạo sau full collection nên không cộng giả vào2816). Punctuation/negation inline selfcheckPASS. Source hashes giữ. Cho phép reload candidate140 cho acoustic, chưa toàngatePASS.
+
+139A guarded native restoration exactbaselineE551/diffempty; Codexold79PASS nằm trong correctedRED113checks(13neutralFAIL/100PASS).139B focused executorPASS nhưng Codexexpanded131checks10FAIL121PASS.140 helperonly sửa và executorfocusedPASS. Codex full đang chạy, chưaruntimePASS.
+
+Gemini review chỉ suppliedspec/source, tools unavailable, không tự test/audio. Đã nhận các finding tên/tab/proposedfields/type và thêm fullsentencefollowup/cancel. Bác regexcanonical strippingfillers/TTL mới: oldanchoredregex giữfullmatch; punctuation nằm ngoài group1, catalogterms đã định nghĩa, session/newtopic/cancel cũ không đổi. Không mở grammar để nhận 'SCADA nhé bạn'. Strict taggedpending phải keypresence+isTrue, không chỉ truthy hay boolcheck rồi falllegacy.
+
+DeepSeek actual advisory140 request4b307f7d-fc63-4143-9ebc-d3c3c8c08f2a/modeldeepseek-flash3270tokens/finishstop/notruncation. Giới hạn: suppliedplan/tests, không source/runtime. Finding thiếu proposed_question test KHÔNG đúng: expanded `test_resolver_rechecks_pending` đã có cả proposed_term/proposed_question, cùng explicit reply; có thể thêm bare reply heldout sau full. Codeactual Codex đã đọc raw_security_checked=True chỉ sau guards, exactallowedFalse và nopending/needsclarify, no scopebypass. Title thêm Unicode whitespaceheldouts sau full. Advisory139 trước lỗi schema1673tokens không được tính successfulreview.
+
+Candidate140 hashes: helper A71FB8012A045C0A87DF059E95FF13627B2CE6B822C0DBA7538083279F60852B; backend994C1F3533371AE988BD682D87CB3084FC9D668BF5D6AF93E8148149CFBFB4EF; nativeE5511CE0026B6A2D6F917825BF8A1297FA125BCB37685F622ABB70A208858E83; listener7B31B2A48D53857EC574B520BCA06EFB7887E8601713B410225FE25D7CEEA409. Scoped diffcheck không lỗiwhitespace, chỉCRLFwarnings. Không sửa assistant/listener/Flutter/Audio/gain/VAD/timer/IPA/deadline6s.
+
+Physicaldriver toolonly thêm exactneutralprompt detector, actual TURN raw exactmatch trước subjectreply, malformed/multiple/mismatchfailclosed. SelfcheckPASS, sourceXMLselfcheckPASS. SCADA correction native140_correct_scada originalgain1/replay.65/provenancesaved. SSH pinnedPi175mosquitto/audioactive, ADBdevice. ChờfullPASS trướcstartbackend; allG01–G12OPEN.

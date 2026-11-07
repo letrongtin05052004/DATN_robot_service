@@ -1,0 +1,50 @@
+# Secrets and machine-local configuration
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+**/.ssh_known_hosts
+
+# Python environments and caches
+**/.venv/
+**/venv/
+**/.train-venv/
+**/venv.broken_*/
+**/.venv.backup*/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Flutter and generated build output
+**/.dart_tool/
+**/.pub-cache/
+**/.flutter-plugins-dependencies
+**/build/
+**/coverage/
+
+# Runtime data and logs
+log/
+*.log
+*.pid
+*.tmp
+**/tmp/
+temp_voice_*.mp3
+temp_error.mp3
+last_received_mic.wav
+AI ADAM/vector_db/
+.ai-flow/artifacts/
+dataset/
+
+# Local editor metadata
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Local checkpoint path selection (source snapshot is recorded in Git)
+.ai-flow/checkpoint_paths_*.txt

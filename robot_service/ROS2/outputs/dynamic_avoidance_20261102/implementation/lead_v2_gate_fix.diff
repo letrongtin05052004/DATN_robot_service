@@ -1,0 +1,49 @@
+--- check_leg_center_v2.py
++++ check_leg_center_v2.py
+@@ -1,7 +1,7 @@
+ #!/usr/bin/env python3
+ """Pre-registered truth/observed-support gates; evaluation only, never product input."""
+ import pathlib,json,gzip,runpy,math,sys,statistics
+-root=pathlib.Path.cwd();out=root/'outputs/dynamic_avoidance_20261102/implementation';tag=sys.argv[1] if len(sys.argv)>1 else 'stopped_scan';fixture=json.loads(gzip.open(out/(tag+'_fixture.json.gz'),'rt').read());oldmod=runpy.run_path(str(root/'scripts/dynamic_speed_guard.py'));newmod=runpy.run_path(str(out/'leg_center_candidate.py'));old,new=oldmod['Tracker'](),newmod['Tracker']();rows=[];failures=[];counts={'coverage_frames':0,'raw_returns':0,'previously_covered_uncovered':0,'all_support_uncovered':0,'moving_frames':0,'confirmed_moving_frames':0,'crossing_veto_frames':0,'primary_birth_differences':0,'primary_drops':0,'secondary_focus_frames':0,'retention_focus_frames':0};moving=[];confirmed=[]
++root=pathlib.Path.cwd();out=root/'outputs/dynamic_avoidance_20261102/implementation';tag=sys.argv[1] if len(sys.argv)>1 else 'stopped_scan';fixture=json.loads(gzip.open(out/(tag+'_fixture.json.gz'),'rt').read());oldmod=runpy.run_path(str(root/'scripts/dynamic_speed_guard.py'));newmod=runpy.run_path(str(out/'leg_center_candidate.py'));old,new=oldmod['Tracker'](),newmod['Tracker']();rows=[];failures=[];counts={'coverage_frames':0,'raw_returns':0,'previously_covered_uncovered':0,'all_support_uncovered':0,'moving_frames':0,'confirmed_moving_frames':0,'crossing_veto_frames':0,'slow_sign_components':0,'primary_birth_differences':0,'primary_drops':0,'secondary_focus_frames':0,'retention_focus_frames':0};moving=[];confirmed=[]
+ def snap(q):return {k:q.get(k) for k in ['x','y','vx','vy','born','was_moving','raw']}
+ def failure(kind,t,detail):failures.append({'kind':kind,'sim_s':t,'detail':detail})
+ for f in fixture['frames']:
+@@ -33,6 +33,11 @@
+   oe=math.dist((oq['vx'],oq['vy']),v);ne=math.dist((nq['vx'],nq['vy']),v);item={'sim_s':t,'old_error':oe,'new_error':ne,'old_v':[oq['vx'],oq['vy']],'new_v':[nq['vx'],nq['vy']],'truth_v':v};moving.append(item);counts['moving_frames']+=1
+   if t-oq['born']>=.45 and t-nq['born']>=.45:confirmed.append(item);counts['confirmed_moving_frames']+=1
+   if ne>oe+.05:failure('moving_velocity_error',t,item)
++ if oq and nq:
++  for axis,key in enumerate(['vx','vy']):
++   if oq[key]*v[axis]>0:
++    counts['slow_sign_components']+=1
++    if nq[key]*v[axis]<0:failure('slow_sign_flip',t,{'axis':axis,'old':oq[key],'new':nq[key],'truth':v[axis]})
+  if oq and nq and abs(oq['vy'])>.18 and abs(v[1])>.18:
+   counts['crossing_veto_frames']+=1
+   if abs(nq['vy'])<=.18 or nq['vy']*v[1]<=0:failure('crossing_veto',t,{'old':oq['vy'],'new':nq['vy'],'truth':v[1]})
+@@ -44,6 +49,7 @@
+   counts['retention_focus_frames']+=1;focus='retention'
+   if not present or not any(math.dist(q,c)<=.4 for q in newbody):failure('retention_truth',t,{'present':present,'center':c,'newbody':newbody})
+  rows.append({'sim_s':t,'truth':truth,'old_tracks':[snap(q) for q in old.tracks],'new_tracks':[snap(q) for q in new.tracks],'old_body':oldbody,'new_body':newbody,'attributed_returns':len(attributed),'uncovered_returns':len(uncovered),'previously_covered_lost':len(lost),'focus':focus})
++if (tag in ['motion_opposing','motion_crossing'] and not counts['moving_frames']) or (tag=='motion_crossing' and not counts['crossing_veto_frames']):failure('missing_motion_evidence',0,counts)
+ if not counts['coverage_frames']:failure('missing_coverage_evidence',0,{})
+ if tag=='stopped_scan' and (counts['secondary_focus_frames']!=5 or counts['retention_focus_frames']!=2):failure('missing_focus_evidence',0,counts)
+ def stats(items):return {'n':len(items),'old_mean_error':statistics.mean(r['old_error'] for r in items) if items else None,'new_mean_error':statistics.mean(r['new_error'] for r in items) if items else None,'max_new_minus_old':max((r['new_error']-r['old_error'] for r in items),default=None)}
+--- build_stopped_scan_fixture.py
++++ build_stopped_scan_fixture.py
+@@ -1,4 +1,4 @@
+-import pathlib,json,math,collections,gzip,runpy,csv,bisect,sys
++import pathlib,json,math,collections,gzip,runpy,csv,bisect,sys,re
+ import rosbag2_py,rclpy
+ from rclpy.serialization import deserialize_message
+ from rosidl_runtime_py.utilities import get_message
+@@ -59,7 +59,8 @@
+   ds=[min((math.dist(p,q) for q in body),default=math.inf) for p in actual]
+   fidelity.append({'t':t,'max_error':max(ds),'actual':actual,'replayed':body})
+  frames.append({'sim_s':t,'truth':truth(t,base),'origin':origin,'points':points,'candidates':candidates,'retention_points':retention,'published':actual,'baseline_tracks':[{'x':q['x'],'y':q['y'],'vx':q['vx'],'vy':q['vy'],'born':q['born'],'was_moving':q.get('was_moving',False)} for q in tracker.tracks]})
+-report={'frames':len(frames),'missing_tf':missing,'published_body_frames':len(fidelity),'exact_body_frames':sum(f['max_error']<1e-6 for f in fidelity),'fidelity':fidelity,'bag_transport_loss':116,'limits':'Intersection of captured scan/processed headers; static map snapshot after run; lost messages remain missing, not lossless replay.'}
++losslog=out.parent/'live'/(bag_name+'.log');losses=re.findall(r'Number of messages lost on the transport layer: (\d+)',losslog.read_text()) if losslog.exists() else []
++report={'frames':len(frames),'missing_tf':missing,'published_body_frames':len(fidelity),'exact_body_frames':sum(f['max_error']<1e-6 for f in fidelity),'fidelity':fidelity,'bag_transport_loss':int(losses[-1]) if losses else None,'limits':'Intersection of captured scan/processed headers; static map snapshot after run; lost messages remain missing, not lossless replay.'}
+ (out/(tag+'_fixture_report.json')).write_text(json.dumps(report,indent=2))
+ with gzip.open(out/(tag+'_fixture.json.gz'),'wt') as f:json.dump({'frames':frames,'report':{k:v for k,v in report.items() if k!='fidelity'}},f)
+ print({k:v for k,v in report.items() if k not in ['fidelity','missing_tf']},'missingTF',len(missing));rclpy.shutdown()

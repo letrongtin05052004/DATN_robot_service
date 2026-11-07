@@ -1,0 +1,83 @@
+{
+  "round_id": 3,
+  "direction": "cw",
+  "m1_checkpoints_pass": false,
+  "m2_contacts_pass": true,
+  "m3_path_length_pass": true,
+  "m4_duration_recoveries_pass": true,
+  "m5_speed_pass": true,
+  "event_valid_pass": false,
+  "overall_pass": false,
+  "details": {
+    "m1": {
+      "completed": 8,
+      "total": 11,
+      "home_error_cm": 903.66,
+      "home_axis_cm": {
+        "x": -903.46,
+        "y": -19.25
+      },
+      "pass": false
+    },
+    "m2": {
+      "contacts": 0,
+      "min_box_clearance_m": 0.052,
+      "pass": true
+    },
+    "m3": {
+      "actual_path_length_m": 76.23,
+      "nominal_length_m": 94.5,
+      "max_allowed_m": 108.67,
+      "pass": true
+    },
+    "m4": {
+      "duration_sim_s": 232.12,
+      "recoveries": 0,
+      "pass": true
+    },
+    "m5": {
+      "max_speed_mps": 0.59,
+      "cruise_3s_achieved": true,
+      "pass": true
+    }
+  },
+  "events": {
+    "D5": {
+      "triggered": true,
+      "cleared": true,
+      "pass": true
+    },
+    "D4": {
+      "triggered": true,
+      "cleared": true,
+      "pass": true
+    },
+    "D3": {
+      "triggered": true,
+      "cleared": true,
+      "pass": true
+    },
+    "D2": {
+      "triggered": false,
+      "cleared": false,
+      "pass": false
+    },
+    "D1": {
+      "triggered": false,
+      "cleared": false,
+      "pass": false
+    }
+  },
+  "boxes": {
+    "adam_gt_s8": 0.141,
+    "adam_gt_s7": 0.155,
+    "adam_gt_s6": 0.074,
+    "adam_gt_s5": 0.052,
+    "adam_gt_s4": 0.087,
+    "adam_gt_s3": 0.127,
+    "adam_gt_s2": 4.452,
+    "adam_gt_s1": 5.432
+  },
+  "video_file": "/home/tinle/DATN/robot_service/ROS2/outputs/grand_tour_acceptance_20261105_185743/videos/round_3_20261105_185743.mp4",
+  "video_size_mb": 15.75
+}

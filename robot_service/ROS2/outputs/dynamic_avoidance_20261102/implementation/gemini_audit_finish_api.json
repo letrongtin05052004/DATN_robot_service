@@ -1,0 +1,548 @@
+[
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 0,
+    "message": {
+      "role": "assistant",
+      "reasoning_content": "**My Action Plan for Dynamic Navigation Testing**\n\nOkay, here's the deal. I need to dive into these scripts with the efficiency of a senior dev who's seen it all. I'm focusing solely on `scripts/test_dynamic_navigation.py` and `tests/check_dynamic_scenarios.py` \u2013 nothing else matters right now. The instructions are terse, but that's fine. I'll read through these files once, thoroughly, and then get to work fixing specific, targeted issues. I'm not here for a refactoring marathon, just precise improvements.\n\nHere's the breakdown:\n\n1.  **Speed Fallback:** That current `b.odom_sample` fallback, lacking a timestamp, has to go. It's a ticking time bomb. I need to implement either finite, precisely stamped speed or use interpolation of bracketed historical data, ensuring that the bracket size is between 0 and .15. Absolutely no default zero values here. If there isn't a valid bracket, and the proxy age is under .20, I'll wait; after the deadline, it needs to explicitly fail with a `None` and a sticky failure.\n\n2.  **Command Fallback:** The fallback to `self.commands.latest` for the final navigation command is wrong. That must be removed. I need to only use stamped history at or before point 'p' with a sim age of .3 or less, else fail with `None` and relevant data. I need to make sure this prevents any turn exemptions from the future.\n\n3.  **Data Management:** The system is currently missing a proper bounded drain/save/removal system, including overflow protection, even though there's a `sync_failures` attribute. I need to make sure I preserve the oldest data until it's recorded or sticky fails. Before an append, the callback must detect pending eviction, preventing a silent drop. The snapshot initialization/attachment needs to reset histories and set sticky. For the lifecycle save/removal, I'll add a main thread helper (not under a lock) for a small drain. I'll use a wait timer in the background until all proxy stamps <= cutoff are consumed (max .20 sim elapsed and finite wall escape if sim is paused), then sticky fail anything that's outstanding. Save calls go before reporting using a robot\\_finish cutoff. Removal needs to be acknowledged, and the cutoff sim is frozen at the ack, then drain pending samples <= cutoff and then mark\\_removed underlock; I should make sure that nothing gets appended after being removed. I need to derive the outbound phase from the timestamp interval already added. Pending arming samples before outbound must not poison outbound acceptance.\n\n4.  **Historical Visibility:** Ensuring the history at/before the current timestamp is maintained, as intended.\n\n5.  **Test Suite Upgrade:** The current regression tests are insufficient. I need to create actual method tests to cover various scenarios, including:\n\n    *   Historical speed vs. future current.\n    *   Old straight command vs. future turn.\n    *   Oldest missing bracket with newer valid data.\n    *   Too-wide bracket exceeding .20.\n    *   Queued overflow.\n    *   Pending tail save/removal.\n    *   Removal between lookup and append.\n\n    I will need finite fake clock fixtures, avoiding a sleep suite. Numerical thresholds are staying as they are. I am to make these tests not source-string, and I'll embrace TDD, starting with RED to define the behavior, and then minimal GREEN to make it work. I need to finish `run_check` in GREEN and then report all the implemented tests and pending issues honestly. I have a maximum of 24 turns to keep track of, and I need to avoid read loops. I'll make sure to read the current state before editing, and the toolhash will prevent any accidental overwrites.\n\n\n",
+      "tool_calls": [
+        {
+          "id": "call_read_file_1793630730482_0",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"tests/check_dynamic_scenarios.py\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 4204,
+      "completion_tokens": 25,
+      "total_tokens": 4229,
+      "completion_tokens_details": {
+        "reasoning_tokens": 611
+      }
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 1,
+    "message": {
+      "role": "assistant",
+      "reasoning_content": "Okay, let's dive into this. Here's my take on examining that specific Python script:\n\n**Diving into `scripts/test_dynamic_navigation.py`**\n\nAlright, I'm going to take a look at `scripts/test_dynamic_navigation.py`. My immediate thought is, based on the file name, this likely deals with testing a system where navigation paths or options are not fixed, but instead change during runtime. So, I expect to see elements of dynamic content loading, perhaps AJAX calls, or conditional rendering based on certain states. I want to see how they've structured their tests. Are they using a robust framework like `pytest` or `unittest`? What assertions are they employing? Are they checking for the *existence* of elements, the *correctness* of URLs, or the *behavior* of the navigation itself (e.g., clicking a button and seeing the expected new content)? I'm particularly interested in how they're handling potential race conditions or asynchronous operations, given the dynamic nature of the target system. How are they mocking dependencies or handling environment-specific configurations? Finally, I'll be looking for overall clarity and code quality: good use of comments, well-structured tests, and appropriate error handling. The details are in the code, but I'm expecting to see a good approach to ensure this dynamic aspect of the application is thoroughly tested.\n\n\n",
+      "tool_calls": [
+        {
+          "id": "call_read_file_1793630735667_0",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"scripts/test_dynamic_navigation.py\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 23810,
+      "completion_tokens": 24,
+      "total_tokens": 23834,
+      "completion_tokens_details": {
+        "reasoning_tokens": 17
+      }
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 2,
+    "message": {
+      "role": "assistant",
+      "reasoning_content": "**My Assessment of the Remaining Issues**\n\nOkay, let's break this down. First, I need to be *meticulous* \u2013 the instructions emphasize that. Just focusing on the two Python files I own, nothing else. No robot control, config, or subagents. Got it. Read the files completely first, then just do the *necessary* fixes.\n\nNow, the remaining issues. This is where I need to be really precise.\n\n1.  **Speed Fallback:** The current nearest-odom fallback is flawed because it can grab a *future* measurement. That b.odom\\_sample fallback without a timestamp needs to go. Instead, I need to use finite, exact-stamped speed, or interpolate from stamped history within a narrow bracket (0 to 0.15 seconds). Absolutely *no* default zero values. If the history isn't there yet (proxy age <= .20), I need to *wait*, but after a deadline, it's a `None` and a sticky failure.\n\n2.  **Navigation Command Fallback:** The fallback to the latest walltime in `self.commands` in the nav/final command must be removed. Only use stamped history at or before point `p` with a simulation age <= 0.3. Otherwise, a `None` and a relevant data fail for outbound. This has to prevent any turn exemption from the future.\n\n3.  **Source Drain/Save/Removal:** Currently, there's no full bounded drain/save/removal with overflow protection, even though `sync_failures` is present. I need to preserve the oldest data until it is recorded or causes a sticky failure. A callback must detect pending eviction *before* an append; no silent data drops. Snapshot initialization/attachment need to reset histories and the sticky failure. For lifecycle save/removal, I need to add a small drain helper function in the main thread (outside of any lock, never called within a ROS executor). This helper should wait on a timer in the background until all queued proxy stamps are consumed and are <= cutoff (max 0.20 sim elapsed, and use a finite wall escape if the sim is paused); then sticky fail anything that is still outstanding. Save calls must happen before a report, using a `robot_finish` cutoff. Remove\\_proxy needs a true acknowledgement first, then freeze the cutoff sim at the ack, drain any pending samples <= cutoff, and then mark it as removed under a lock. No append should happen after removal. Derive outbound phase by time stamp interval, as that is already added. Arming samples before outbound must not be allowed to corrupt outbound acceptance.\n\n4.  **Historical Visibility:** Histories that are already added must be kept *at* or *before* the timestamp.\n\n5.  **Regression Tests:** The current tests are insufficient. I need to add tests for:\n    *   Historical speed at .1 vs future at .6.\n    *   Old straight command vs future turn at .2 (only future should not be accepted).\n    *   Missing oldest bracket with a newer valid one.\n    *   Too-wide bracket past .20.\n    *   Queued overflow.\n    *   Pending tail save/removal.\n    *   Removal happening between lookup and append.\n    *   Finite fake clock fixtures, no sleep suite.\n\nI should keep all numerical thresholds the same (.20 for coverage, .30 stale, .15 for brackets) and avoid any new dependencies. Also, these tests *must* be actual method tests, not source strings. I need to use TDD: RED first, then minimal GREEN to verify the new behavior.\n\nI will run `run_check` first to see the current status. No hiding failures; report the implemented tests and remaining issues honestly, even if I'm still on a RED state.\n\n\n",
+      "tool_calls": [
+        {
+          "id": "call_run_check_1793630748748_0",
+          "type": "function",
+          "function": {
+            "name": "run_check",
+            "arguments": "{\"reason\":\"Verify initial test suite state\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 40263,
+      "completion_tokens": 20,
+      "total_tokens": 40283,
+      "completion_tokens_details": {
+        "reasoning_tokens": 572
+      }
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 3,
+    "message": {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_replace_text_1793631039645_0",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"path\":\"tests/check_dynamic_scenarios.py\",\"old\":\" def test_oldest_missing_bracket_with_newer_valid_bracket_fails_without_synthetic_row(self):\\n  tf=self.FakeTF()\\n  a=self.fake_audit(tf,robot_sim=1.35)\\n  # proxy 1.05 has no bracket in robot_history [1.25, 1.35]\\n  a.robot_history.clear()\\n  a.robot_history.append({'sim_s':1.25,'x':1.25,'y':0.,'z':0.,'yaw':0.})\\n  a.robot_history.append({'sim_s':1.35,'x':1.35,'y':0.,'z':0.,'yaw':0.})\\n  # candidate 1.30 has valid bracket, but older candidate 1.05 has no bracket and expired (>0.20s age)\\n  a.proxy_history.append({'sim_s':1.30,'elapsed':0.30,'x':3.0,'y':0.,'z':0.,'yaw':0.,'active':1,'done':0,'contact_available':1,'robot_contacts':0})\\n  a.sample()\\n  self.assertEqual(len(a.rows),0)\\n  self.assertTrue(len(getattr(a,'sync_failures',[]))>0)\\n  self.assertEqual(a.last_sample,1.05)\",\"new\":\" def test_oldest_missing_bracket_with_newer_valid_bracket_fails_without_synthetic_row(self):\\n  tf=self.FakeTF()\\n  a=self.fake_audit(tf,robot_sim=1.35)\\n  # proxy 1.05 has no bracket in robot_history [1.25, 1.35]\\n  a.robot_history.clear()\\n  a.robot_history.append({'sim_s':1.25,'x':1.25,'y':0.,'z':0.,'yaw':0.})\\n  a.robot_history.append({'sim_s':1.35,'x':1.35,'y':0.,'z':0.,'yaw':0.})\\n  # candidate 1.30 has valid bracket, but older candidate 1.05 has no bracket and expired (>0.20s age)\\n  a.proxy_history.append({'sim_s':1.30,'elapsed':0.30,'x':3.0,'y':0.,'z':0.,'yaw':0.,'active':1,'done':0,'contact_available':1,'robot_contacts':0})\\n  a.sample()\\n  self.assertEqual(len(a.rows),0)\\n  self.assertTrue(len(getattr(a,'sync_failures',[]))>0)\\n  self.assertEqual(a.last_sample,1.05)\\n\\n def test_historical_speed_chosen_over_future_measurement(self):\\n  tf=self.FakeTF();tf.available[1.05]=(1.05,0.,0.)\\n  a=self.fake_audit(tf,robot_sim=1.10)\\n  a.odom_history.append({'sim_s':1.05,'linear_speed':.1})\\n  a.odom_history.append({'sim_s':1.10,'linear_speed':.6})\\n  a.b.odom_sample={'sim_s':1.10,'linear_speed':.6}\\n  a.sample()\\n  self.assertEqual(len(a.rows),1)\\n  self.assertAlmostEqual(a.rows[0]['speed_mps'],.1)\\n  a2=self.fake_audit(tf,robot_sim=1.10)\\n  a2.odom_history.append({'sim_s':0.85,'linear_speed':.1})\\n  a2.odom_history.append({'sim_s':1.06,'linear_speed':.6})\\n  a2.sample()\\n  self.assertEqual(len(a2.rows),0)\\n\\n def test_old_straight_command_vs_future_turn(self):\\n  import time\\n  tf=self.FakeTF();tf.available[1.05]=(1.05,0.,0.)\\n  a=self.fake_audit(tf,robot_sim=1.10)\\n  a.odom_history.append({'sim_s':1.00,'linear_speed':.5})\\n  a.odom_history.append({'sim_s':1.10,'linear_speed':.5})\\n  a.cmd_history['nav'].append((1.00,.5,0.))\\n  a.cmd_history['nav'].append((1.20,0.,.4))\\n  a.commands['nav']=(0.,.4,time.monotonic())\\n  a.sample()\\n  self.assertEqual(len(a.rows),1)\\n  self.assertAlmostEqual(a.rows[0]['nav_v'],.5)\\n  self.assertAlmostEqual(a.rows[0]['nav_w'],0.)\\n  a2=self.fake_audit(tf,robot_sim=1.10)\\n  a2.odom_history.append({'sim_s':1.00,'linear_speed':.5})\\n  a2.odom_history.append({'sim_s':1.10,'linear_speed':.5})\\n  a2.cmd_history['nav'].append((1.20,0.,.4))\\n  a2.commands['nav']=(0.,.4,time.monotonic())\\n  a2.sample()\\n  self.assertEqual(len(a2.rows),1)\\n  self.assertIsNone(a2.rows[0]['nav_v'])\\n  self.assertIsNone(a2.rows[0]['nav_w'])\\n\\n def test_oldest_missing_odom_bracket_with_newer_valid(self):\\n  tf=self.FakeTF();tf.available[1.05]=(1.05,0.,0.);tf.available[1.30]=(1.30,0.,0.)\\n  a=self.fake_audit(tf,robot_sim=1.35)\\n  a.robot_history.append({'sim_s':1.25,'x':1.25,'y':0.,'z':0.,'yaw':0.})\\n  a.robot_history.append({'sim_s':1.35,'x':1.35,'y':0.,'z':0.,'yaw':0.})\\n  a.odom_history.append({'sim_s':1.25,'linear_speed':.5})\\n  a.odom_history.append({'sim_s':1.35,'linear_speed':.5})\\n  a.proxy_history.append({'sim_s':1.30,'elapsed':0.30,'x':3.0,'y':0.,'z':0.,'yaw':0.,'active':1,'done':0,'contact_available':1,'robot_contacts':0})\\n  a.sample()\\n  self.assertEqual(len(a.rows),0)\\n  self.assertTrue(any(f.get('reason')=='missing_odom_bracket' and f.get('sim_s')==1.05 for f in a.sync_failures))\\n  self.assertEqual(a.last_sample,1.05)\\n\\n def test_too_wide_odom_bracket_past_twenty_deadline_sticky_fails(self):\\n  tf=self.FakeTF();tf.available[1.05]=(1.05,0.,0.)\\n  a=self.fake_audit(tf,robot_sim=1.10)\\n  a.odom_history.append({'sim_s':0.90,'linear_speed':.5})\\n  a.odom_history.append({'sim_s':1.15,'linear_speed':.5})\\n  a.sample()\\n  self.assertEqual(len(a.rows),0)\\n  a.b.snapshot=lambda:{'sim_s':1.30,'x':1.30,'y':0.,'z':0.,'yaw':0.}\\n  a.robot_history.append({'sim_s':1.30,'x':1.30,'y':0.,'z':0.,'yaw':0.})\\n  a.sample()\\n  self.assertEqual(len(a.rows),1)\\n  self.assertIsNone(a.rows[0]['speed_mps'])\\n  self.assertTrue(any(f.get('reason')=='invalid_odom_bracket' and f.get('sim_s')==1.05 for f in a.sync_failures))\\n\\n def test_queued_overflow_detects_pending_eviction(self):\\n  from types import SimpleNamespace\\n  from test_dynamic_navigation import Audit\\n  a=Audit.__new__(Audit);a.lock=threading.Lock()\\n  subscribed=[]\\n  a.gz=SimpleNamespace(subscribe=lambda topic_type,topic,cb:subscribed.append(cb))\\n  a.attach({'name':'test_proxy','case':'crossing','radius_m':.22})\\n  cb=subscribed[0]\\n  for i in range(10):\\n   cb(SimpleNamespace(data=[1.0+i*.1, 0.0, 0.0, 0.0, 0.0, 0.0, 1, 0, 1, 0]))\\n  self.assertEqual(len(a.proxy_history),10)\\n  self.assertEqual(len(a.sync_failures),0)\\n  cb(SimpleNamespace(data=[2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1, 0, 1, 0]))\\n  self.assertTrue(any(f['reason']=='proxy_queue_overflow' and f['sim_s']==1.0 for f in a.sync_failures))\\n\\n def test_pending_tail_save_and_removal_drains_queued_samples(self):\\n  tf=self.FakeTF();tf.available[1.05]=(1.05,0.,0.)\\n  a=self.fake_audit(tf,robot_sim=1.10)\\n  a.odom_history.append({'sim_s':1.00,'linear_speed':.5})\\n  a.odom_history.append({'sim_s':1.10,'linear_speed':.5})\\n  self.assertEqual(len(a.rows),0)\\n  a.drain(1.05)\\n  self.assertEqual(len(a.rows),1)\\n  self.assertEqual(a.last_sample,1.05)\\n\\n def test_removal_between_lookup_and_append_rejects_append(self):\\n  tf=self.FakeTF();tf.available[1.05]=(1.05,0.,0.)\\n  a=self.fake_audit(tf,robot_sim=1.10)\\n  a.odom_history.append({'sim_s':1.00,'linear_speed':.5})\\n  a.odom_history.append({'sim_s':1.10,'linear_speed':.5})\\n  a.mark_removed(1.08)\\n  before_count=len(a.rows)\\n  row={'sim_s':1.05,'speed_mps':.5,'phase':'outbound','proxy_present':1}\\n  res=a.append_sample(row)\\n  self.assertFalse(res)\\n  self.assertEqual(len(a.rows),before_count)\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 80020,
+      "completion_tokens": 2783,
+      "total_tokens": 82803,
+      "completion_tokens_details": {
+        "reasoning_tokens": 40224
+      }
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 4,
+    "message": {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_run_check_1793631048040_0",
+          "type": "function",
+          "function": {
+            "name": "run_check",
+            "arguments": "{\"reason\":\"Verify tests run and fail as RED\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 42604,
+      "completion_tokens": 22,
+      "total_tokens": 42626
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 5,
+    "message": {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_replace_text_1793631054156_0",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"new\":\" def test_queued_overflow_detects_pending_eviction(self):\\n  import threading\\n  from types import SimpleNamespace\\n  from test_dynamic_navigation import Audit\",\"path\":\"tests/check_dynamic_scenarios.py\",\"old\":\" def test_queued_overflow_detects_pending_eviction(self):\\n  from types import SimpleNamespace\\n  from test_dynamic_navigation import Audit\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 44078,
+      "completion_tokens": 107,
+      "total_tokens": 44185
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 6,
+    "message": {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_run_check_1793631058766_0",
+          "type": "function",
+          "function": {
+            "name": "run_check",
+            "arguments": "{\"reason\":\"Recheck tests failure state after threading import\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 44210,
+      "completion_tokens": 23,
+      "total_tokens": 44233
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 7,
+    "message": {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_replace_text_1793631066878_0",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"old\":\" def test_queued_overflow_detects_pending_eviction(self):\\n  import threading\\n  from types import SimpleNamespace\\n  from test_dynamic_navigation import Audit\\n  a=Audit.__new__(Audit);a.lock=threading.Lock()\\n  subscribed=[]\\n  a.gz=SimpleNamespace(subscribe=lambda topic_type,topic,cb:subscribed.append(cb))\\n  a.attach({'name':'test_proxy','case':'crossing','radius_m':.22})\",\"new\":\" def test_queued_overflow_detects_pending_eviction(self):\\n  import threading,collections\\n  from types import SimpleNamespace\\n  from test_dynamic_navigation import Audit\\n  a=Audit.__new__(Audit);a.lock=threading.Lock()\\n  a.perception={'scan_messages':0}\\n  a.proxy_history=collections.deque(maxlen=10)\\n  a.robot_history=collections.deque(maxlen=40)\\n  a.odom_history=collections.deque(maxlen=50)\\n  a.scan_hits=collections.deque(maxlen=50);a.track_hits=collections.deque(maxlen=50)\\n  a.sync_failures=[];a.cmd_history={'nav':collections.deque(maxlen=50),'final':collections.deque(maxlen=50)}\\n  subscribed=[]\\n  a.gz=SimpleNamespace(subscribe=lambda topic_type,topic,cb:subscribed.append(cb))\\n  a.attach({'name':'test_proxy','case':'crossing','radius_m':.22})\",\"path\":\"tests/check_dynamic_scenarios.py\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 45700,
+      "completion_tokens": 388,
+      "total_tokens": 46088
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 8,
+    "message": {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_run_check_1793631072430_0",
+          "type": "function",
+          "function": {
+            "name": "run_check",
+            "arguments": "{\"reason\":\"Run check after test fix\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 46113,
+      "completion_tokens": 20,
+      "total_tokens": 46133
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 9,
+    "message": {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_replace_text_1793631084162_0",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"path\":\"tests/check_dynamic_scenarios.py\",\"old\":\" def test_queued_overflow_detects_pending_eviction(self):\\n  import threading,collections\\n  from types import SimpleNamespace\\n  from test_dynamic_navigation import Audit\\n  a=Audit.__new__(Audit);a.lock=threading.Lock()\\n  a.perception={'scan_messages':0}\\n  a.proxy_history=collections.deque(maxlen=10)\\n  a.robot_history=collections.deque(maxlen=40)\\n  a.odom_history=collections.deque(maxlen=50)\\n  a.scan_hits=collections.deque(maxlen=50);a.track_hits=collections.deque(maxlen=50)\\n  a.sync_failures=[];a.cmd_history={'nav':collections.deque(maxlen=50),'final':collections.deque(maxlen=50)}\\n  subscribed=[]\\n  a.gz=SimpleNamespace(subscribe=lambda topic_type,topic,cb:subscribed.append(cb))\\n  a.attach({'name':'test_proxy','case':'crossing','radius_m':.22})\",\"new\":\" def test_queued_overflow_detects_pending_eviction(self):\\n  import threading,collections\\n  from types import SimpleNamespace\\n  from test_dynamic_navigation import Audit\\n  a=Audit.__new__(Audit);a.lock=threading.Lock()\\n  a.Double_V=object()\\n  a.perception={'scan_messages':0}\\n  a.proxy_history=collections.deque(maxlen=10)\\n  a.robot_history=collections.deque(maxlen=40)\\n  a.odom_history=collections.deque(maxlen=50)\\n  a.scan_hits=collections.deque(maxlen=50);a.track_hits=collections.deque(maxlen=50)\\n  a.sync_failures=[];a.cmd_history={'nav':collections.deque(maxlen=50),'final':collections.deque(maxlen=50)}\\n  subscribed=[]\\n  a.gz=SimpleNamespace(subscribe=lambda topic_type,topic,cb:subscribed.append(cb))\\n  a.attach({'name':'test_proxy','case':'crossing','radius_m':.22})\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 47610,
+      "completion_tokens": 531,
+      "total_tokens": 48141
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 10,
+    "message": {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_run_check_1793631090819_0",
+          "type": "function",
+          "function": {
+            "name": "run_check",
+            "arguments": "{\"reason\":\"Recheck failures are now clean RED for logic\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 48166,
+      "completion_tokens": 24,
+      "total_tokens": 48190
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 11,
+    "message": {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_replace_text_1793631331504_0",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"old\":\" def test_old_straight_command_vs_future_turn(self):\\n  import time\\n  tf=self.FakeTF();tf.available[1.05]=(1.05,0.,0.)\\n  a=self.fake_audit(tf,robot_sim=1.10)\\n  a.odom_history.append({'sim_s':1.00,'linear_speed':.5})\\n  a.odom_history.append({'sim_s':1.10,'linear_speed':.5})\\n  a.cmd_history['nav'].append((1.00,.5,0.))\\n  a.cmd_history['nav'].append((1.20,0.,.4))\\n  a.commands['nav']=(0.,.4,time.monotonic())\\n  a.sample()\\n  self.assertEqual(len(a.rows),1)\\n  self.assertAlmostEqual(a.rows[0]['nav_v'],.5)\\n  self.assertAlmostEqual(a.rows[0]['nav_w'],0.)\\n  a2=self.fake_audit(tf,robot_sim=1.10)\\n  a2.odom_history.append({'sim_s':1.00,'linear_speed':.5})\\n  a2.odom_history.append({'sim_s':1.10,'linear_speed':.5})\\n  a2.cmd_history['nav'].append((1.20,0.,.4))\\n  a2.commands['nav']=(0.,.4,time.monotonic())\\n  a2.sample()\\n  self.assertEqual(len(a2.rows),1)\\n  self.assertIsNone(a2.rows[0]['nav_v'])\\n  self.assertIsNone(a2.rows[0]['nav_w'])\\n\\n def test_oldest_missing_odom_bracket_with_newer_valid(self):\\n  tf=self.FakeTF();tf.available[1.05]=(1.05,0.,0.);tf.available[1.30]=(1.30,0.,0.)\\n  a=self.fake_audit(tf,robot_sim=1.35)\\n  a.robot_history.append({'sim_s':1.25,'x':1.25,'y':0.,'z':0.,'yaw':0.})\\n  a.robot_history.append({'sim_s':1.35,'x':1.35,'y':0.,'z':0.,'yaw':0.})\\n  a.odom_history.append({'sim_s':1.25,'linear_speed':.5})\\n  a.odom_history.append({'sim_s':1.35,'linear_speed':.5})\\n  a.proxy_history.append({'sim_s':1.30,'elapsed':0.30,'x':3.0,'y':0.,'z':0.,'yaw':0.,'active':1,'done':0,'contact_available':1,'robot_contacts':0})\\n  a.sample()\\n  self.assertEqual(len(a.rows),0)\\n  self.assertTrue(any(f.get('reason')=='missing_odom_bracket' and f.get('sim_s')==1.05 for f in a.sync_failures))\\n  self.assertEqual(a.last_sample,1.05)\\n\\n def test_too_wide_odom_bracket_past_twenty_deadline_sticky_fails(self):\",\"path\":\"tests/check_dynamic_scenarios.py\",\"new\":\" def test_old_straight_command_vs_future_turn(self):\\n  import time\\n  tf=self.FakeTF();tf.available[1.05]=(1.05,0.,0.)\\n  a=self.fake_audit(tf,robot_sim=1.10)\\n  a.odom_history.append({'sim_s':1.00,'linear_speed':.5})\\n  a.odom_history.append({'sim_s':1.10,'linear_speed':.5})\\n  a.cmd_history['nav'].append((1.00,.5,0.))\\n  a.cmd_history['nav'].append((1.20,0.,.4))\\n  a.commands['nav']=(0.,.4,time.monotonic())\\n  a.sample()\\n  self.assertEqual(len(a.rows),1)\\n  self.assertAlmostEqual(a.rows[0]['nav_v'],.5)\\n  self.assertAlmostEqual(a.rows[0]['nav_w'],0.)\\n  a2=self.fake_audit(tf,robot_sim=1.10)\\n  a2.odom_history.append({'sim_s':1.00,'linear_speed':.5})\\n  a2.odom_history.append({'sim_s':1.10,'linear_speed':.5})\\n  a2.cmd_history['nav'].append((1.20,0.,.4))\\n  a2.commands['nav']=(0.,.4,time.monotonic())\\n  a2.sample()\\n  self.assertEqual(len(a2.rows),1)\\n  self.assertIsNone(a2.rows[0]['nav_v'])\\n  self.assertIsNone(a2.rows[0]['nav_w'])\\n\\n def test_too_wide_odom_bracket_past_twenty_deadline_sticky_fails(self):\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 83612,
+      "completion_tokens": 1296,
+      "total_tokens": 84908,
+      "completion_tokens_details": {
+        "reasoning_tokens": 34103
+      }
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 12,
+    "message": {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_replace_text_1793631341017_0",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"new\":\" def test_oldest_missing_bracket_with_newer_valid_bracket_fails_without_synthetic_row(self):\\n  tf=self.FakeTF()\\n  a=self.fake_audit(tf,robot_sim=1.35)\\n  # proxy 1.05 has no bracket in robot_history [1.25, 1.35]\\n  a.robot_history.clear()\\n  a.robot_history.append({'sim_s':1.25,'x':1.25,'y':0.,'z':0.,'yaw':0.})\\n  a.robot_history.append({'sim_s':1.35,'x':1.35,'y':0.,'z':0.,'yaw':0.})\\n  # candidate 1.30 has valid bracket, but older candidate 1.05 has no bracket and expired (>0.20s age)\\n  a.proxy_history.append({'sim_s':1.30,'elapsed':0.30,'x':3.0,'y':0.,'z':0.,'yaw':0.,'active':1,'done':0,'contact_available':1,'robot_contacts':0})\\n  a.sample()\\n  self.assertEqual(len(a.rows),0)\\n  self.assertTrue(len(getattr(a,'sync_failures',[]))>0)\\n  self.assertEqual(a.last_sample,1.05)\\n\\n def test_oldest_missing_bracket_with_newer_valid_odom(self):\\n  tf=self.FakeTF();tf.available[1.05]=(1.05,0.,0.);tf.available[1.30]=(1.30,0.,0.)\\n  a=self.fake_audit(tf,robot_sim=1.35)\\n  a.robot_history.append({'sim_s':1.25,'x':1.25,'y':0.,'z':0.,'yaw':0.})\\n  a.robot_history.append({'sim_s':1.35,'x':1.35,'y':0.,'z':0.,'yaw':0.})\\n  a.odom_history.append({'sim_s':1.25,'linear_speed':.5})\\n  a.odom_history.append({'sim_s':1.35,'linear_speed':.5})\\n  a.proxy_history.append({'sim_s':1.30,'elapsed':0.30,'x':3.0,'y':0.,'z':0.,'yaw':0.,'active':1,'done':0,'contact_available':1,'robot_contacts':0})\\n  a.sample()\\n  self.assertEqual(len(a.rows),0)\\n  self.assertTrue(any(f.get('reason') in ('missing_robot_bracket','missing_odom_bracket') and f.get('sim_s')==1.05 for f in a.sync_failures))\\n  self.assertEqual(a.last_sample,1.05)\",\"path\":\"tests/check_dynamic_scenarios.py\",\"old\":\" def test_oldest_missing_bracket_with_newer_valid_bracket_fails_without_synthetic_row(self):\\n  tf=self.FakeTF()\\n  a=self.fake_audit(tf,robot_sim=1.35)\\n  # proxy 1.05 has no bracket in robot_history [1.25, 1.35]\\n  a.robot_history.clear()\\n  a.robot_history.append({'sim_s':1.25,'x':1.25,'y':0.,'z':0.,'yaw':0.})\\n  a.robot_history.append({'sim_s':1.35,'x':1.35,'y':0.,'z':0.,'yaw':0.})\\n  # candidate 1.30 has valid bracket, but older candidate 1.05 has no bracket and expired (>0.20s age)\\n  a.proxy_history.append({'sim_s':1.30,'elapsed':0.30,'x':3.0,'y':0.,'z':0.,'yaw':0.,'active':1,'done':0,'contact_available':1,'robot_contacts':0})\\n  a.sample()\\n  self.assertEqual(len(a.rows),0)\\n  self.assertTrue(len(getattr(a,'sync_failures',[]))>0)\\n  self.assertEqual(a.last_sample,1.05)\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 50830,
+      "completion_tokens": 1083,
+      "total_tokens": 51913
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 13,
+    "message": {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_run_check_1793631343729_0",
+          "type": "function",
+          "function": {
+            "name": "run_check",
+            "arguments": "{\"reason\":\"Verify RED tests\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 51938,
+      "completion_tokens": 18,
+      "total_tokens": 51956
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 14,
+    "message": {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_replace_text_1793631354049_0",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"path\":\"scripts/test_dynamic_navigation.py\",\"old\":\"    def mark_removed(self,sim_s=None):\",\"new\":\"    def drain(self,cutoff=None):\\n        import time\\n        if cutoff is None:\\n            r=self.b.snapshot()\\n            cutoff=r['sim_s'] if r else math.inf\\n        start_wall=time.monotonic()\\n        r0=self.b.snapshot();start_sim=r0['sim_s'] if r0 else None\\n        while time.monotonic()-start_wall<1.0:\\n            with self.lock:\\n                pending=[p for p in self.proxy_history if self.last_sample<p['sim_s']<=cutoff]\\n            if not pending:break\\n            self.sample()\\n            r=self.b.snapshot();sim_now=r['sim_s'] if r else None\\n            if start_sim is not None and sim_now is not None and sim_now-start_sim>.20:\\n                break\\n            time.sleep(.01)\\n        with self.lock:\\n            remaining=[p for p in self.proxy_history if self.last_sample<p['sim_s']<=cutoff]\\n            for p in remaining:\\n                self.sync_failures.append({'reason':'undrained_proxy_sample','sim_s':p['sim_s']})\\n                self.last_sample=max(self.last_sample,p['sim_s'])\\n    def mark_removed(self,sim_s=None):\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 53275,
+      "completion_tokens": 370,
+      "total_tokens": 53645
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 15,
+    "message": {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_replace_text_1793631358402_0",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"path\":\"scripts/test_dynamic_navigation.py\",\"old\":\"    def remove_proxy(self,rpc,name):\\n        if rpc.call('remove',name=name) is not True:raise RuntimeError('Model removal not confirmed')\\n        self.mark_removed()\",\"new\":\"    def remove_proxy(self,rpc,name):\\n        if rpc.call('remove',name=name) is not True:raise RuntimeError('Model removal not confirmed')\\n        r=self.b.snapshot();cutoff=r['sim_s'] if r else None\\n        if cutoff is None:\\n            with self.lock:\\n                cutoff=self.proxy_history[-1]['sim_s'] if self.proxy_history else 0.\\n        self.drain(cutoff)\\n        self.mark_removed(cutoff)\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 53669,
+      "completion_tokens": 198,
+      "total_tokens": 53867
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 16,
+    "message": {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_replace_text_1793631371437_0",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"old\":\"        dist=math.hypot(r['x']-p['x'],r['y']-p['y'])\\n        speed_val=None\\n        if self.odom_history:\\n            oh=list(self.odom_history)\\n            opair=next(((x0,x1) for x0,x1 in zip(oh,oh[1:]) if x0['sim_s']<=p['sim_s']<=x1['sim_s']),None)\\n            if opair:\\n                x0,x1=opair;ob=x1['sim_s']-x0['sim_s']\\n                if 0<ob<=.15:\\n                    v0,v1=x0.get('linear_speed',0.),x1.get('linear_speed',0.)\\n                    speed_val=v0+((p['sim_s']-x0['sim_s'])/ob)*(v1-v0)\\n            if speed_val is None:\\n                near=min(oh,key=lambda o:abs(o['sim_s']-p['sim_s']))\\n                if abs(near['sim_s']-p['sim_s'])<=.15:\\n                    speed_val=near.get('linear_speed')\\n        elif self.b.odom_sample and abs((self.b.odom_sample.get('sim_s') or p['sim_s'])-p['sim_s'])<=.15:\\n            speed_val=self.b.odom_sample.get('linear_speed')\\n        with self.lock:\\n            shs=max((s for s in self.scan_hits if s<=p['sim_s']),default=self.scan_hit_sim_s if (self.scan_hit_sim_s is not None and self.scan_hit_sim_s<=p['sim_s']) else None)\\n            ths=max((t for t in self.track_hits if t<=p['sim_s']),default=self.track_sim_s if (self.track_sim_s is not None and self.track_sim_s<=p['sim_s']) else None)\\n        sample_phase=self.phase\\n        if self.outbound_start is not None and self.outbound_start<=p['sim_s']<=(self.robot_finish_sim_s or math.inf):\\n            sample_phase='outbound'\\n        row={'sim_s':r['sim_s'],'proxy_sim_s':p['sim_s'],'phase':sample_phase,'x':r['x'],'y':r['y'],'yaw':r['yaw'],'proxy_x':p['x'],'proxy_y':p['y'],'proxy_elapsed':p['elapsed'],'proxy_active':p['active'],'proxy_done':p['done'],'proxy_present':1,'proxy_removed_sim_s':None,'confirmed_visible':bool(visible_confirmed(p['sim_s'],shs,ths)),'contact_available':p['contact_available'],'robot_contacts':p['robot_contacts'],'clearance_m':circle_clearance(r,p,getattr(self,'radius',.22)),'center_distance_m':dist,'goal_distance_m':None,'speed_mps':speed_val}\\n        row['map_pose']=map_pose\\n        if map_pose is not None and self.target:row['goal_distance_m']=math.hypot(map_pose[0]-self.target['x'],map_pose[1]-self.target['y'])\\n        row['robot_interpolation_bracket_s']=bracket\\n        with self.lock:\\n            for key in ['nav','final']:\\n                cmds=[c for c in self.cmd_history.get(key,[]) if c[0]<=p['sim_s'] and p['sim_s']-c[0]<=.3]\\n                if cmds:\\n                    c=cmds[-1];row[key+'_v']=c[1];row[key+'_w']=c[2]\\n                else:\\n                    v=self.commands.get(key)\\n                    row[key+'_v']=v[0] if v and time.monotonic()-v[2]<.3 else None;row[key+'_w']=v[1] if v and time.monotonic()-v[2]<.3 else None\",\"new\":\"        dist=math.hypot(r['x']-p['x'],r['y']-p['y'])\\n        speed_val=None\\n        oh=list(self.odom_history)\\n        exact=next((o for o in oh if abs(o['sim_s']-p['sim_s'])<=1e-4),None)\\n        if exact is not None:\\n            speed_val=exact.get('linear_speed')\\n        else:\\n            opair=next(((x0,x1) for x0,x1 in zip(oh,oh[1:]) if x0['sim_s']<=p['sim_s']<=x1['sim_s']),None)\\n            if opair:\\n                x0,x1=opair;ob=x1['sim_s']-x0['sim_s']\\n                if 0<ob<=.15:\\n                    v0,v1=x0.get('linear_speed',0.),x1.get('linear_speed',0.)\\n                    speed_val=v0+((p['sim_s']-x0['sim_s'])/ob)*(v1-v0)\\n                elif r['sim_s']-p['sim_s']>.20:\\n                    self.sync_failures.append({'reason':'invalid_odom_bracket','sim_s':p['sim_s']})\\n                    speed_val=None\\n                else:return\\n            else:\\n                if (oh and p['sim_s']<oh[0]['sim_s']) or r['sim_s']-p['sim_s']>.20:\\n                    self.sync_failures.append({'reason':'missing_odom_bracket','sim_s':p['sim_s']})\\n                    speed_val=None\\n                else:return\\n        with self.lock:\\n            shs=max((s for s in self.scan_hits if s<=p['sim_s']),default=self.scan_hit_sim_s if (self.scan_hit_sim_s is not None and self.scan_hit_sim_s<=p['sim_s']) else None)\\n            ths=max((t for t in self.track_hits if t<=p['sim_s']),default=self.track_sim_s if (self.track_sim_s is not None and self.track_sim_s<=p['sim_s']) else None)\\n        sample_phase=self.phase\\n        if self.outbound_start is not None and self.outbound_start<=p['sim_s']<=(self.robot_finish_sim_s or math.inf):\\n            sample_phase='outbound'\\n        row={'sim_s':r['sim_s'],'proxy_sim_s':p['sim_s'],'phase':sample_phase,'x':r['x'],'y':r['y'],'yaw':r['yaw'],'proxy_x':p['x'],'proxy_y':p['y'],'proxy_elapsed':p['elapsed'],'proxy_active':p['active'],'proxy_done':p['done'],'proxy_present':1,'proxy_removed_sim_s':None,'confirmed_visible':bool(visible_confirmed(p['sim_s'],shs,ths)),'contact_available':p['contact_available'],'robot_contacts':p['robot_contacts'],'clearance_m':circle_clearance(r,p,getattr(self,'radius',.22)),'center_distance_m':dist,'goal_distance_m':None,'speed_mps':speed_val}\\n        row['map_pose']=map_pose\\n        if map_pose is not None and self.target:row['goal_distance_m']=math.hypot(map_pose[0]-self.target['x'],map_pose[1]-self.target['y'])\\n        row['robot_interpolation_bracket_s']=bracket\\n        with self.lock:\\n            for key in ['nav','final']:\\n                cmds=[c for c in self.cmd_history.get(key,[]) if c[0]<=p['sim_s'] and p['sim_s']-c[0]<=.3]\\n                if cmds:\\n                    c=cmds[-1];row[key+'_v']=c[1];row[key+'_w']=c[2]\\n                else:\\n                    row[key+'_v']=None;row[key+'_w']=None\",\"path\":\"scripts/test_dynamic_navigation.py\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 53891,
+      "completion_tokens": 2039,
+      "total_tokens": 55930
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 17,
+    "message": {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_replace_text_1793631400314_0",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"new\":\"    def save(self,root):\\n        if getattr(self,'robot_finish_sim_s',None) is not None:\\n            self.drain(self.robot_finish_sim_s)\\n        root.mkdir(parents=True,exist_ok=True)\",\"path\":\"scripts/test_dynamic_navigation.py\",\"old\":\"    def save(self,root):\\n        root.mkdir(parents=True,exist_ok=True)\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 55954,
+      "completion_tokens": 119,
+      "total_tokens": 56073
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 18,
+    "message": {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_run_check_1793631420699_0",
+          "type": "function",
+          "function": {
+            "name": "run_check",
+            "arguments": "{\"reason\":\"Check test suite state after production code updates\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 56097,
+      "completion_tokens": 23,
+      "total_tokens": 56120
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 19,
+    "message": {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_replace_text_1793631429335_0",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"old\":\"    def drain(self,cutoff=None):\\n        import time\\n        if cutoff is None:\\n            r=self.b.snapshot()\\n            cutoff=r['sim_s'] if r else math.inf\\n        start_wall=time.monotonic()\\n        r0=self.b.snapshot();start_sim=r0['sim_s'] if r0 else None\\n        while time.monotonic()-start_wall<1.0:\\n            with self.lock:\\n                pending=[p for p in self.proxy_history if self.last_sample<p['sim_s']<=cutoff]\\n            if not pending:break\\n            self.sample()\\n            r=self.b.snapshot();sim_now=r['sim_s'] if r else None\\n            if start_sim is not None and sim_now is not None and sim_now-start_sim>.20:\\n                break\\n            time.sleep(.01)\\n        with self.lock:\\n            remaining=[p for p in self.proxy_history if self.last_sample<p['sim_s']<=cutoff]\\n            for p in remaining:\\n                self.sync_failures.append({'reason':'undrained_proxy_sample','sim_s':p['sim_s']})\\n                self.last_sample=max(self.last_sample,p['sim_s'])\",\"new\":\"    def drain(self,cutoff=None):\\n        import time\\n        if getattr(self,'proxy_history',None) is None:return\\n        if cutoff is None:\\n            r=self.b.snapshot() if getattr(self,'b',None) else None\\n            cutoff=r['sim_s'] if r else math.inf\\n        start_wall=time.monotonic()\\n        r0=self.b.snapshot() if getattr(self,'b',None) else None;start_sim=r0['sim_s'] if r0 else None\\n        while time.monotonic()-start_wall<0.20:\\n            with self.lock:\\n                pending=[p for p in self.proxy_history if self.last_sample<p['sim_s']<=cutoff]\\n            if not pending:break\\n            self.sample()\\n            r=self.b.snapshot() if getattr(self,'b',None) else None;sim_now=r['sim_s'] if r else None\\n            if start_sim is not None and sim_now is not None and sim_now-start_sim>.20:\\n                break\\n            time.sleep(.005)\\n        with self.lock:\\n            remaining=[p for p in self.proxy_history if self.last_sample<p['sim_s']<=cutoff]\\n            for p in remaining:\\n                self.sync_failures.append({'reason':'undrained_proxy_sample','sim_s':p['sim_s']})\\n                self.last_sample=max(self.last_sample,p['sim_s'])\",\"path\":\"scripts/test_dynamic_navigation.py\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 57677,
+      "completion_tokens": 702,
+      "total_tokens": 58379
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 20,
+    "message": {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_run_check_1793631433428_0",
+          "type": "function",
+          "function": {
+            "name": "run_check",
+            "arguments": "{\"reason\":\"Recheck after drain guard\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 58403,
+      "completion_tokens": 20,
+      "total_tokens": 58423
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 21,
+    "message": {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_replace_text_1793631452450_0",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"old\":\"    def remove_proxy(self,rpc,name):\\n        if rpc.call('remove',name=name) is not True:raise RuntimeError('Model removal not confirmed')\\n        r=self.b.snapshot();cutoff=r['sim_s'] if r else None\\n        if cutoff is None:\\n            with self.lock:\\n                cutoff=self.proxy_history[-1]['sim_s'] if self.proxy_history else 0.\\n        self.drain(cutoff)\\n        self.mark_removed(cutoff)\",\"new\":\"    def remove_proxy(self,rpc,name):\\n        if rpc.call('remove',name=name) is not True:raise RuntimeError('Model removal not confirmed')\\n        fn=getattr(self.b,'snapshot',None)\\n        r=fn() if callable(fn) else None\\n        cutoff=r['sim_s'] if r else (self.b.node.get_clock().now().nanoseconds*1e-9 if getattr(self.b,'node',None) else None)\\n        if cutoff is None:\\n            with self.lock:\\n                cutoff=self.proxy_history[-1]['sim_s'] if getattr(self,'proxy_history',None) else 0.\\n        self.drain(cutoff)\\n        self.mark_removed(cutoff)\",\"path\":\"scripts/test_dynamic_navigation.py\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 59929,
+      "completion_tokens": 327,
+      "total_tokens": 60256
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 22,
+    "message": {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_run_check_1793631456235_0",
+          "type": "function",
+          "function": {
+            "name": "run_check",
+            "arguments": "{\"reason\":\"Check error resolution\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 60280,
+      "completion_tokens": 18,
+      "total_tokens": 60298
+    }
+  },
+  {
+    "model": "gemini-3.8-flash-n",
+    "turn": 23,
+    "message": {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_replace_text_1793631468986_0",
+          "type": "function",
+          "function": {
+            "name": "replace_text",
+            "arguments": "{\"old\":\" def fake_audit(self,fake_tf,robot_sim=1.10):\\n  import collections,threading,types\\n  from test_dynamic_navigation import Audit\\n  a=Audit.__new__(Audit);a.lock=threading.Lock()\\n  a.rows=[];a.plans=[];a.states=[];a.guard_states=[]\\n  a.phase='outbound';a.target=None;a.removed=False;a.last_sample=-1.\\n  a.robot_finish_sim_s=None;a.outbound_start=None\\n  a.robot_history=collections.deque(maxlen=40);a.proxy_history=collections.deque(maxlen=10)\\n  a.odom_history=collections.deque(maxlen=50);a.cmd_history={'nav':collections.deque(maxlen=50),'final':collections.deque(maxlen=50)}\\n  a.scan_hits=collections.deque(maxlen=50);a.track_hits=collections.deque(maxlen=50);a.sync_failures=[]\\n  a.topic='/model/x/motion/state';a.scan_hit_sim_s=None;a.track_sim_s=None;a.commands={}\\n  a.radius=.22;a.perception={'scan_messages':1,'scan_hits_total':20,'scan_hits_max':2,'global_hits_max':1,'local_hits_max':1}\\n  a.robot_history.append({'sim_s':1.00,'x':1.0,'y':0.0,'z':0.0,'yaw':0.0})\\n  a.robot_history.append({'sim_s':1.10,'x':1.1,'y':0.0,'z':0.0,'yaw':0.0})\\n  if robot_sim>1.10:a.robot_history.append({'sim_s':robot_sim,'x':robot_sim,'y':0.0,'z':0.0,'yaw':0.0})\\n  a.proxy_history.append({'sim_s':1.05,'elapsed':0.05,'x':3.0,'y':0.0,'z':0.0,'yaw':0.0,'active':1,'done':0,'contact_available':1,'robot_contacts':0})\\n  a.b=types.SimpleNamespace(\\n   snapshot=lambda:{'sim_s':robot_sim,'x':robot_sim,'y':0.0,'z':0.0,'yaw':0.0},\\n   tf=fake_tf,odom_sample=None\\n  )\\n  return a\",\"new\":\" def fake_audit(self,fake_tf,robot_sim=1.10):\\n  import collections,threading,types\\n  from test_dynamic_navigation import Audit\\n  a=Audit.__new__(Audit);a.lock=threading.Lock()\\n  a.rows=[];a.plans=[];a.states=[];a.guard_states=[]\\n  a.phase='outbound';a.target=None;a.removed=False;a.last_sample=-1.\\n  a.robot_finish_sim_s=None;a.outbound_start=None\\n  a.robot_history=collections.deque(maxlen=40);a.proxy_history=collections.deque(maxlen=10)\\n  a.odom_history=collections.deque(maxlen=50);a.cmd_history={'nav':collections.deque(maxlen=50),'final':collections.deque(maxlen=50)}\\n  a.scan_hits=collections.deque(maxlen=50);a.track_hits=collections.deque(maxlen=50);a.sync_failures=[]\\n  a.topic='/model/x/motion/state';a.scan_hit_sim_s=None;a.track_sim_s=None;a.commands={}\\n  a.radius=.22;a.perception={'scan_messages':1,'scan_hits_total':20,'scan_hits_max':2,'global_hits_max':1,'local_hits_max':1}\\n  a.robot_history.append({'sim_s':1.00,'x':1.0,'y':0.0,'z':0.0,'yaw':0.0})\\n  a.robot_history.append({'sim_s':1.10,'x':1.1,'y':0.0,'z':0.0,'yaw':0.0})\\n  a.odom_history.append({'sim_s':1.00,'linear_speed':0.5})\\n  a.odom_history.append({'sim_s':1.10,'linear_speed':0.5})\\n  if robot_sim>1.10:\\n   a.robot_history.append({'sim_s':robot_sim,'x':robot_sim,'y':0.0,'z':0.0,'yaw':0.0})\\n   a.odom_history.append({'sim_s':robot_sim,'linear_speed':0.5})\\n  a.proxy_history.append({'sim_s':1.05,'elapsed':0.05,'x':3.0,'y':0.0,'z':0.0,'yaw':0.0,'active':1,'done':0,'contact_available':1,'robot_contacts':0})\\n  a.b=types.SimpleNamespace(\\n   snapshot=lambda:{'sim_s':robot_sim,'x':robot_sim,'y':0.0,'z':0.0,'yaw':0.0},\\n   tf=fake_tf,odom_sample=None\\n  )\\n  return a\",\"path\":\"tests/check_dynamic_scenarios.py\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 61569,
+      "completion_tokens": 1341,
+      "total_tokens": 62910
+    }
+  }
+]

@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "task": "109A RESUME109_PLAN steps1–4 ONLYhelper+backend. Implementoptionalexpected_heard parser exact2–4wordpending match DEFAULTgrammarunchanged; contextualcandidate validation withstrictheard+count; frame selector currentpendingONLY/noadjacent/countbinding; backendcallbackderiveactualpendingframe whennormalparserfails and onlyspecialdictaddsheard_term. DoNOT changeSocial/security/providerguards. Listener/assistant next109B notownednow. NewartifacttestscheckAPIs. Noalias/no silent normalize. Keepmixed108.",
+  "allowed_files": [
+    "AI ADAM/src/session_speech_context.py",
+    "AI ADAM/robot_backend.py"
+  ],
+  "context_files": [
+    ".ai-flow/RESUME109_PLAN.md",
+    "artifacts/session_context_20261018/review_context109.py"
+  ],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        10
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        10
+      ]
+    ],
+    ".ai-flow/REVIEW.md": [
+      [
+        1,
+        10
+      ]
+    ],
+    "AI ADAM/src/session_speech_context.py": [
+      [
+        13,
+        42
+      ],
+      [
+        101,
+        144
+      ],
+      [
+        358,
+        508
+      ]
+    ],
+    "AI ADAM/robot_backend.py": [
+      [
+        2285,
+        2354
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "../artifacts/session_context_20261018/review_context109.py",
+        "../artifacts/session_context_20261018/review_mixed107.py",
+        "tests/test_asr_correction_confirmation_20261017.py",
+        "tests/test_unknown_correction_and_user_recall_20261017.py",
+        "-k",
+        "not listener_keeps_context_field and not assistant_proposes_only",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 120
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

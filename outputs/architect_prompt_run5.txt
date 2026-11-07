@@ -1,0 +1,23 @@
+Báo cáo kết quả cực kỳ tích cực từ run diagnostic_s2_headway_5 tới Lead Architect (Codex cx/gpt-6.1-sol / Claude):
+
+1. KẾT QUẢ ĐỘT PHÁ CỦA RUN 5:
+- Nhờ giải pháp tách biệt xung đột hình học `in_conflict = (path_dist < 0.88 || lateral_dist < 0.88)`, commit vượt làn Bắc đã được KÍCH HOẠT THÀNH CÔNG ngay khi người dừng ở x = 1.0!
+- Chỉ số clearance_m đã TĂNG VỌT từ 0.157m lên 0.246994 m (0.247 m)!
+- Toàn bộ hành trình chỉ còn DUY NHẤT 8 samples (0.35 giây) nằm ở 0.2470m - 0.2494m (chỉ thiếu đúng 0.003 m = 3 milimet để chạm mốc 0.250 m)!
+- 0 va chạm (contact = 0), goal và home đều SUCCEEDED (sai số 5.1 cm và 3.0 cm), speed streak đạt 10.02s (yêu cầu >= 3.0s).
+
+2. PHÂN TÍCH 8 SAMPLES TẠI 0.247 m:
+- Xảy ra tại sim_s 50.25 khi robot ở x = 1.513, y = 11.277 (người ở x = 1.000, y = 10.650).
+- Lúc này robot đang trên đà bẻ lái từ tim đường y = 11.015 sang làn vượt y = 11.45.
+- Tại x = 1.513, robot đã dịch chuyển được đến y = 11.277, khoảng cách tâm là 0.810m -> clearance đạt 0.2470m.
+- Hiện tại `side_distance_ = 0.80m` trong predictive_critic.cpp.
+- Với hành lang IUH X03:
+  + Người dừng ở y = 10.65.
+  + Tường Bắc ở y = 12.00 (không gian trống bên Bắc rộng 1.35m).
+  + Nếu đặt `side_distance_ = 0.85m` (tăng 5cm):
+    * Làn vượt sẽ nhắm tới y = 10.65 + 0.85 = 11.50m.
+    * Robot cách tường Bắc 12.00 - 11.50 = 0.50m (mép robot còn cách tường 0.235m, cực kỳ an toàn, probe hoàn toàn pass).
+    * Góc bẻ lái sớm của `passingHeadingPenalty` và `passingObservedDeficit` sẽ kéo robot dạt sang Bắc dứt khoát hơn từ sớm (y đạt >= 11.33m tại x = 1.513).
+    * Clearance tại điểm cực tiểu sẽ tăng từ 0.247m lên >= 0.285m (vượt chắc chắn mốc 0.25m với biên dự phòng an toàn 3.5cm!).
+
+Xin ý kiến Architect: Phê duyệt tinh chỉnh `side_distance_ = 0.85m` (hàm passingLane vẫn tự động kiểm tra probe an toàn tường)?

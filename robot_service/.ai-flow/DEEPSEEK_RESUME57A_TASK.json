@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "task": "Repair57A ONLY language-policy + tests; do not fix listener yet. Return JSON summary/edits/notes exactly as executor schema. Replace oversized catalog/reachability parser by one compiled regex fullmatch over existing tuple _speech_terms.ENGLISH_TERMS plus C++,C#,ROS (re.escape, longest-first). Safe punctuation/whitespace separators plus Vietnamese và/hoặc between names. Whole catalog names with digits ESP32/STM32 allowed; standalone arbitrary numbers, suffixes, URL/email/foreign/English clauses disallowed. Add bounded Vietnamese courtesy/verb forms Dạ Python., Dạ là Python ạ., Học Python., Python và AI. without broadening normal thresholds. Entire string must fit bounded grammar around known terms; no arbitrary Latin words. Use short tuple and regex, no dynamic parser/type guessing. Preserve <=200char bound and foreign-script check order, existing ws typing exception unchanged. Simplify new test file no inspect/reflection/class scanning: direct make_assistant(FakeDeepSeek('Python.')), question Ngôn ngữ lập trình nào phổ biến trong AI và cơ điện tử?, assert result Python. and calls1. Direct RobotWebSocketServer class for ws tests. Test ALL catalog terms including digit names plus short Vietnamese forms, adversarial unknown English/foreign/URL/email/injection/numbers/concatenatednames. No skip or legacy-test edits. No listener edits this batch.",
+  "allowed_files": ["AI ADAM/src/language_policy.py", "AI ADAM/tests/test_technical_name_language_20261017.py"],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [[1, 7]],
+    ".ai-flow/PLAN.md": [[1, 7]],
+    ".ai-flow/REVIEW.md": [[1, 7]],
+    "AI ADAM/src/language_policy.py": [[15, 25], [82, 139], [385, 415]]
+  },
+  "test_commands": [
+    {"cwd": "AI ADAM", "argv": ["D:/robot_service/AI ADAM/venv/Scripts/python.exe", "-X", "utf8", "-m", "pytest", "tests/test_technical_name_language_20261017.py", "tests/test_vietnamese_language_policy.py", "tests/test_scope_routing.py", "-q", "--tb=short"], "timeout_seconds": 180}
+  ],
+  "max_rounds": 2,
+  "max_prompt_chars": 18000
+}

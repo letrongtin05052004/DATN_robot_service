@@ -1,0 +1,75 @@
+--- beforefinalize
++++ static_speed_runner
+@@ -84,6 +84,12 @@
+               'ground_truth_used_for_control': False}
+     report['obstacle']=obstacle
+     args.output.parent.mkdir(parents=True, exist_ok=True)
++
++    def write_speed(value):
++        dest=args.output.with_name(args.output.stem+'_speed.json')
++        temp=dest.with_suffix('.tmp')
++        temp.write_text(json.dumps(value,indent=2)+'\n')
++        temp.replace(dest)
+ 
+     def on_pose(msg):
+         nonlocal last_sample
+@@ -331,26 +337,25 @@
+         report.update(status='CHANGES_REQUIRED', error=str(exc), failed_phase=phase)
+         raise
+     finally:
+-        report['last_phase'] = phase
+-        report['perception']=perception
+-        args.output.with_name(args.output.stem+'_control.json').write_text(json.dumps({'yield_events':yield_events,'commands':command_trace,'plans':planned_paths},indent=2)+'\n')
+-        with lock:
+-            recorded = list(trace)
+-        clearance={}
+-        for leg in ['outbound_point','return_home_online_replanning']:
+-            samples=[x for x in recorded if x['phase']==leg]
+-            if samples:
+-                nearest=min(samples,key=obstacle_clearance)
+-                at_obstacle=[x for x in samples if abs(x['x']-2.)<.25]
+-                clearance[leg]={'min_padded_footprint_clearance_cm':100*obstacle_clearance(nearest),
+-                    'pose_at_minimum':nearest,'pass_y_world_m':sum(x['y'] for x in at_obstacle)/len(at_obstacle) if at_obstacle else None,
+-                    'crossing_samples':len(at_obstacle)}
+-        report['clearance_audit']=clearance
+-        report['avoidance_verified']=len(clearance)==2 and all(v['min_padded_footprint_clearance_cm']>0 and v['crossing_samples']>0 for v in clearance.values())
+         try:
++            write_speed({'all_speed_pass':False,'raw_odom':raw_odom,'leg_times':leg_times,'errors':extraction_errors,'status':'EXTRACTION_PENDING'})
++            report['last_phase'] = phase
++            report['perception']=perception
++            args.output.with_name(args.output.stem+'_control.json').write_text(json.dumps({'yield_events':yield_events,'commands':command_trace,'plans':planned_paths},indent=2)+'\n')
++            with lock:
++                recorded = list(trace)
++            clearance={}
++            for leg in ['outbound_point','return_home_online_replanning']:
++                samples=[x for x in recorded if x['phase']==leg]
++                if samples:
++                    nearest=min(samples,key=obstacle_clearance)
++                    at_obstacle=[x for x in samples if abs(x['x']-2.)<.25]
++                    clearance[leg]={'min_padded_footprint_clearance_cm':100*obstacle_clearance(nearest),
++                        'pose_at_minimum':nearest,'pass_y_world_m':sum(x['y'] for x in at_obstacle)/len(at_obstacle) if at_obstacle else None,
++                        'crossing_samples':len(at_obstacle)}
++            report['clearance_audit']=clearance
++            report['avoidance_verified']=len(clearance)==2 and all(v['min_padded_footprint_clearance_cm']>0 and v['crossing_samples']>0 for v in clearance.values())
+             leg_audits = {}
+-            speed_file=args.output.with_name(args.output.stem+'_speed.json')
+-            speed_file.write_text(json.dumps({'all_speed_pass':False,'raw_odom':raw_odom,'leg_times':leg_times,'errors':extraction_errors,'status':'EXTRACTION_PENDING'},indent=2))
+             for leg in ['outbound_point', 'return_home_online_replanning']:
+                 times = leg_times.get(leg)
+                 samples = [s for s in raw_odom if s['phase'] == leg and times and times['start'] <= s['sim_s'] <= times.get('end', math.inf)]
+@@ -416,13 +421,13 @@
+                 'all_speed_pass': all_speed_pass,
+                 'legs': {k: {'coverage': v['coverage'], 'audit': v['audit']} for k, v in leg_audits.items()}
+             }
+-            args.output.with_name(args.output.stem + '_speed.json').write_text(json.dumps({
++            write_speed({
+                 'all_speed_pass': all_speed_pass,
+                 'legs': leg_audits,
+                 'raw_odom': raw_odom,
+                 'leg_times':leg_times,
+                 'errors':extraction_errors
+-            }, indent=2) + '\n')
++            })
+             args.output.with_name(args.output.stem+'_trajectory.json').write_text(json.dumps(recorded, indent=2)+'\n')
+             save()
+         except BaseException as exc:

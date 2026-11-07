@@ -1,0 +1,34 @@
+{
+  "status": "success",
+  "request_id": "d896a070-f7d1-4243-8c1f-92847752e7ee",
+  "model": "deepseek-flash",
+  "result": {
+    "summary": "143 plan and tests align on quoting the actual heard head only (no canonical inference), but the plan's strict precondition/state coupling is only partially exercised by the supplied tests. Several resolver/backend trust boundaries remain asserted by plan text rather than by RED checks in this file.",
+    "evidence": [
+      "review_subject143.py: test_reject_... covers empty/None/overlong alts, people, 'card mạng', multiclause, and canonical-alt conflict, matching plan's detector constraints.",
+      "Plan: backend must require raw_security_checked, scope.allowed False, none of needsclarify/validatedhead/pending before setting uncertain_subject; test_actual_backend asserts heard_term/uncertain_subject but not these preconditions.",
+      "Plan: resolver pending must be isTrue and reject missing_subject/proposedfields; test_bound_tag_not_positive_proposal checks uncertain_subject=1 but not simultaneous proposed fields."
+    ],
+    "risks": [
+      "Caller-key-presence extension (142) for uncertain_subject in assistant is claimed but no RED test here verifies normalized fallback forbidden for both strict tags.",
+      "Backend guarded precondition (raw_security_checked/scope/blocked) is unverified by shown tests; a regression could set uncertain_subject on a disallowed/blocked turn.",
+      "Plan states 35 new checks with baseline 25FAIL/10PASS, but only a subset appears in this file; unknown coverage of no-evidence/changed-tail/alias cases."
+    ],
+    "suggested_checks": [
+      "Add/adjust RED test asserting backend does not set uncertain_subject when scope.allowed True, blocked True, or pending exists.",
+      "Add resolver test with uncertain_subject=True plus proposed_term or proposed_question simultaneously to prove fail-closed.",
+      "Confirm 142 focused PASS (17.41s XML) explicitly exercises caller key-presence for uncertain_subject on both strict tags, not only normalized path."
+    ],
+    "confidence": "medium"
+  },
+  "finish_reason": "stop",
+  "usage": {
+    "prompt_tokens": 2901,
+    "completion_tokens": 408,
+    "total_tokens": 3309,
+    "prompt_cache_hit_tokens": 128,
+    "prompt_cache_miss_tokens": 2773,
+    "reasoning_tokens": 0
+  },
+  "truncations": []
+}

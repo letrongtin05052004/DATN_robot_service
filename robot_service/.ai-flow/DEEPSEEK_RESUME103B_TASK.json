@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "task": "103B theo RESUME103B_PLAN. Backend nhánh repair_result.needs_clarification đang capture_pending từ câu CANONICAL proposal không nằm trongraw nênNone. Sửa: lấyheard bằngdetector, tạo câu hỏi cóquotedHEARD như nhánhcũ vàcapture trước; chỉ khi captured session_id/currentoriginalraw/heard đúng vàtechnicalproposal có thì đổi clarify_text='Bạn muốn nói {term} phải không?', lưuproposed_term+assistant_question chínhxác thoại này. Nếu capturefail giữquotedheard, không tạo proposal thiếupending. Giữ rawblocked/security/session vàraw/alternatives exact. Helper chỉ2fixbiên đãphát hiện: common_tokens>=2 vẫngiữ, kiểm `_TECH_ALT_FRAME_RE.search(' '.join(common_tokens))` thayfullmatchtừngword đểnhận'là gì'. Occurrencecounthiệnprimary.count case-sensitive sai khi lặp kháccase: dùngwholephraseboundedUnicodecase-insensitive, khôngđổirawoffsets. Xóaunused _TECH_ALT_PRONOUN_AI_RE definition nếukhôngcòncaller. Khônghelpermới/khôngsửa logiccanonical/giớihạn/selector/ASRprovider/timer/gain/IPA/privacy. Testsreadonly23new+legacy, bắtbuộcbackendprocess_question+yes/no/reset/newtopicPASS. Reportactualtests khôngE2Eclaim.",
+  "allowed_files": [
+    "AI ADAM/src/session_speech_context.py",
+    "AI ADAM/robot_backend.py"
+  ],
+  "context_files": [
+    ".ai-flow/RESUME103B_PLAN.md",
+    "artifacts/session_context_20261018/review_technical_alternative100.py"
+  ],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        10
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        12
+      ]
+    ],
+    ".ai-flow/REVIEW.md": [
+      [
+        1,
+        12
+      ]
+    ],
+    "AI ADAM/src/session_speech_context.py": [
+      [
+        854,
+        971
+      ]
+    ],
+    "AI ADAM/robot_backend.py": [
+      [
+        1233,
+        1282
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "../artifacts/session_context_20261018/review_technical_alternative100.py",
+        "tests/test_asr_correction_confirmation_20261017.py",
+        "tests/test_asr_correction_confirmation_transport_20261017.py",
+        "tests/test_academic_context_generalization_20261017.py",
+        "tests/test_session_context_20261017.py",
+        "tests/test_session_transport_20261017.py",
+        "tests/test_stt_technical_entities.py",
+        "tests/test_stt_major_conflict.py",
+        "tests/test_unknown_correction_and_user_recall_20261017.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 120
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

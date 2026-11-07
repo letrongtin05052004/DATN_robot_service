@@ -1,0 +1,31 @@
+--- production
++++ offlinecandidate
+@@ -125,6 +125,16 @@
+         else:groups.append(a)
+     return groups
+ 
++
++def body_tracks(tracks, t, bx, by):
++    # ponytail: current padded footprint; derive from footprint topic if geometry changes.
++    r = 0.4 + math.hypot(0.27, 0.26)
++    latched = [tr for tr in tracks if tr.get('was_moving', False)]
++    early = [tr for tr in tracks if not tr.get('was_moving', False)
++             and tr.get('last_center') == t and len(tr.get('points', ())) >= 3
++             and math.isfinite(tr.get('x', float('nan'))) and math.isfinite(tr.get('y', float('nan')))
++             and math.hypot(tr['x'] - bx, tr['y'] - by) > r]
++    return latched + early
+ 
+ def risk_limit(robot,velocity,tracks,corridor_yaw=None):
+     """Advisory only: leave room/time for MPPI lateral avoidance.
+@@ -322,9 +332,8 @@
+                 cloud.cells.append(Point(x=track['x'],y=track['y'],z=0.))
+         if not moving:cloud.cell_width=.6;cloud.cell_height=.6
+         body_cloud=GridCells();body_cloud.header=cloud.header;body_cloud.cell_width=.80;body_cloud.cell_height=.80
+-        for track in tracker.tracks:
+-            if track.get('was_moving',False):
+-                body_cloud.cells.append(Point(x=track['x'],y=track['y'],z=0.))
++        for track in body_tracks(tracker.tracks,t,base.translation.x,base.translation.y):
++            body_cloud.cells.append(Point(x=track['x'],y=track['y'],z=0.))
+         message=Float64MultiArray();message.layout.dim=[MultiArrayDimension(label='odom',size=5,stride=5)];message.data=[t]
+         for track in tracker.tracks:
+             if track.get('was_moving',False):

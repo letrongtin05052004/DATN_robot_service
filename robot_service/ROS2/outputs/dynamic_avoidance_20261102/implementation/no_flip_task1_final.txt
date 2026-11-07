@@ -1,0 +1,26 @@
+TDD done. 68 tests, 0 failures (was 64).
+
+**RED** (test edits only, production untouched): 3 intended failures, no compile error.
+- `CommittedLaneFreeReusesThenBlockedStaysInvalid` — obsolete flip expectation rewritten: got `valid=true, side=-1`, expected invalid same-side.
+- `AxisFlipExpressesPhysicalSideInChosenFrame` — obsolete flip rewritten: got `side=1`, expected -1.
+- `OppositeFreeAfterCommitStaysInvalidInEveryFrame` (new) — all 4 dot/sign combos flipped.
+
+**GREEN** — one header edit, `reuseCommit`:
+
+```cpp
+const double kept=dot>0.?committed_side:-committed_side;
+for(double distance=committed_distance;distance>=.70-1e-6;distance-=.05){
+ if(!blocked(kept,distance))return {kept,distance,true};
+}
+return {kept,committed_distance,false};
+// ponytail: no opposite-side recovery mid-commit; add only with persistent
+// blocked runtime evidence.
+```
+
+Kept side, shallower-only walk to .70 floor, never opposite, never deeper, all-blocked → invalid without clearing commit. `/*preferred*/` unnamed, unused. Acquisition `passingLane` untouched. Critic, logging, cruise, config, radius/footprint/mask unchanged.
+
+New tests: same-blocked-one-cycle-then-free keeps physical side; shallower same-side allowed; never deepens for `preferred`>committed; acquisition may still take either side.
+
+Report: `outputs/dynamic_avoidance_20261102/implementation/task1.md`.
+
+DONE

@@ -1,0 +1,138 @@
+--- a/scripts/dynamic_speed_guard.py	2026-11-03 13:08:50.695689347 +0700
++++ b/scripts/dynamic_speed_guard.py	2026-11-03 14:26:55.150274107 +0700
+@@ -236,23 +236,40 @@
+ 
+ 
+ class StaticSupport:
+-    """Odom-frame scan-occupancy memory (L1 static-support veto).
++    """Odom-frame scan memory: L1 static-support veto + L1.1 free-space / displacement checks.
+ 
+-    A cell is PERSISTENT once hit continuously (gaps <= GAP) for >= PERSIST s.
+-    Viewpoint change moves a static cluster's fitted CENTRE but never the cells
+-    of its surface; a walking body vacates its cells in < PERSIST. A not-yet-
+-    confirmed track whose support sits on persistent cells cannot be promoted
+-    (body/track/forecast) nor feed risk_limit until it shows CLEAN s of
+-    positive non-static evidence. Confirmed (was_moving) tracks are never
+-    re-checked, so a real body that stops keeps its body.
+-    ponytail: fixed constants, replay-verified on 4 static + 4 person fixtures;
+-    CLEAN is the only sensitive one (.2 leaks, .5 delays a standing start).
++    L1  : a cell is PERSISTENT once hit continuously (gaps <= GAP) for >= PERSIST s.
++          Support on persistent cells blocks promotion until CLEAN s of positive non-static evidence.
++    L1.1: (b) promotion also needs FREE-SPACE evidence: >= FRESH_MIN of the support points lie in cells a
++          past beam (scan age FRESH_LAG..FRESH_WINDOW s) passed THROUGH (range > d + FRESH_MARGIN). A walking
++          body enters recently-free space; a newly revealed static surface (behind a corner, or a face that
++          just became visible) was blocked or unobserved before. Unknown is not motion.
++          (a) backstop: demote a confirmed track that never really moved (lifetime displacement of the
++          3-sample median < DISP) and has sat on persistent support (f >= DEMOTE_F) for >= DEMOTE_S.
++          A real body that walked and then stopped has metres of displacement and keeps its body.
++    ponytail: fixed constants, replay-verified (rehearsal + 4 static + 3 person fixtures).
+     """
+     RES=.05;PERSIST=1.0;GAP=.25;RADIUS=.30;FRACTION=.5;MIN_POINTS=3;CLEAN=.3;CLEAN_POINTS=5
+-    def __init__(self):self.first={};self.last={};self.t=None
+-    def reset(self):self.first.clear();self.last.clear();self.t=None
++    FRESH_LAG=.2;FRESH_WINDOW=1.0;FRESH_MARGIN=.10;FRESH_MIN=.5;RANGE_MAX=5.
++    DISP=.20;DEMOTE_F=.9;DEMOTE_S=1.0
++    def __init__(self):self.first={};self.last={};self.t=None;self.scans=[]
++    def reset(self):self.first.clear();self.last.clear();self.t=None;self.scans=[]
+     def _cell(self,x,y):return (math.floor(x/self.RES),math.floor(y/self.RES))
+-    def update(self,t,points):
++    @staticmethod
++    def _beams(points,origin):
++        """Replay only: (a0,inc,ranges) fitted from the per-beam point list (FOV need not be 360 deg).
++        None beam = no valid return -> treated as free to RANGE_MAX."""
++        idx=[(i,math.atan2(p[1]-origin[1],p[0]-origin[0])) for i,p in enumerate(points) if p is not None]
++        if len(idx)<2:return None
++        steps=sorted(math.remainder(b-a,2*math.pi)/(j-i) for (i,a),(j,b) in zip(idx,idx[1:]) if j-i<=3)
++        if not steps:return None
++        inc=steps[len(steps)//2]
++        if not inc:return None
++        s=c=0.
++        for i,ang in idx:s+=math.sin(ang-i*inc);c+=math.cos(ang-i*inc)
++        return (math.atan2(s,c),inc,[math.inf if p is None else math.hypot(p[0]-origin[0],p[1]-origin[1]) for p in points])
++    def update(self,t,points,origin=None,beam=None):
++        """beam=(a0,inc,ranges) from the LaserScan (production); replay estimates it from points."""
+         if not math.isfinite(t):return
+         if self.t is not None and t==self.t:return            # duplicate stamp: no-op, never reset
+         if self.t is not None and (t<self.t or t-self.t>1.):self.reset()
+@@ -263,27 +280,64 @@
+             if c not in self.last or t-self.last[c]>self.GAP:self.first[c]=t
+             self.last[c]=t
+         for c in [c for c,l in self.last.items() if t-l>self.GAP]:del self.last[c];del self.first[c]
++        if origin is not None and all(math.isfinite(v) for v in origin):
++            b=beam if beam is not None else self._beams(points,origin)
++            if b is not None:self.scans.append((t,origin[0],origin[1])+b)
++        self.scans=[s for s in self.scans if t-s[0]<=self.FRESH_WINDOW]
+     def _persistent(self,t,x,y):
+-        cx,cy=self._cell(x,y)   # 3x3: tolerate one-cell beam/odom jitter
++        cx,cy=self._cell(x,y)
+         for i in (-1,0,1):
+             for j in (-1,0,1):
+                 c=(cx+i,cy+j)
+                 if c in self.first and self.last[c]==t and t-self.first[c]>=self.PERSIST:return True
+         return False
++    def _was_free(self,t,x,y):
++        for st,ox,oy,a0,inc,ranges in self.scans:
++            if not self.FRESH_LAG<=t-st<=self.FRESH_WINDOW:continue
++            d=math.hypot(x-ox,y-oy)
++            if d+self.FRESH_MARGIN>=self.RANGE_MAX or d<.15:continue
++            k=math.remainder(math.atan2(y-oy,x-ox)-a0,2*math.pi)/inc
++            if k<-.5:k+=2*math.pi/abs(inc)
++            i=round(k)
++            if not 0<=i<len(ranges):continue          # outside the FOV: unobserved, not free
++            if ranges[i]>d+self.FRESH_MARGIN:return True
++        return False
++    def _support(self,center,points):
++        return [p for p in points if p is not None and math.hypot(p[0]-center[0],p[1]-center[1])<=self.RADIUS]
+     def fraction(self,t,center,points):
+-        support=[p for p in points if p is not None and math.hypot(p[0]-center[0],p[1]-center[1])<=self.RADIUS]
++        support=self._support(center,points)
+         if len(support)<self.MIN_POINTS:return None,len(support)
+         return sum(self._persistent(t,p[0],p[1]) for p in support)/len(support),len(support)
++    def fresh(self,t,center,points):
++        support=self._support(center,points)
++        if len(support)<self.MIN_POINTS:return None
++        return sum(self._was_free(t,p[0],p[1]) for p in support)/len(support)
++    @staticmethod
++    def _med3(pts):
++        xs=sorted(p[1] for p in pts);ys=sorted(p[2] for p in pts);return (xs[1],ys[1])
+     def mark(self,t,track,points):
+-        if track.get('was_moving',False):return
++        pts=list(track.get('points',()))
++        if len(pts)>=3:
++            if 'disp_origin' not in track:track['disp_origin']=self._med3(pts[:3])
++            track['disp_max']=max(track.get('disp_max',0.),math.dist(track['disp_origin'],self._med3(pts[-3:])))
+         f,n=self.fraction(t,(track['x'],track['y']),points)
+-        # Absence of support is not evidence of motion, and a freshly revealed
+-        # static face is sparse: once seen on static support, only f<FRACTION
+-        # with >=CLEAN_POINTS counts toward CLEAN.
++        if track.get('was_moving',False):
++            # (a) demotion backstop
++            if track.get('disp_max',0.)<self.DISP and f is not None and f>=self.DEMOTE_F:
++                track.setdefault('static_since',t)
++                if t-track['static_since']>=self.DEMOTE_S:
++                    track['was_moving']=False;track['static_seen']=True;track['static_until']=t+self.CLEAN
++                    track['demoted']=track.get('demoted',0)+1
++            else:track.pop('static_since',None)
++            return
+         weak=f is None or n<self.CLEAN_POINTS
+         if (f is not None and f>=self.FRACTION) or (weak and track.get('static_seen',False)):
+             track['static_seen']=True;track['static_until']=t+self.CLEAN
+-    def blocks(self,t,track):return not track.get('was_moving',False) and t<track.get('static_until',-math.inf)
++        fr=self.fresh(t,(track['x'],track['y']),points)
++        track['fresh_ok']=fr is not None and fr>=self.FRESH_MIN
++    def blocks(self,t,track):
++        if track.get('was_moving',False):return False
++        return t<track.get('static_until',-math.inf) or not track.get('fresh_ok',False)
+ 
+ 
+ def main():
+@@ -344,7 +398,8 @@
+             if not math.isfinite(v) or not max(.15,m.range_min)<v<min(5.,m.range_max):points.append(None);continue
+             angle=a+m.angle_min+i*m.angle_increment
+             points.append((laser.translation.x+v*math.cos(angle),laser.translation.y+v*math.sin(angle)))
+-        static_support.update(t,points)
++        static_support.update(t,points,(laser.translation.x,laser.translation.y),(a+m.angle_min,m.angle_increment,
++            [v if math.isfinite(v) and v>=m.range_min else (0. if math.isfinite(v) else math.inf) for v in m.ranges]))
+         candidates=clusters(points,(laser.translation.x,laser.translation.y))
+         q=map_tf.rotation;ma=math.atan2(2*(q.w*q.z+q.x*q.y),1-2*(q.y*q.y+q.z*q.z));mc,ms=math.cos(ma),math.sin(ma)
+         def near_structure(p,radius=.22):

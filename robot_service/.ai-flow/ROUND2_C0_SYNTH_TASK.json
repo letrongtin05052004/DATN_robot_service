@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "allowed_files": [
+    "AI ADAM/src/speech_timeline.py"
+  ],
+  "context_files": [],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        1
+      ]
+    ],
+    "AI ADAM/src/speech_timeline.py": [
+      [
+        160,
+        291
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_round2_native_timing.py",
+        "-q",
+        "--tb=short",
+        "-k",
+        "validate"
+      ],
+      "timeout_seconds": 30
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000,
+  "task": "Replace ONLY synthesize_timed function with compact safe implementation, publicsignature unchanged. Import SDK using importlib.import_module('azure.cognitiveservices.speech') to honor fake sys.modules without parentnamespace attr. One synthesis, configNamMinhSSML passedin, audio_configNone, output16Khz128Mp3 wordboundary property. Timeout finite number exactnotbool 0< <=30; deadline BEFORE SDKsetup; protect setup/config/connect/start in try/except with fixed 'synthesis start failed' no rawerror. SDKimport fail fixedreason. All callbacks use closed threading.Event, reject append afterreturn; words cap4096 visemes20000 count overflow sets eventfailure/no timing, completion mustnot be starved. Callbackappend malformed safely no SDKexceptions. completion_event.wait(max remaining) once; timeout stops asynchronously without .get waiting, finally closed.set() on ALL exits (also setupfailure). Do not log exception/error_details/credentials. Cancellation stops returns b'',None,'canceled'. Success requires bytesaudio and native timedelta.audio_duration.total_seconds no numericguess; build_timeline(display,spoken,words,visemes,duration,audio) returns validatedtimeline; success audio with None timing fixedreason if mapping invalid. No secondrequest/no cache/no speaker. Keep otherfunctions untouched. Tests fakefixtures pending nextbatch; compileonly thisbatch."
+}

@@ -1,0 +1,41 @@
+Gemini implementer, principal approved ONE bounded static cruise trial. Return ONLY JSON {"helper_new":string,"idle_new":string}; actual replacement C++ code, no markdown or workflow. Own only these two exact blocks. Other developers preserve edits. No YAML/native diagnostic edits. Source helper and existing idle block below.
+Requirements:
+1. Optional double target=.40 on cruiseDeficitSq and cruiseCost. Default dynamic MUST stay bitwise identical for valid inputs incl signed reverse/nonfinite speed fallback. Validate target finite and >0: invalid deficit returns1, invalid cruiseCost returns0. Keep first-second window, weight200, skip measured column0 unchanged; pass target to deficit. ponytail comment fixed .40 dynamic/.55 static and add parameter only when cruise target changes. No claim bounded200 or collision dominance: reverse cost unbounded; finite objective, never velocity floor. Do not change cruiseActive gate.
+2. Idle block keep clears/log/return and add static objective ONLY if tracks.empty(), finite age >=-.1; stale/future NONEMPTY tracks never receive static cost. Empty tracks does NOT mean obstacle-free.
+3. Gate exact existing adam_corridor_controller::cruiseActive(true,goal_dist,cos(yaw),sin(yaw),tx,ty), untouched goal>1.4 and cosine>.7. goal= data.goal.position xy; robot=data.state.pose.pose; path chord index min(path.x.size()-1,30), no frame changes.
+4. Validate before indexing: trajectories x/y/yaws dimensions2, B>0/S>=2 exact equal shapes; state.vx dimension2 shape B/S; data.costs dimension1 size B; path x/y dimension1 equal size>=2. Positive finite data.model_dt. Validate all path x/y finite; relevant robot position and quaternion + goal position finite; quaternion nonzero norm, finite derived yaw/goal/chord. On invalid return original idle return with zero added cost.
+5. For each b validate all FUTURE vx i=1..S-1 finite, then existing cruiseCost(S,data.model_dt,lambda,.55); add only if cost and resulting cost sum finite and existing cost finite. Preserve nonempty active code byte-identical. No abstraction/new helper/config/log needed. Do not mutate fail_flag. Use size_t, std::isfinite, std::hypot etc existing includes.
+6. Static objective finite not physical speed guarantee; native collision scoring untouched. Keep shortest correct diff. Return complete replacement blocks only.
+Existing helper block:
+inline double cruiseDeficitSq(double vx){
+ // ponytail: fixed .40 m/s target (weight 200 in the critic); parameterize
+ // only if the robot's cruise speed changes.
+ if(!std::isfinite(vx))return 1.;
+ const double x=std::max(0.,(.40-vx)/.40);
+ return x*x;
+}
+// Mean squared deficit over the FIRST SECOND of the horizon only, weight 200.
+// Column 0 is the measured current speed, bit-identical for every batch, so
+// scoring it would add a constant and is skipped. A full 2.4s mean would let a
+// crawling candidate promise acceleration late; the 1s window charges the
+// crawl it is doing now. Stops cap at 200, far below the 200k critical gap and
+// 1e6 collision terms. Invalid dt/steps disables the objective (0).
+template<class SpeedAt>
+inline double cruiseCost(std::size_t steps,double dt,SpeedAt speed){
+ if(steps<2||!(dt>0.)||!std::isfinite(dt))return 0.;
+ // Cap BEFORE the cast: a tiny dt would overflow 1/dt to a huge count.
+ const double window=std::min(static_cast<double>(steps-1),std::ceil(1./dt));
+ const std::size_t end=1+static_cast<std::size_t>(window);
+ double sum=0.;
+ for(std::size_t i=1;i<end;++i)sum+=cruiseDeficitSq(speed(i));
+ return 200.*sum/static_cast<double>(end-1);
+}
+
+Existing idle block:
+  if(tracks.empty()||age<-.1||age>ttl_){
+   commits_.clear();last_score_time_=-1e9;
+   RCLCPP_INFO_THROTTLE(logger_,*clock_,1000,"ADAM predict idle: received=%zu tracks=%zu age=%.3f",received,tracks.size(),age);return;
+  }
+
+Available gate definition (DO NOT REPLACE):
+inline bool cruiseActive(bool passing,double goal_dist,double hx,double hy,double tx,double ty){const double nh=std::hypot(hx,hy),nt=std::hypot(tx,ty);if(!std::isfinite(goal_dist)||!std::isfinite(nh)||!std::isfinite(nt))return false;if(!passing||goal_dist<=1.4||nh<1e-6||nt<1e-6)return false;return(hx*tx+hy*ty)/(nh*nt)>.7;}

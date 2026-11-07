@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""LiDAR cluster motion / closest-approach speed limits through Nav2 SpeedLimit.
+
+No Gazebo state or cmd_vel publisher. Geometry/map, goals and collision monitor
+remain owned by Nav2. This is a conservative constant-velocity heuristic.
+"""
+import json,math
+from collections import deque
+
+
+def clusters(points,origin=(0.,0.)):
+    groups=[];part=[];last=None
+    for point in points+[None]:
+        if point is None or (last is not None and math.dist(point,last)>.16):
+            if len(part)>=3:
+                xs=[p[0] for p in part];ys=[p[1] for p in part]
+                if .08<math.hypot(max(xs)-min(xs),max(ys)-min(ys))<1.05:
+                    # Fit the curved surface rather than its visible centroid:
+                    # wall fragments/box edges change centroid while ADAM turns
+                    # and must not be mistaken for moving pedestrians.
+                    a,b,c=part[0],part[len(part)//2],part[-1]
+                    den=2*(a[0]*(b[1]-c[1])+b[0]*(c[1]-a[1])+c[0]*(a[1]-b[1]))
+                    accepted=None
+                    if abs(den)>1e-7:
+                        aa=a[0]*a[0]+a[1]*a[1];bb=b[0]*b[0]+b[1]*b[1];cc=c[0]*c[0]+c[1]*c[1]
+                        x=(aa*(b[1]-c[1])+bb*(c[1]-a[1])+cc*(a[1]-b[1]))/den
+                        y=(aa*(c[0]-b[0])+bb*(a[0]-c[0])+cc*(b[0]-a[0]))/den
+                        radius=math.dist(a,(x,y))
+                        if .12<radius<.40 and max(abs(math.dist(p,(x,y))-radius) for p in part)<.025:
+                            accepted=(x,y)
+                    # GPU cylinders are rendered with flat facets. A short
+                    # visible facet may be collinear even for a curved proxy.
+                    # Fit the documented 0.22m proxy radius as a fallback;
+                    # long straight walls remain excluded by chord/residual.
+                    if accepted is None:
+                        chord=math.dist(a,c);radius=.22
+                        if .08<chord<2*radius:
+                            mx,my=(a[0]+c[0])/2,(a[1]+c[1])/2
+                            h=math.sqrt(radius*radius-chord*chord/4);nx,ny=-(c[1]-a[1])/chord,(c[0]-a[0])/chord
+                            candidates=[(mx+h*nx,my+h*ny),(mx-h*nx,my-h*ny)]
+                            center=max(candidates,key=lambda p:math.dist(p,origin))
+                            if max(abs(math.dist(p,center)-radius) for p in part)<.025:accepted=center
+                    if accepted is not None:groups.append(accepted)
+            part=[]
+        if point is not None:part.append(point)
+        last=point
+    return groups
+
+
+def risk_limit(robot,velocity,tracks):
+    """Return limit m/s (0 = Nav2 NO_SPEED_LIMIT), plus evidence."""
+    rx,ry,yaw=robot;rvx,rvy=velocity;result=0.;evidence=[]
+    c,s=math.cos(yaw),math.sin(yaw)
+    for x,y,vx,vy,age in tracks:
+        speed=math.hypot(vx,vy)
+        if age<.35 or not .12<speed<1.5:continue
+        dx,dy=x-rx,y-ry;front=c*dx+s*dy;distance=math.hypot(dx,dy)
+        # If the moving object's own line will sweep across our current pose,
+        # yield early even while we are already stationary. Otherwise using
+        # ego speed alone releases the cap as soon as braking starts.
+        own_t=-(dx*vx+dy*vy)/(speed*speed)
+        own_miss=math.hypot(dx+vx*max(0.,own_t),dy+vy*max(0.,own_t))
+        if 0<own_t<20. and own_miss<.65 and distance<5.:
+            limit=.001  # 0 has the special Nav2 meaning NO_SPEED_LIMIT.
+            result=limit if result==0 else min(result,limit)
+            evidence.append({'x':x,'y':y,'vx':vx,'vy':vy,'ttc_sim_s':own_t,'closest_center_m':own_miss,'limit_mps':limit,'mode':'yield_object_sweeps_current_pose'})
+            continue
+        if front<-.3 or distance>3.2:continue
+        ux,uy=vx-rvx,vy-rvy;den=ux*ux+uy*uy
+        t=max(0.,min(3.,-(dx*ux+dy*uy)/den)) if den>.001 else 0.
+        closest=math.hypot(dx+ux*t,dy+uy*t)
+        if closest>.90:continue
+        lateral=abs(-s*vx+c*vy);longitudinal=abs(c*vx+s*vy)
+        limit=.08 if lateral>max(.12,longitudinal) and t<=2.5 and distance<2.5 else .30
+        result=limit if result==0 else min(result,limit)
+        evidence.append({'x':x,'y':y,'vx':vx,'vy':vy,'ttc_sim_s':t,'closest_center_m':closest,'limit_mps':limit})
+    return result,evidence
+
+
+class Tracker:
+    def __init__(self):self.tracks=[];self.last_time=None
+    def update(self,t,centers,observed_points=(),origin=(0.,0.)):
+        if self.last_time is not None and (t<=self.last_time or t-self.last_time>1.):self.tracks=[]
+        self.last_time=t;used=set();updated=[]
+        for x,y in centers:
+            options=[]
+            for i,track in enumerate(self.tracks):
+                if i in used or t-track['last']>.4:continue
+                dt=t-track['last'];px,py=track['points'][-1][1:]
+                d=math.hypot(x-px-track['vx']*dt,y-py-track['vy']*dt)
+                if d<.40:options.append((d,i))
+            if options:
+                _,i=min(options);track=self.tracks[i];used.add(i)
+            else:track={'points':deque(maxlen=25),'vx':0.,'vy':0.,'born':t}
+            track['points'].append((t,x,y));track['last']=t
+            old=next((p for p in track['points'] if t-p[0]<=.6),track['points'][0]);dt=t-old[0]
+            if dt>=.25:
+                track['vx']=.5*track['vx']+.5*(x-old[1])/dt;track['vy']=.5*track['vy']+.5*(y-old[2])/dt
+            updated.append(track)
+        # Retain a briefly occluded / facet-split cluster across up to 0.4 s.
+        # A one-frame detection gap must not reset the motion confirmation age.
+        for i,track in enumerate(self.tracks):
+            if i in used:continue
+            _,x,y=track['points'][-1]
+            # A body parked beside a wall can merge into the wall's scan
+            # cluster. Keep its confirmed track only while raw returns on its
+            # visible surface remain present (structural-map returns excluded).
+            matches=0
+            if track.get('was_moving',False):
+                for px,py in observed_points:
+                    if abs(math.hypot(px-x,py-y)-.22)<.035 and (px-x)*(origin[0]-x)+(py-y)*(origin[1]-y)>0:matches+=1
+            if matches>=3:
+                track['points'].append((t,x,y));track['last']=t;track['vx']*=.5;track['vy']*=.5
+                updated.append(track)
+            elif 0<=t-track['last']<.4:updated.append(track)
+        self.tracks=updated
+        return [(p['points'][-1][1],p['points'][-1][2],p['vx'],p['vy'],t-p['born']) for p in updated]
+
+
+def main():
+    import rclpy
+    from rclpy.parameter import Parameter
+    from rclpy.qos import qos_profile_sensor_data
+    from rclpy.qos import QoSProfile,DurabilityPolicy,ReliabilityPolicy
+    from sensor_msgs.msg import LaserScan
+    from nav_msgs.msg import Odometry,GridCells,OccupancyGrid
+    from geometry_msgs.msg import Point
+    from nav2_msgs.msg import SpeedLimit
+    from nav2_msgs.action import NavigateToPose
+    from std_msgs.msg import String
+    from tf2_ros import Buffer,TransformListener
+    rclpy.init();n=rclpy.create_node('adam_dynamic_speed_guard',parameter_overrides=[Parameter('use_sim_time',value=True)])
+    tf=Buffer();listener=TransformListener(tf,n);tracker=Tracker();odom=None;hold_until=-1.;held=0.;last_scan=-1.;last_stamp=-1.;controller_until=-1.;goal_feedback=None
+    pending=deque(maxlen=8);frame_counts={'received':0,'processed':0,'expired':0};structure=None
+    pub=n.create_publisher(SpeedLimit,'/speed_limit',10);diag=n.create_publisher(String,'/dynamic_speed_guard/state',10)
+    predictions=n.create_publisher(GridCells,'/dynamic_obstacle_predictions',1)
+    selector=n.create_publisher(String,'/controller_selector',QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL,reliability=ReliabilityPolicy.RELIABLE))
+    def on_odom(m):
+        nonlocal odom
+        odom=m
+    def on_feedback(m):
+        nonlocal goal_feedback
+        goal_feedback=(n.get_clock().now().nanoseconds*1e-9,m.feedback.distance_remaining)
+    def on_map(m):
+        nonlocal structure
+        structure=m
+    def process_scan(m):
+        nonlocal hold_until,held,last_scan,last_stamp,controller_until
+        t=m.header.stamp.sec+m.header.stamp.nanosec*1e-9
+        if odom is None or structure is None:return
+        if t<last_scan:tracker.tracks=[];hold_until=-1.;held=0.;controller_until=-1.
+        last_scan=t
+        try:
+            laser=tf.lookup_transform('odom',m.header.frame_id,rclpy.time.Time.from_msg(m.header.stamp)).transform
+            base=tf.lookup_transform('odom','base_footprint',rclpy.time.Time.from_msg(m.header.stamp)).transform
+            map_tf=tf.lookup_transform(structure.header.frame_id,'odom',rclpy.time.Time.from_msg(m.header.stamp)).transform
+        except Exception:return
+        frame_counts['processed']+=1
+        q=laser.rotation;a=math.atan2(2*(q.w*q.z+q.x*q.y),1-2*(q.y*q.y+q.z*q.z));points=[]
+        for i,v in enumerate(m.ranges):
+            if not math.isfinite(v) or not max(.15,m.range_min)<v<min(5.,m.range_max):points.append(None);continue
+            angle=a+m.angle_min+i*m.angle_increment
+            points.append((laser.translation.x+v*math.cos(angle),laser.translation.y+v*math.sin(angle)))
+        candidates=clusters(points,(laser.translation.x,laser.translation.y))
+        q=map_tf.rotation;ma=math.atan2(2*(q.w*q.z+q.x*q.y),1-2*(q.y*q.y+q.z*q.z));mc,ms=math.cos(ma),math.sin(ma)
+        def near_structure(p,radius=.22):
+            x=map_tf.translation.x+mc*p[0]-ms*p[1];y=map_tf.translation.y+ms*p[0]+mc*p[1]
+            info=structure.info;res=info.resolution;ix=math.floor((x-info.origin.position.x)/res);iy=math.floor((y-info.origin.position.y)/res);cells=math.ceil(radius/res)
+            for j in range(max(0,iy-cells),min(info.height,iy+cells+1)):
+                for i in range(max(0,ix-cells),min(info.width,ix+cells+1)):
+                    if structure.data[j*info.width+i]>=65 and math.hypot((i+.5)*res+info.origin.position.x-x,(j+.5)*res+info.origin.position.y-y)<radius:return True
+            return False
+        candidates=[p for p in candidates if not near_structure(p)]
+        retention_points=[p for p in points if p is not None and not near_structure(p,.04)]
+        tracks=tracker.update(t,candidates,retention_points,(laser.translation.x,laser.translation.y));q=base.rotation;yaw=math.atan2(2*(q.w*q.z+q.x*q.y),1-2*(q.y*q.y+q.z*q.z))
+        for x,y,vx,vy,age in tracks:
+            front=math.cos(yaw)*(x-base.translation.x)+math.sin(yaw)*(y-base.translation.y)
+            if age>.45 and .15<math.hypot(vx,vy)<1.2 and -.2<front<4. and math.hypot(x-base.translation.x,y-base.translation.y)<4.:
+                controller_until=t+4.
+        selection='DynamicAvoidance' if t<controller_until else 'FollowPath'
+        # RPP already handles the strict terminal yaw/position checker. Keep
+        # forecasts and speed caps active while handing final alignment back.
+        if goal_feedback and abs(t-goal_feedback[0])<1. and 0<=goal_feedback[1]<.8:selection='FollowPath'
+        selector.publish(String(data=selection))
+        cloud=GridCells();cloud.header=m.header;cloud.header.frame_id='odom';cloud.cell_width=1.1;cloud.cell_height=1.1
+        moving=False
+        for x,y,vx,vy,age in tracks:
+            if age<.45 or not .15<math.hypot(vx,vy)<1.2:continue
+            moving=True
+            for dt in [0.,.5,1.,1.5,2.,2.5]:cloud.cells.append(Point(x=x+vx*dt,y=y+vy*dt,z=0.))
+        for track in tracker.tracks:
+            if t-track['born']>.45 and .15<math.hypot(track['vx'],track['vy'])<1.2:track['was_moving']=True
+            elif track.get('was_moving',False):
+                # Keep an 8cm extra margin while the stopped body is still
+                # observed; a fixed timer can expire before ADAM passes it.
+                # Lost tracks expire after 0.4s; forecast TTL remains 0.6s.
+                _,x,y=track['points'][-1];cloud.cells.append(Point(x=x,y=y,z=0.))
+        if not moving:cloud.cell_width=.6;cloud.cell_height=.6
+        cloud.cells=cloud.cells[:240];predictions.publish(cloud)
+        v=odom.twist.twist.linear.x;limit,evidence=risk_limit((base.translation.x,base.translation.y,yaw),(v*math.cos(yaw),v*math.sin(yaw)),tracks)
+        if limit:
+            held=min(held,limit) if t<hold_until and held else limit;hold_until=t+1.2
+        elif t>=hold_until:held=0.
+        msg=SpeedLimit();msg.header.stamp=n.get_clock().now().to_msg();msg.header.frame_id='odom';msg.percentage=False;msg.speed_limit=held;pub.publish(msg)
+        if held or t-last_stamp>=1.:
+            last_stamp=t;diag.publish(String(data=json.dumps({'sim_s':t,'limit_mps':held,'controller':selection,'moving_tracks':sum(math.hypot(p[2],p[3])>.12 for p in tracks),'risk':evidence,'frames':frame_counts.copy()})))
+    def on_scan(m):
+        frame_counts['received']+=1;pending.append(m)
+    def drain():
+        # A scan can arrive before the EKF TF for the same stamp. Let the ROS
+        # executor receive TF first instead of blocking it or dropping every
+        # moving-frame scan. Stale frames cannot enter the tracker.
+        now=n.get_clock().now().nanoseconds*1e-9
+        while pending and now-(pending[0].header.stamp.sec+pending[0].header.stamp.nanosec*1e-9)>.35:
+            pending.popleft();frame_counts['expired']+=1
+        if not pending:return
+        m=pending[0];stamp=rclpy.time.Time.from_msg(m.header.stamp)
+        if structure is None or not tf.can_transform('odom',m.header.frame_id,stamp) or not tf.can_transform('odom','base_footprint',stamp) or not tf.can_transform(structure.header.frame_id,'odom',stamp):return
+        pending.popleft();process_scan(m)
+    n.create_subscription(Odometry,'/odom',on_odom,qos_profile_sensor_data);n.create_subscription(LaserScan,'/scan',on_scan,qos_profile_sensor_data)
+    n.create_subscription(NavigateToPose.Impl.FeedbackMessage,'/navigate_to_pose/_action/feedback',on_feedback,10)
+    n.create_subscription(OccupancyGrid,'/map',on_map,QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL,reliability=ReliabilityPolicy.RELIABLE))
+    n.create_timer(.02,drain)
+    try:rclpy.spin(n)
+    except KeyboardInterrupt:pass
+    finally:
+        # Only releases an advisory cap; independent collision checking remains.
+        if rclpy.ok():pub.publish(SpeedLimit(speed_limit=0.,percentage=False))
+        n.destroy_node()
+        if rclpy.ok():rclpy.shutdown()
+
+if __name__=='__main__':main()

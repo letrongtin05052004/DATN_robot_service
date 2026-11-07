@@ -1,0 +1,606 @@
+#!/usr/bin/env python3
+"""ROS 2 <-> MQTT Navigation Bridge for ADAM Robot (Gazebo Sim & Real Hardware).
+
+Translates validated MQTT commands (`robot/navigation/goal`, `robot/navigation/cancel`)
+into Nav2 `ComputePathToPose` + `NavigateToPose` action goals, publishes `1 Hz`
+leased motion heartbeats on `robot/navigation/moving`, and emits QoS 1 status
+transitions on `robot/navigation/status` (`retain=False`).
+"""
+
+from __future__ import annotations
+
+import glob
+import json
+import math
+import os
+from pathlib import Path
+import queue
+import sys
+import threading
+import time
+from typing import Any, Optional
+
+_SCRIPT_DIR = Path(__file__).resolve().parent
+if str(_SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPT_DIR))
+
+
+def _ensure_paho_mqtt():
+    """Import paho-mqtt, searching sibling AI ADAM/.venv if system Python lacks it."""
+    try:
+        import paho.mqtt.client as mqtt_mod
+        return mqtt_mod
+    except ModuleNotFoundError:
+        extra_env = os.getenv("ADAM_EXTRA_SITE_PACKAGES", "").strip()
+        candidates: list[str] = []
+        if extra_env:
+            candidates.extend(p for p in extra_env.split(os.pathsep) if p)
+        for root in (_SCRIPT_DIR.parents[1], Path("/home/tinle/DATN/robot_service")):
+            pattern = str(root / "AI ADAM" / ".venv" / "lib" / "python3*" / "site-packages")
+            candidates.extend(sorted(glob.glob(pattern), reverse=True))
+        for site_dir in candidates:
+            if os.path.isdir(site_dir) and site_dir not in sys.path:
+                sys.path.append(site_dir)
+        import paho.mqtt.client as mqtt_mod
+        return mqtt_mod
+
+
+from adam_nav_bridge_core import (  # noqa: E402
+    ActiveGoalRecord,
+    NavBridgeCore,
+    compute_user_facing_yaw,
+    yaw_to_quaternion_zw,
+)
+
+
+MQTT_GOAL_TOPIC = os.getenv("MQTT_NAV_GOAL_TOPIC", "robot/navigation/goal")
+MQTT_CANCEL_TOPIC = os.getenv("MQTT_NAV_CANCEL_TOPIC", "robot/navigation/cancel")
+MQTT_STATUS_TOPIC = os.getenv("MQTT_NAV_STATUS_TOPIC", "robot/navigation/status")
+MQTT_MOVING_TOPIC = os.getenv("MQTT_NAV_MOVING_TOPIC", "robot/navigation/moving")
+MOVING_LEASE_SECONDS = 3.5
+
+
+def _resolve_default_waypoints_yaml() -> Path:
+    env_override = os.getenv("ADAM_WAYPOINTS_YAML", "").strip()
+    if env_override and Path(env_override).is_file():
+        return Path(env_override)
+    try:
+        from ament_index_python.packages import get_package_share_directory
+
+        share = Path(get_package_share_directory("adam_bringup"))
+        cand = share / "config" / "iuh_x03_waypoints.yaml"
+        if cand.is_file():
+            return cand
+    except Exception:
+        pass
+    repo_cand = (
+        _SCRIPT_DIR.parent
+        / "src"
+        / "adam_bringup"
+        / "config"
+        / "iuh_x03_waypoints.yaml"
+    )
+    return repo_cand
+
+
+def _cli_overrides_use_sim_time(argv: list[str]) -> bool:
+    return any("use_sim_time" in arg for arg in argv)
+
+
+class AdamNavBridgeRuntime:
+    """Thread-safe runtime coupling ROS 2 Nav2 action clients with Mosquitto MQTT."""
+
+    def __init__(self, argv: Optional[list[str]] = None) -> None:
+        import rclpy
+        from action_msgs.msg import GoalStatus
+        from geometry_msgs.msg import PoseStamped
+        from lifecycle_msgs.srv import GetState
+        from nav2_msgs.action import ComputePathToPose, NavigateToPose
+        from nav_msgs.msg import Odometry
+        from rclpy.action import ActionClient
+        from rclpy.callback_groups import ReentrantCallbackGroup
+        from rclpy.parameter import Parameter
+        from tf2_ros import Buffer, TransformListener
+
+        self.rclpy = rclpy
+        self.GoalStatus = GoalStatus
+        self.PoseStamped = PoseStamped
+        self.ComputePathToPose = ComputePathToPose
+        self.NavigateToPose = NavigateToPose
+        self.mqtt = _ensure_paho_mqtt()
+
+        raw_argv = list(sys.argv if argv is None else argv)
+        default_sim_env = os.getenv("ADAM_USE_SIM_TIME", "1").strip().lower() not in {
+            "0",
+            "false",
+            "no",
+            "off",
+        }
+        overrides = (
+            []
+            if _cli_overrides_use_sim_time(raw_argv)
+            else [Parameter("use_sim_time", value=default_sim_env)]
+        )
+        self.node = rclpy.create_node(
+            "adam_nav_bridge",
+            cli_args=raw_argv,
+            parameter_overrides=overrides,
+        )
+        self._cb_group = ReentrantCallbackGroup()
+
+        default_yaml = str(_resolve_default_waypoints_yaml())
+        yaml_path = str(self.node.declare_parameter("waypoints_yaml", default_yaml).value)
+        default_broker = (
+            os.getenv("MQTT_BROKER_IP")
+            or os.getenv("MQTT_BROKER")
+            or "192.168.1.121"
+        )
+        self.mqtt_host = str(
+            self.node.declare_parameter(
+                "mqtt_host", default_broker
+            ).value
+        )
+        self.mqtt_port = int(
+            self.node.declare_parameter(
+                "mqtt_port", int(os.getenv("MQTT_PORT", "1883"))
+            ).value
+        )
+        self.mqtt_disconnect_grace_s = float(
+            self.node.declare_parameter("mqtt_disconnect_grace_s", 5.0).value
+        )
+        self.feedback_interval_s = float(
+            self.node.declare_parameter("feedback_interval_s", 1.0).value
+        )
+
+        self.core = NavBridgeCore(yaml_path)
+        self._stop_event = threading.Event()
+        self._goal_queue: queue.Queue[ActiveGoalRecord] = queue.Queue()
+
+        self._odom_lock = threading.Lock()
+        self._linear_vel = 0.0
+        self._angular_vel = 0.0
+        self._mqtt_connected = threading.Event()
+        self._mqtt_disconnected_since_mono: Optional[float] = None
+
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self.node, spin_thread=False)
+        self.odom_sub = self.node.create_subscription(
+            Odometry,
+            "/odom",
+            self._on_odom,
+            10,
+            callback_group=self._cb_group,
+        )
+
+        self.compute_path_client = ActionClient(
+            self.node,
+            ComputePathToPose,
+            "/compute_path_to_pose",
+            callback_group=self._cb_group,
+        )
+        self.nav_to_pose_client = ActionClient(
+            self.node,
+            NavigateToPose,
+            "/navigate_to_pose",
+            callback_group=self._cb_group,
+        )
+        self.lifecycle_clients = {
+            name: self.node.create_client(
+                GetState, f"/{name}/get_state", callback_group=self._cb_group
+            )
+            for name in ("bt_navigator", "controller_server", "planner_server")
+        }
+
+        self.mqtt_client = self._build_mqtt_client()
+        self._worker_thread = threading.Thread(
+            target=self._goal_execution_worker, name="adam-nav-worker", daemon=True
+        )
+
+    def _build_mqtt_client(self):
+        try:
+            client = self.mqtt.Client(self.mqtt.CallbackAPIVersion.VERSION2)
+        except AttributeError:
+            client = self.mqtt.Client()
+
+        def _on_connect(client_obj, userdata, flags, rc=0, properties=None):
+            failed = getattr(rc, "is_failure", False) or (isinstance(rc, int) and rc != 0)
+            if failed:
+                self.node.get_logger().error(f"[NavBridge] MQTT connect failed: {rc}")
+                return
+            self._mqtt_connected.set()
+            self._mqtt_disconnected_since_mono = None
+            client_obj.subscribe(MQTT_GOAL_TOPIC, qos=1)
+            client_obj.subscribe(MQTT_CANCEL_TOPIC, qos=1)
+            self.node.get_logger().info(
+                f"[NavBridge] Connected to MQTT {self.mqtt_host}:{self.mqtt_port}; "
+                f"subscribed {MQTT_GOAL_TOPIC}, {MQTT_CANCEL_TOPIC}"
+            )
+
+        def _on_disconnect(client_obj, userdata, *args):
+            self._mqtt_connected.clear()
+            if self._mqtt_disconnected_since_mono is None:
+                self._mqtt_disconnected_since_mono = time.monotonic()
+            self.node.get_logger().warning("[NavBridge] MQTT disconnected; grace timer started.")
+
+        def _on_message(client_obj, userdata, msg):
+            retain = getattr(msg, "retain", False) is True
+            if msg.topic == MQTT_GOAL_TOPIC:
+                decision = self.core.handle_goal_command(msg.payload, retain=retain)
+                if decision.action == "IGNORE":
+                    return
+                if decision.status_payload is not None:
+                    self._publish_status(decision.status_payload)
+                if decision.action == "ACCEPT" and decision.goal is not None:
+                    self._goal_queue.put(decision.goal)
+            elif msg.topic == MQTT_CANCEL_TOPIC:
+                decision = self.core.handle_cancel_command(msg.payload, retain=retain)
+                if decision.action == "IGNORE":
+                    return
+                if decision.status_payload is not None:
+                    self._publish_status(decision.status_payload)
+
+        client.on_connect = _on_connect
+        client.on_disconnect = _on_disconnect
+        client.on_message = _on_message
+        return client
+
+    def _on_odom(self, msg) -> None:
+        with self._odom_lock:
+            self._linear_vel = float(msg.twist.twist.linear.x)
+            self._angular_vel = float(msg.twist.twist.angular.z)
+
+    def _publish_status(self, payload: dict[str, Any]) -> None:
+        try:
+            self.mqtt_client.publish(
+                MQTT_STATUS_TOPIC,
+                json.dumps(payload, ensure_ascii=False),
+                qos=1,
+                retain=False,
+            )
+        except Exception as exc:
+            self.node.get_logger().error(f"[NavBridge] Failed publishing status: {exc}")
+
+    def _publish_moving(self, moving: bool, goal_id: str) -> None:
+        with self._odom_lock:
+            lin = self._linear_vel if moving else 0.0
+            ang = self._angular_vel if moving else 0.0
+        payload = {
+            "moving": bool(moving),
+            "linear_velocity": round(lin, 4),
+            "angular_velocity": round(ang, 4),
+            "goal_id": goal_id,
+            "lease_s": MOVING_LEASE_SECONDS if moving else 0.0,
+            "ts_ms": int(time.time() * 1000),
+        }
+        try:
+            self.mqtt_client.publish(
+                MQTT_MOVING_TOPIC,
+                json.dumps(payload, ensure_ascii=False),
+                qos=0 if moving else 1,
+                retain=False,
+            )
+        except Exception as exc:
+            self.node.get_logger().warning(f"[NavBridge] Failed publishing moving: {exc}")
+
+    def _wait_future(self, future, timeout_s: float) -> bool:
+        deadline = time.monotonic() + float(timeout_s)
+        while not future.done() and not self._stop_event.is_set():
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.02)
+        return future.done()
+
+    def _check_nav2_ready(self) -> bool:
+        if not self.nav_to_pose_client.wait_for_server(timeout_sec=2.5):
+            return False
+        for name, client in self.lifecycle_clients.items():
+            if not client.wait_for_service(timeout_sec=1.5):
+                return False
+            req = client.srv_type.Request()
+            fut = client.call_async(req)
+            if not self._wait_future(fut, 1.5):
+                return False
+            res = fut.result()
+            # lifecycle_msgs/State PRIMARY_STATE_ACTIVE == 3
+            if res is None or int(res.current_state.id) != 3:
+                self.node.get_logger().warning(
+                    f"[NavBridge] Lifecycle node {name} is not ACTIVE."
+                )
+                return False
+        return True
+
+    def _make_pose_stamped(self, x: float, y: float, yaw: float):
+        pose = self.PoseStamped()
+        pose.header.frame_id = self.core.frame_id
+        pose.header.stamp = self.node.get_clock().now().to_msg()
+        pose.pose.position.x = float(x)
+        pose.pose.position.y = float(y)
+        pose.pose.position.z = 0.0
+        qz, qw = yaw_to_quaternion_zw(yaw)
+        pose.pose.orientation.x = 0.0
+        pose.pose.orientation.y = 0.0
+        pose.pose.orientation.z = float(qz)
+        pose.pose.orientation.w = float(qw)
+        return pose
+
+    def _lookup_robot_xy(self) -> Optional[tuple[float, float]]:
+        from rclpy.time import Time
+
+        for target_frame in ("base_footprint", "base_link"):
+            try:
+                tf_msg = self.tf_buffer.lookup_transform(
+                    self.core.frame_id, target_frame, Time()
+                )
+                t = tf_msg.transform.translation
+                return float(t.x), float(t.y)
+            except Exception:
+                continue
+        return None
+
+    def _plan_arrival_yaw(self, goal: ActiveGoalRecord) -> float:
+        wp = self.core.waypoints[goal.destination_id]
+        if goal.destination_id == "home" or goal.orientation_policy != "face_user_180":
+            return float(goal.base_yaw)
+
+        if not self.compute_path_client.wait_for_server(timeout_sec=1.5):
+            return float(goal.base_yaw)
+
+        req = self.ComputePathToPose.Goal()
+        req.goal = self._make_pose_stamped(goal.target_x, goal.target_y, goal.base_yaw)
+        req.use_start = False
+
+        send_fut = self.compute_path_client.send_goal_async(req)
+        if not self._wait_future(send_fut, 2.0):
+            return float(goal.base_yaw)
+        gh = send_fut.result()
+        if gh is None or not gh.accepted:
+            return float(goal.base_yaw)
+
+        res_fut = gh.get_result_async()
+        if not self._wait_future(res_fut, 3.0):
+            return float(goal.base_yaw)
+        wrapped = res_fut.result()
+        if wrapped is None or wrapped.result is None or not wrapped.result.path.poses:
+            return float(goal.base_yaw)
+
+        path_xy = [
+            (float(p.pose.position.x), float(p.pose.position.y))
+            for p in wrapped.result.path.poses
+        ]
+        return compute_user_facing_yaw(wp, goal.destination_id, path_xy)
+
+    def _execute_single_goal(self, goal: ActiveGoalRecord) -> None:
+        if goal.cancel_requested:
+            term = self.core.complete_active_goal(
+                goal.goal_id, nav2_status="CANCELED", dist_to_goal_m=None
+            )
+            if term is not None:
+                self._publish_status(term)
+            return
+
+        if not self._check_nav2_ready():
+            term = self.core.complete_active_goal(
+                goal.goal_id, nav2_status="FAILED", dist_to_goal_m=None
+            )
+            if term is not None:
+                term["reason"] = "nav2_not_ready"
+                self._publish_status(term)
+            return
+
+        target_yaw = self._plan_arrival_yaw(goal)
+        if goal.cancel_requested:
+            term = self.core.complete_active_goal(
+                goal.goal_id,
+                nav2_status="CANCELED",
+                dist_to_goal_m=None,
+                target_yaw=target_yaw,
+                robot_xy=self._lookup_robot_xy(),
+            )
+            if term is not None:
+                self._publish_status(term)
+            return
+
+        latest_feedback: dict[str, Optional[float]] = {"dist": None, "eta": None}
+        fb_lock = threading.Lock()
+
+        def _on_feedback(fb_msg):
+            fb = fb_msg.feedback
+            dist = float(getattr(fb, "distance_remaining", 0.0))
+            eta_msg = getattr(fb, "estimated_time_remaining", None)
+            eta = None
+            if eta_msg is not None:
+                eta = float(eta_msg.sec) + float(eta_msg.nanosec) * 1e-9
+            with fb_lock:
+                latest_feedback["dist"] = dist
+                latest_feedback["eta"] = eta
+
+        nav_goal = self.NavigateToPose.Goal()
+        nav_goal.pose = self._make_pose_stamped(goal.target_x, goal.target_y, target_yaw)
+
+        send_fut = self.nav_to_pose_client.send_goal_async(
+            nav_goal, feedback_callback=_on_feedback
+        )
+        if not self._wait_future(send_fut, 4.0):
+            term = self.core.complete_active_goal(
+                goal.goal_id, nav2_status="FAILED", dist_to_goal_m=None, target_yaw=target_yaw
+            )
+            if term is not None:
+                term["reason"] = "send_goal_timeout"
+                self._publish_status(term)
+            return
+
+        goal_handle = send_fut.result()
+        if goal_handle is None or not goal_handle.accepted:
+            term = self.core.complete_active_goal(
+                goal.goal_id, nav2_status="REJECTED", dist_to_goal_m=None, target_yaw=target_yaw
+            )
+            if term is not None:
+                term["state"] = "REJECTED"
+                term["reason"] = "nav2_goal_rejected"
+                self._publish_status(term)
+            return
+
+        result_fut = goal_handle.get_result_async()
+        self._publish_moving(True, goal.goal_id)
+        self._publish_status(
+            self.core.build_status_payload(
+                request_id=goal.request_id,
+                goal_id=goal.goal_id,
+                session_id=goal.session_id,
+                destination_id=goal.destination_id,
+                state="RUNNING",
+                reason="navigating",
+                target_yaw=target_yaw,
+                robot_xy=self._lookup_robot_xy(),
+            )
+        )
+
+        last_moving_pub = time.monotonic()
+        last_fb_pub = time.monotonic()
+        cancel_sent = False
+
+        while not result_fut.done() and not self._stop_event.is_set():
+            now_mono = time.monotonic()
+
+            # Safety guard: cancel goal if MQTT broker stays disconnected beyond grace window
+            if (
+                not self._mqtt_connected.is_set()
+                and self._mqtt_disconnected_since_mono is not None
+                and (now_mono - self._mqtt_disconnected_since_mono) >= self.mqtt_disconnect_grace_s
+                and not goal.cancel_requested
+            ):
+                goal.cancel_requested = True
+                goal.cancel_reason = "mqtt_disconnect_timeout"
+
+            if goal.cancel_requested and not cancel_sent:
+                cancel_sent = True
+                try:
+                    goal_handle.cancel_goal_async()
+                except Exception as exc:
+                    self.node.get_logger().warning(f"[NavBridge] cancel_goal_async error: {exc}")
+
+            if (now_mono - last_moving_pub) >= 1.0:
+                self._publish_moving(True, goal.goal_id)
+                last_moving_pub = now_mono
+
+            if (now_mono - last_fb_pub) >= self.feedback_interval_s:
+                with fb_lock:
+                    dist_val = latest_feedback["dist"]
+                    eta_val = latest_feedback["eta"]
+                if dist_val is not None:
+                    self._publish_status(
+                        self.core.build_status_payload(
+                            request_id=goal.request_id,
+                            goal_id=goal.goal_id,
+                            session_id=goal.session_id,
+                            destination_id=goal.destination_id,
+                            state="RUNNING",
+                            reason="in_progress",
+                            distance_remaining_m=dist_val,
+                            eta_s=eta_val,
+                            target_yaw=target_yaw,
+                            robot_xy=self._lookup_robot_xy(),
+                        )
+                    )
+                last_fb_pub = now_mono
+
+            time.sleep(0.05)
+
+        self._publish_moving(False, goal.goal_id)
+        if self._stop_event.is_set() and not result_fut.done():
+            try:
+                goal_handle.cancel_goal_async()
+            except Exception:
+                pass
+            return
+
+        wrapped = result_fut.result()
+        status_code = getattr(wrapped, "status", self.GoalStatus.STATUS_UNKNOWN)
+        status_map = {
+            self.GoalStatus.STATUS_SUCCEEDED: "SUCCEEDED",
+            self.GoalStatus.STATUS_CANCELED: "CANCELED",
+            self.GoalStatus.STATUS_ABORTED: "ABORTED",
+        }
+        nav2_status_str = status_map.get(status_code, "FAILED")
+
+        dist_to_goal: Optional[float] = None
+        xy = self._lookup_robot_xy()
+        if xy is not None:
+            dist_to_goal = math.hypot(xy[0] - goal.target_x, xy[1] - goal.target_y)
+        else:
+            with fb_lock:
+                if latest_feedback["dist"] is not None:
+                    dist_to_goal = float(latest_feedback["dist"])
+
+        terminal_payload = self.core.complete_active_goal(
+            goal.goal_id,
+            nav2_status=nav2_status_str,
+            dist_to_goal_m=dist_to_goal,
+            target_yaw=target_yaw,
+            robot_xy=xy,
+        )
+        if terminal_payload is not None:
+            self._publish_status(terminal_payload)
+
+    def _goal_execution_worker(self) -> None:
+        while not self._stop_event.is_set():
+            try:
+                goal = self._goal_queue.get(timeout=0.2)
+            except queue.Empty:
+                continue
+            try:
+                self._execute_single_goal(goal)
+            except Exception as exc:
+                self.node.get_logger().error(
+                    f"[NavBridge] Unhandled error executing goal {goal.goal_id}: {exc}"
+                )
+                self._publish_moving(False, goal.goal_id)
+                term = self.core.complete_active_goal(
+                    goal.goal_id, nav2_status="FAILED", dist_to_goal_m=None
+                )
+                if term is not None:
+                    term["reason"] = "bridge_internal_exception"
+                    self._publish_status(term)
+            finally:
+                self._goal_queue.task_done()
+
+    def run(self) -> None:
+        from rclpy.executors import MultiThreadedExecutor
+
+        self.mqtt_client.connect_async(self.mqtt_host, self.mqtt_port, 60)
+        self.mqtt_client.loop_start()
+        self._worker_thread.start()
+
+        executor = MultiThreadedExecutor(num_threads=2)
+        executor.add_node(self.node)
+        try:
+            executor.spin()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            self._stop_event.set()
+            self._worker_thread.join(timeout=2.0)
+            try:
+                self.mqtt_client.loop_stop()
+                self.mqtt_client.disconnect()
+            except Exception:
+                pass
+            executor.shutdown()
+            self.node.destroy_node()
+
+
+def main(argv: Optional[list[str]] = None) -> None:
+    import rclpy
+
+    rclpy.init(args=argv)
+    runtime = None
+    try:
+        runtime = AdamNavBridgeRuntime(argv=argv)
+        runtime.run()
+    finally:
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()

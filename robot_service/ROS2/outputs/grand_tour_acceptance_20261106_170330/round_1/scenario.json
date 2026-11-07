@@ -1,0 +1,434 @@
+{
+  "round_id": 1,
+  "direction": "ccw",
+  "world": "iuh_x03_world",
+  "robot": "adam_robot",
+  "map": "iuh_x03_measured.yaml",
+  "home": {
+    "x": 8.0,
+    "y": 10.5,
+    "z": 0.0,
+    "roll": 0.0,
+    "pitch": 0.0,
+    "yaw": 3.141592653589793
+  },
+  "checkpoints": [
+    {
+      "name": "P01_North",
+      "x": -3.5,
+      "y": 11.025,
+      "z": 0.0,
+      "yaw": 3.141592653589793
+    },
+    {
+      "name": "P02_NW",
+      "x": -11.035,
+      "y": 11.025,
+      "z": 0.0,
+      "yaw": 3.141592653589793
+    },
+    {
+      "name": "P03_West",
+      "x": -11.035,
+      "y": 0.0,
+      "z": 0.0,
+      "yaw": -1.5707963267948966
+    },
+    {
+      "name": "P04_SW",
+      "x": -11.035,
+      "y": -13.95,
+      "z": 0.0,
+      "yaw": 0.0
+    },
+    {
+      "name": "P05_South",
+      "x": 0.0,
+      "y": -14.0,
+      "z": 0.0,
+      "yaw": 0.0
+    },
+    {
+      "name": "P06_SE",
+      "x": 11.035,
+      "y": -14.0,
+      "z": 0.0,
+      "yaw": 0.0
+    },
+    {
+      "name": "P07_East",
+      "x": 11.035,
+      "y": 0.0,
+      "z": 0.0,
+      "yaw": 1.5707963267948966
+    },
+    {
+      "name": "P08_NE",
+      "x": 11.035,
+      "y": 11.025,
+      "z": 0.0,
+      "yaw": 1.5707963267948966
+    },
+    {
+      "name": "P10_Home",
+      "x": 8.0,
+      "y": 10.5,
+      "z": 0.0,
+      "yaw": 3.141592653589793
+    }
+  ],
+  "obstacles": [
+    {
+      "name": "adam_gt_s1",
+      "corridor": "north",
+      "x": 2.0,
+      "y": 11.025,
+      "z": 0.3,
+      "yaw": 0.0,
+      "size": [
+        0.4,
+        0.32,
+        0.6
+      ]
+    },
+    {
+      "name": "adam_gt_s2",
+      "corridor": "north",
+      "x": -6.0,
+      "y": 11.025,
+      "z": 0.3,
+      "yaw": 0.0,
+      "size": [
+        0.4,
+        0.32,
+        0.6
+      ]
+    },
+    {
+      "name": "adam_gt_s3",
+      "corridor": "west",
+      "x": -11.45,
+      "y": 5.0,
+      "z": 0.3,
+      "yaw": 1.571,
+      "size": [
+        0.4,
+        0.32,
+        0.6
+      ]
+    },
+    {
+      "name": "adam_gt_s4",
+      "corridor": "west",
+      "x": -11.45,
+      "y": -7.0,
+      "z": 0.3,
+      "yaw": 1.571,
+      "size": [
+        0.4,
+        0.32,
+        0.6
+      ]
+    },
+    {
+      "name": "adam_gt_s5",
+      "corridor": "south",
+      "x": -6.0,
+      "y": -14.45,
+      "z": 0.3,
+      "yaw": 0.0,
+      "size": [
+        0.4,
+        0.32,
+        0.6
+      ]
+    },
+    {
+      "name": "adam_gt_s6",
+      "corridor": "south",
+      "x": -1.5,
+      "y": -14.45,
+      "z": 0.3,
+      "yaw": 0.0,
+      "size": [
+        0.4,
+        0.32,
+        0.6
+      ]
+    },
+    {
+      "name": "adam_gt_s7",
+      "corridor": "east",
+      "x": 11.45,
+      "y": -6.0,
+      "z": 0.3,
+      "yaw": 1.571,
+      "size": [
+        0.4,
+        0.32,
+        0.6
+      ]
+    },
+    {
+      "name": "adam_gt_s8",
+      "corridor": "east",
+      "x": 11.45,
+      "y": 5.8,
+      "z": 0.3,
+      "yaw": 1.571,
+      "size": [
+        0.4,
+        0.32,
+        0.6
+      ]
+    }
+  ],
+  "actors": [
+    {
+      "id": "D1",
+      "kind": "crossing",
+      "name": "adam_dynamic_crossing",
+      "appearance": "person",
+      "corridor": "north",
+      "radius_m": 0.25,
+      "body_height_m": 1.74,
+      "max_speed_mps": 0.45,
+      "trigger": {
+        "axis": "x",
+        "op": "<=",
+        "value": 7.1
+      },
+      "waypoints": [
+        [
+          0.0,
+          5.75,
+          11.95,
+          0.0
+        ],
+        [
+          4.625,
+          5.75,
+          10.1,
+          0.0
+        ],
+        [
+          40.0,
+          5.75,
+          10.1,
+          0.0
+        ]
+      ],
+      "on_end": "stop",
+      "loop": false
+    },
+    {
+      "id": "D2",
+      "kind": "opposing",
+      "name": "adam_dynamic_opposing",
+      "appearance": "person",
+      "corridor": "north",
+      "radius_m": 0.25,
+      "body_height_m": 1.74,
+      "max_speed_mps": 0.45,
+      "trigger": {
+        "axis": "x",
+        "op": "<=",
+        "value": 0.8
+      },
+      "waypoints": [
+        [
+          0.0,
+          -2.0,
+          10.2,
+          0.0
+        ],
+        [
+          11.556,
+          3.2,
+          10.2,
+          0.0
+        ],
+        [
+          19.116,
+          6.5,
+          11.025,
+          0.0
+        ],
+        [
+          60.0,
+          6.5,
+          11.025,
+          0.0
+        ]
+      ],
+      "on_end": "stop",
+      "loop": false,
+      "side": "south"
+    },
+    {
+      "id": "D3",
+      "kind": "following",
+      "name": "adam_dynamic_following",
+      "appearance": "person",
+      "corridor": "west",
+      "radius_m": 0.25,
+      "body_height_m": 1.74,
+      "max_speed_mps": 0.45,
+      "trigger": {
+        "axis": "y",
+        "op": "<=",
+        "value": 4.0
+      },
+      "waypoints": [
+        [
+          0.0,
+          -11.035,
+          2.0,
+          0.0
+        ],
+        [
+          8.57,
+          -11.035,
+          -1.0,
+          0.0
+        ],
+        [
+          11.17,
+          -10.55,
+          -1.75,
+          0.0
+        ],
+        [
+          19.17,
+          -10.55,
+          -1.75,
+          0.0
+        ],
+        [
+          20.97,
+          -10.0,
+          -1.75,
+          0.0
+        ],
+        [
+          50.0,
+          -10.0,
+          -1.75,
+          0.0
+        ]
+      ],
+      "on_end": "remove",
+      "loop": false
+    },
+    {
+      "id": "D4",
+      "kind": "balcony",
+      "name": "adam_dynamic_balcony",
+      "appearance": "person",
+      "corridor": "south",
+      "radius_m": 0.25,
+      "body_height_m": 1.74,
+      "max_speed_mps": 0.45,
+      "trigger": {
+        "axis": "x",
+        "op": ">=",
+        "value": 4.0
+      },
+      "waypoints": [
+        [
+          0.0,
+          7.5,
+          -14.4,
+          0.0
+        ],
+        [
+          1.2,
+          7.5,
+          -14.0,
+          0.0
+        ],
+        [
+          5.2,
+          7.5,
+          -14.0,
+          0.0
+        ],
+        [
+          15.3,
+          11.035,
+          -14.0,
+          0.0
+        ],
+        [
+          16.4,
+          11.035,
+          -13.6,
+          0.0
+        ],
+        [
+          27.4,
+          11.035,
+          -9.75,
+          0.0
+        ],
+        [
+          29.9,
+          12.07,
+          -9.75,
+          0.0
+        ],
+        [
+          60.0,
+          12.07,
+          -9.75,
+          0.0
+        ]
+      ],
+      "on_end": "remove",
+      "loop": false
+    },
+    {
+      "id": "D5",
+      "kind": "opposing_d5",
+      "name": "adam_dynamic_d5",
+      "appearance": "person",
+      "corridor": "east",
+      "radius_m": 0.25,
+      "body_height_m": 1.74,
+      "max_speed_mps": 0.45,
+      "trigger": {
+        "axis": "y",
+        "op": ">=",
+        "value": -3.5
+      },
+      "waypoints": [
+        [
+          0.0,
+          11.7,
+          3.0,
+          0.0
+        ],
+        [
+          11.88,
+          11.7,
+          -1.75,
+          0.0
+        ],
+        [
+          13.07,
+          12.07,
+          -1.75,
+          0.0
+        ],
+        [
+          40.0,
+          12.07,
+          -1.75,
+          0.0
+        ]
+      ],
+      "on_end": "remove",
+      "loop": false
+    }
+  ]
+}

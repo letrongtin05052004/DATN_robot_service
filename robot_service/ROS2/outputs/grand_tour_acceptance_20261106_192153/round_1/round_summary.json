@@ -1,0 +1,319 @@
+{
+  "round_id": 1,
+  "direction": "ccw",
+  "overall_pass": false,
+  "details": {
+    "m1": {
+      "completed": 5,
+      "total": 5,
+      "home_error_cm": 10.067116749687429,
+      "home_axis_cm": {
+        "x": 6.721621453217352,
+        "y": 7.494440919207079
+      },
+      "pass": false
+    },
+    "m2": {
+      "contacts": null,
+      "contact_basis": "nonintersection from complete world geometry + actor contact telemetry",
+      "min_box_clearance_m": 0.1148164186980258,
+      "min_person_clearance_m": 0.3692988231424281,
+      "min_wall_clearance_m": 0.08466152987673325,
+      "pass": false
+    },
+    "m3": {
+      "actual_path_length_m": 95.33301684714502,
+      "nominal_length_m": 94.24231162746766,
+      "max_allowed_m": 108.3786583715878,
+      "pass": false
+    },
+    "m4": {
+      "duration_sim_s": 213.603,
+      "recoveries": 0,
+      "recoveries_valid": true,
+      "pass": true
+    },
+    "m5": {
+      "pass": false,
+      "failures": [
+        "crawl"
+      ],
+      "legs": {
+        "P02_NW": {
+          "pass": false,
+          "failures": [
+            "straight_window"
+          ],
+          "straight_pass": false,
+          "straight_longest_s": 0.7459999999999951,
+          "straight_speed_streak_s": 0.7459999999999951,
+          "hysteresis_straight_s": 0.7459999999999951,
+          "max_lateral_deviation_m": 0.061331308848087886,
+          "lateral_over_005_duration_s": 0.2,
+          "max_speed_mps": 0.5900002743051331,
+          "phases": {
+            "start": 26,
+            "conflict": 119,
+            "brake": 103,
+            "steady": 477,
+            "straight": 15,
+            "goal_approach": 33
+          }
+        },
+        "P04_SW": {
+          "pass": false,
+          "failures": [
+            "crawl"
+          ],
+          "straight_pass": true,
+          "straight_longest_s": 6.652000000000001,
+          "straight_speed_streak_s": 6.652000000000001,
+          "hysteresis_straight_s": 6.652000000000001,
+          "max_lateral_deviation_m": 0.06173009836807212,
+          "lateral_over_005_duration_s": 0.45,
+          "max_speed_mps": 0.590000006715561,
+          "phases": {
+            "start": 30,
+            "in_place_turn": 54,
+            "restart": 36,
+            "steady": 400,
+            "straight": 147,
+            "brake": 393,
+            "goal_approach": 30
+          },
+          "e1_straight_streak_applied": true
+        },
+        "P06_SE": {
+          "pass": true,
+          "failures": [],
+          "straight_pass": true,
+          "straight_longest_s": 6.406000000000006,
+          "straight_speed_streak_s": 7.652999999999992,
+          "hysteresis_straight_s": 7.652999999999992,
+          "max_lateral_deviation_m": 0.09652290353074039,
+          "lateral_over_005_duration_s": 1.9000000000000001,
+          "max_speed_mps": 0.5920020411360449,
+          "phases": {
+            "start": 29,
+            "in_place_turn": 44,
+            "restart": 18,
+            "steady": 247,
+            "straight": 202,
+            "conflict": 35,
+            "brake": 305,
+            "goal_approach": 31
+          },
+          "e1_straight_streak_applied": true
+        },
+        "P08_NE": {
+          "pass": true,
+          "failures": [],
+          "straight_pass": true,
+          "straight_longest_s": 3.75,
+          "straight_speed_streak_s": 3.75,
+          "hysteresis_straight_s": 3.75,
+          "max_lateral_deviation_m": 0.05693778664478739,
+          "lateral_over_005_duration_s": 0.1,
+          "max_speed_mps": 0.5903313213176127,
+          "phases": {
+            "start": 29,
+            "brake": 328,
+            "steady": 350,
+            "straight": 168,
+            "goal_approach": 72
+          },
+          "e1_straight_streak_applied": true
+        },
+        "P10_Home": {
+          "pass": false,
+          "failures": [
+            "straight_window"
+          ],
+          "straight_pass": false,
+          "straight_longest_s": 0.0,
+          "straight_speed_streak_s": 0.0,
+          "hysteresis_straight_s": 0.0,
+          "max_lateral_deviation_m": 0.0,
+          "lateral_over_005_duration_s": 0.0,
+          "max_speed_mps": 0.5900000078227945,
+          "phases": {
+            "start": 29,
+            "in_place_turn": 46,
+            "restart": 17,
+            "steady": 45,
+            "goal_approach": 82
+          }
+        }
+      },
+      "straight_pass": true,
+      "straight_longest_s": 6.652000000000001,
+      "exempt_terminal_plans_count": 1
+    }
+  },
+  "events": {
+    "D1": {
+      "triggered": true,
+      "cleared": true,
+      "pass": true,
+      "valid": true,
+      "failures": [],
+      "travel_m": 1.8499999999999996,
+      "near_samples": 216,
+      "samples": 216,
+      "sync_missing_samples": 0,
+      "min_clearance_m": 0.394160030181384,
+      "below_design_025": false,
+      "clearance_pass": true,
+      "locked_metric": {
+        "pass": true,
+        "failures": [],
+        "entry_sim_s": 18.448,
+        "clear_sim_s": 21.45,
+        "resume_sim_s": 23.245,
+        "recovery_sim_s": 1.7950000000000017,
+        "clear": 21.45,
+        "resume": 23.245,
+        "recovery": 1.7950000000000017,
+        "corridor_m": 0.61,
+        "yield_interval": {
+          "kind": "brake",
+          "start": 17.9,
+          "end": 23.245
+        }
+      }
+    },
+    "D2": {
+      "triggered": true,
+      "cleared": true,
+      "pass": true,
+      "valid": true,
+      "failures": [],
+      "travel_m": 8.60143163445439,
+      "near_samples": 117,
+      "samples": 509,
+      "sync_missing_samples": 0,
+      "min_clearance_m": 0.4075032825180428,
+      "below_design_025": false,
+      "clearance_pass": true,
+      "post_brake_ramp_count": 0,
+      "selected_side": "right"
+    },
+    "D3": {
+      "triggered": true,
+      "cleared": true,
+      "pass": true,
+      "valid": true,
+      "failures": [],
+      "travel_m": 4.442582483349642,
+      "near_samples": 434,
+      "samples": 434,
+      "sync_missing_samples": 0,
+      "min_clearance_m": 0.3692988231424281,
+      "below_design_025": false,
+      "clearance_pass": true,
+      "locked_metric": {
+        "pass": true,
+        "failures": [],
+        "follow_start_sim_s": 73.445,
+        "stop_start_sim_s": null,
+        "clear_sim_s": 93.948,
+        "resume_sim_s": 93.996,
+        "recovery_sim_s": 0.04800000000000182,
+        "corridor_m": 0.61,
+        "yield_interval": {
+          "kind": "brake",
+          "start": 73.445,
+          "end": 93.996
+        },
+        "already_cruising_at_clear": true,
+        "pre_cleared_speed_mps": 0.5647765307241032,
+        "recovery_note": "Speed already recovered prior to clear"
+      },
+      "stop_start_sim_s": 86.444,
+      "pass_sim_s": 93.948,
+      "min_stopped_headway_m": 1.2884181818443214
+    },
+    "D4": {
+      "triggered": true,
+      "cleared": true,
+      "pass": true,
+      "valid": true,
+      "failures": [],
+      "travel_m": 9.205374150126227,
+      "near_samples": 499,
+      "samples": 571,
+      "sync_missing_samples": 0,
+      "min_clearance_m": 0.6508405030227823,
+      "below_design_025": false,
+      "clearance_pass": true,
+      "locked_metric": {
+        "pass": true,
+        "failures": [],
+        "block_start_sim_s": 145.944,
+        "clear_sim_s": 175.196,
+        "resume_sim_s": 175.196,
+        "recovery_sim_s": 0.0,
+        "yield_interval": {
+          "kind": "brake",
+          "start": 145.944,
+          "end": 175.196
+        },
+        "already_cruising_at_clear": true,
+        "pre_cleared_speed_mps": 0.5899999750923683,
+        "recovery_note": "Speed already recovered prior to clear"
+      },
+      "locked_applicability": "NOT_APPLICABLE: original absolute-x clear is westbound; direction-independent overlay is binding",
+      "block_start_sim_s": 145.944,
+      "clear_sim_s": 161.798,
+      "resume_sim_s": 161.847,
+      "max_yaw_change_rad": 0.35221519406653123
+    },
+    "D5": {
+      "triggered": true,
+      "cleared": true,
+      "pass": true,
+      "valid": true,
+      "failures": [],
+      "travel_m": 5.114907581768212,
+      "near_samples": 124,
+      "samples": 286,
+      "sync_missing_samples": 0,
+      "min_clearance_m": 0.44133040925987455,
+      "below_design_025": false,
+      "clearance_pass": true,
+      "e5_applied": true,
+      "e5_t_max_s": 8.7,
+      "e5_low_speed_s": 0.0,
+      "e5_reverse_dist_m": 0.0,
+      "e5_max_rev_speed_mps": 0.0,
+      "e5_max_pause_s": 0.0,
+      "e5_resume_delta_s": 0.0,
+      "e5_yield_interval": {
+        "kind": "brake",
+        "start": 187.4,
+        "end": 194.997
+      },
+      "selected_side": "left"
+    }
+  },
+  "boxes": {
+    "adam_gt_s1": 0.11916993104780682,
+    "adam_gt_s2": 0.1148164186980258,
+    "adam_gt_s3": 0.2040001738595321,
+    "adam_gt_s4": 0.21565805535060287,
+    "adam_gt_s5": 0.16053508100804714,
+    "adam_gt_s6": 0.15428096394332205,
+    "adam_gt_s7": 0.20412058243747538,
+    "adam_gt_s8": 0.20206551795639568
+  },
+  "evidence_failures": [],
+  "m1_checkpoints_pass": false,
+  "m2_contacts_pass": false,
+  "m3_path_length_pass": false,
+  "m4_duration_recoveries_pass": true,
+  "m5_speed_pass": false,
+  "event_valid_pass": true,
+  "event_criteria_pass": true,
+  "static_stall_pass": true,
+  "pass_except_d5": false
+}

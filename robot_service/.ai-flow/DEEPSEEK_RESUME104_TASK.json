@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "task": "Chỉ sửa robot_backend.py trong nhánh technical_proposal theo RESUME104_PLAN, KHÔNGhelper/test/sourcekhác. Codex3FAIL23PASS: clarify_text chưa khởi tạo nếu captureNone/neworiginalmismatch, wrongsessioncapturedvẫnpropose. Sửa tối thiểu: gán clarify_text=quoted_text TRƯỚC capture_pending; nếu pendingcũ session_id hoặcoriginal_user_question khác current session_id/raw_stt thì clear pending trước capture (giữarchive). Sau capture kiểm captured.session_id == session_id == session.session_id VÀ original_user_question==raw_stt VÀ heard_term==heard_term hiện tại mớiđổi thoại'Bạn muốn nói {term} phải không?' vàsetproposed_term/assistant_question. Nếu captureNone/wrongsession/mismatch giữquotedHEARDfallback, khôngnóiCANONICALproposal thiếuvalidpending. Khôngđổibehaviorrawblocked/source/sessionguard/alternatives/audit/timer/gain/ASRproviders/IPA. Không thêmhelper. Chạy26new+legacy100, khônghạtests. Newquestionkhôngkếthừaoldoriginal, wrongsessionkhôngproposal, noUnboundLocalError.",
+  "allowed_files": [
+    "AI ADAM/robot_backend.py"
+  ],
+  "context_files": [
+    ".ai-flow/RESUME104_PLAN.md",
+    "artifacts/session_context_20261018/review_technical_alternative100.py"
+  ],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        10
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        12
+      ]
+    ],
+    ".ai-flow/REVIEW.md": [
+      [
+        1,
+        12
+      ]
+    ],
+    "AI ADAM/robot_backend.py": [
+      [
+        1229,
+        1297
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "../artifacts/session_context_20261018/review_technical_alternative100.py",
+        "tests/test_asr_correction_confirmation_20261017.py",
+        "tests/test_asr_correction_confirmation_transport_20261017.py",
+        "tests/test_academic_context_generalization_20261017.py",
+        "tests/test_session_context_20261017.py",
+        "tests/test_session_transport_20261017.py",
+        "tests/test_stt_technical_entities.py",
+        "tests/test_stt_major_conflict.py",
+        "tests/test_unknown_correction_and_user_recall_20261017.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 120
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

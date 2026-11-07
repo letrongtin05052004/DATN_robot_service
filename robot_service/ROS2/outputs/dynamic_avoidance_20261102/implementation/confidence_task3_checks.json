@@ -1,0 +1,17 @@
+[
+  {
+    "check": "python",
+    "exit_code": 1,
+    "output": "..............................................................................................FFF....\n======================================================================\nFAIL: test_real_crossing_is_detected_before_two_seconds_with_bounded_position_lag (__main__.TrackerSmoothingGate.test_real_crossing_is_detected_before_two_seconds_with_bounded_position_lag)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/home/tinle/DATN/robot_service/ROS2/tests/check_dynamic_scenarios.py\", line 386, in test_real_crossing_is_detected_before_two_seconds_with_bounded_position_lag\n    self.assertTrue(any(p[0]<2. and p[4]>.3 for p in out),'crossing vy lag >1.0s')\nAssertionError: False is not true : crossing vy lag >1.0s\n\n======================================================================\nFAIL: test_straight_gait_publishes_fitted_position_and_rejects_leg_jitter (__main__.TrackerSmoothingGate.test_straight_gait_publishes_fitted_position_and_rejects_leg_jitter)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/home/tinle/DATN/robot_service/ROS2/tests/check_dynamic_scenarios.py\", line 383, in test_straight_gait_publishes_fitted_position_and_rejects_leg_jitter\n    self.assertLess(max(abs(p[2]+p[4]*2.4) for p in out),.10,'2.4s forecast stays outside critical')\nAssertionError: 0.13501858188904886 not less than 0.1 : 2.4s forecast stays outside critical\n\n======================================================================\nFAIL: test_walk_then_stop_has_bounded_overshoot_and_decaying_velocity (__main__.TrackerSmoothingGate.test_walk_then_stop_has_bounded_overshoot_and_decaying_velocity)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/home/tinle/DATN/robot_service/ROS2/tests/check_dynamic_scenarios.py\", line 390, in test_walk_then_stop_has_bounded_overshoot_and_decaying_velocity\n    self.assertLess(max(p[2] for p in out)-1.,.10,'stop overshoot')\nAssertionError: 0.12510592878852989 not less than 0.1 : stop overshoot\n\n----------------------------------------------------------------------\nRan 101 tests in 1.323s\n\nFAILED (failures=3)\n"
+  },
+  {
+    "check": "python",
+    "exit_code": 0,
+    "output": ".....................................................................................................\n----------------------------------------------------------------------\nRan 101 tests in 1.574s\n\nOK\n..........\n----------------------------------------------------------------------\nRan 10 tests in 0.403s\n\nOK\n...............................\n----------------------------------------------------------------------\nRan 31 tests in 0.876s\n\nOK\n"
+  },
+  {
+    "check": "tuning",
+    "exit_code": 0,
+    "output": ".....................................................................................................\n----------------------------------------------------------------------\nRan 101 tests in 1.519s\n\nOK\n"
+  }
+]

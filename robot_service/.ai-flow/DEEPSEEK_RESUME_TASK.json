@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "task": "Resume repair56, user thêm DeepSeek. Implement smallest full-string technical-name/list exemption after foreign-script guard in language_policy.py using lightweight speech_terms.ENGLISH_TERMS plus only established programming names C++, C#, ROS. Require whole string known names separated by safe punctuation/whitespace; never arbitrary English sentences, URL/email/numeric/foreign/injection. Support both src.language_policy and top-level language_policy imports. Do not change general language thresholds or safety/source/output guards. Add ONE pytest file positives requested Python/AI/AIoT/IoT/PLC/SCADA, multiword catalog names, negatives unknown English/foreign/URL/email/numbers/injection, and actual stream_answer FakeDeepSeek('Python.') with real public technical question using make_assistant from test_scope_routing; assert result name no fallback and no language retry. Preserve input validation. Audio_service/config.py change ONLY SPEAKER_VOLUME_BOOST = 1.0 to 0.6; MIC_GAIN and all else unchanged. No other files. Notes include remaining risks. Keep edits minimal. Existing dirty edits preserved.",
+  "allowed_files": ["AI ADAM/src/language_policy.py", "AI ADAM/tests/test_technical_name_language_20261017.py", "Audio_service/config.py", "AI ADAM/src/ws_server.py"],
+  "context_files": [".ai-flow/RESUME_20261017_BRIEF.md"],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [[1, 13]],
+    ".ai-flow/PLAN.md": [[1, 7]],
+    ".ai-flow/REVIEW.md": [[1, 5]],
+    "AI ADAM/src/language_policy.py": [[1, 145], [380, 425]],
+    "AI ADAM/src/ws_server.py": [[355, 410]],
+    "Audio_service/config.py": [[73, 80]]
+  },
+  "test_commands": [
+    {"cwd": "AI ADAM", "argv": ["D:/robot_service/AI ADAM/venv/Scripts/python.exe", "-X", "utf8", "-m", "pytest", "tests/test_technical_name_language_20261017.py", "tests/test_vietnamese_language_policy.py", "tests/test_scope_routing.py", "tests/test_session_transport_20261017.py", "-q", "--tb=short"], "timeout_seconds": 300},
+    {"cwd": ".", "argv": ["D:/robot_service/AI ADAM/venv/Scripts/python.exe", "-X", "utf8", "-m", "pytest", "Audio_service/tests/test_systemd_service.py", "-q", "--tb=short"], "timeout_seconds": 120}
+  ],
+  "max_rounds": 2,
+  "max_prompt_chars": 28000
+}

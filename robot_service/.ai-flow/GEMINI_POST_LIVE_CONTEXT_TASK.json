@@ -1,0 +1,13 @@
+{
+ "version":1,
+ "task":"Bạn là Gemini chính backend theo user. Triển khai batch context duy nhất, khôngsubtitle/STT. GPTplan.POST_LIVE_REPAIR_PLAN. Preserve dirty edits. Trả ONEstructuredJSON summary,edits,notes. Fix _find_recommended_major_in_history chỉassistant cuối: cho quét ngược tốiđa3cặp đãverified qua turn họcPLC/dựán robot liênquan khôngnhắc ngành, nhưng dừng ngay assistantrefusal/negated/ambiguous/new recommendation/topicshift explicit. Khôngquét qua đầu tưvấn mới/khácngành/khôngverified/newsession. Latest contradiction/refusal tests giữ nguyên. Khôngfallbackactive_major. Nên dùng existing domain/topic helpers của resolver và usertext đi kèm pair làm barrier. M1 'Cơ điện tử: cơ khí + điện tử + lập trình + điều khiển, gắn trực tiếp thiết kế chế tạo robot. Tự động hóa: trọng tâm điều khiển hệ thống, PLC, SCADA, dây chuyền, ít phần chế tạo cơ khí. Sở thích bạn khớp Cơ điện tử. Kết luận: chọn Cơ điện tử.' M2 hỏi ngànhvừakhuyên+PLC+dựán nhưng raw bắtđầu 'này bạn vừa khuyên', đáp chỉdựánrobotdoline khôngmajor. M3 'bạn có gợi ý và bút giỏ like còn phần em hỏi về ngành Bạn vừa khuyên đó là ngành nào và sinh viên cần học lập trình với PLC đến mức nào' phải resolveCơđiệntử. Pure giữhistorybounded, không thêmstate/cache/DB. MECHANICAL_EXPERT_PROMPT bỏ cứng1..3câu hoặc cho phép đủý: phải trả tất cả ý/câu hỏi, đềxuất dựán không thay phần họcPLC, khi chưađủdữkiện hỏi rõ đúngphần. Khônghardcode đápán/khônglàm yếu guard. Add new tests/test_post_live_context.py with stdlib assertstyle pytest compatible actual SessionState/ContextResolver; exactM1M2M3,2lượtxen,latestnewrecommendation,negation/refusal/ambiguous/topic/newsession đốichứng. Test prompt coverage constraint. Existing test_major... giữ nguyên. ponytail bounded3pairs comment. Chỉ code 3allowedfiles. Khôngdeploy/restart/loa.",
+ "allowed_files":["AI ADAM/src/conversation/context_resolver.py","AI ADAM/src/assistant.py","AI ADAM/tests/test_post_live_context.py"],
+ "context_files":[],
+ "file_excerpts":{
+  ".ai-flow/REQUEST.md":[[1,7]],".ai-flow/PLAN.md":[[1,4]],".ai-flow/REVIEW.md":[[1,2]],
+  "AI ADAM/src/conversation/context_resolver.py":[[1,140],[430,452],[480,680]],
+  "AI ADAM/src/assistant.py":[[82,105]]
+ },
+ "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_post_live_context.py","tests/test_major_recommendation_reference.py","tests/test_dialogue_closure.py","-q"],"timeout_seconds":120}],
+ "max_rounds":1,"max_prompt_chars":28000
+}

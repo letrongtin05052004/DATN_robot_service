@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "task": "Tiny evidence correction only: test_systemd_service.py comment near quoted card assertion says unquoted symbolic ID itself fails ALSA parser. Pi test showed failure instead came from temporary .asoundrc merging a numeric card from old /etc; with ALSA pcm.! override, unquoted ID parsed too. Keep quoted value assertion as desired convention, correct comment so it does not falsely claim requirement. In docs/microphone-noise-reduction.md avoid claiming reboot proven: installed /etc/systemd settings persist but reboot not tested. Preserve all functionality and tests.",
+  "allowed_files": ["Audio_service/tests/test_systemd_service.py", "docs/microphone-noise-reduction.md"],
+  "context_files": ["Audio_service/config.py"],
+  "file_excerpts": {
+    "Audio_service/tests/test_systemd_service.py": [[80, 92]],
+    "docs/microphone-noise-reduction.md": [[94, 108], [140, 150]]
+  },
+  "test_commands": [{"cwd": ".", "argv": ["D:/robot_service/AI ADAM/venv/Scripts/python.exe", "-m", "pytest", "Audio_service/tests/test_adaptive_vad.py", "Audio_service/tests/test_audio_ack_protocol.py", "Audio_service/tests/test_systemd_service.py", "-q"], "timeout_seconds": 60}],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

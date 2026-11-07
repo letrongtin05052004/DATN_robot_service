@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "task": "RESUME107_PLAN strict: ONLY verify_comparison_operands mixed clause guard. Implement stdlib inline short diff before literal-presence return. Three pure positives + two real cloud/local integration regressions, keep pureclarify/noncatalog/thirdexamples. No arbitrary length/catalog bans, no newhelper, no backend/correctiongrammar changes. Context108 unresolved separate testcase excluded ONLY thisbatch. Existing safety/parser/legacy unchanged.",
+  "allowed_files": [
+    "AI ADAM/src/session_speech_context.py"
+  ],
+  "context_files": [
+    ".ai-flow/RESUME107_PLAN.md"
+  ],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        10
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        10
+      ]
+    ],
+    ".ai-flow/REVIEW.md": [
+      [
+        1,
+        10
+      ]
+    ],
+    "AI ADAM/src/session_speech_context.py": [
+      [
+        13,
+        30
+      ],
+      [
+        723,
+        802
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "../artifacts/session_context_20261018/review_mixed107.py",
+        "../artifacts/session_context_20261018/review_resume82.py",
+        "../artifacts/session_context_20261018/review_resume85.py",
+        "../artifacts/session_context_20261018/review_resume87.py",
+        "../artifacts/session_context_20261018/review_technical_alternative100.py",
+        "-k",
+        "not social_sounding_unknown_correction",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 120
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 18000
+}

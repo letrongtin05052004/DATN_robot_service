@@ -1,0 +1,12 @@
+{
+ "version":1,
+ "task":"ONE predicate correction only. assistant.py _is_in_scope_user_quote currently uses nonexistent ScopeDecision.blocked/social getattr. Actual fields allowed, blocked_category, matched_domain. Replace notgetattrblocked with not getattr(decision,'blocked_category',None); replace notgetattrsocal with getattr(decision,'matched_domain',None) != 'social'. Keepallowedbool/baseguards/sourcepolicy unchanged. No other edits. GPT37focusedPASS already, this ensures correct realguardAPI not inventedfields. Run samefocused37 plus oldscope integration.",
+ "allowed_files":["AI ADAM/src/assistant.py"],
+ "context_files":[],
+ "file_excerpts":{
+ ".ai-flow/REQUEST.md":[[1,6]],".ai-flow/PLAN.md":[[1,6]],".ai-flow/REVIEW.md":[[1,6]],
+ "AI ADAM/src/assistant.py":[[5733,5751]]
+ },
+ "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_round2_clarification_integration.py","../artifacts/session_context_20261017/review_resume68.py","../artifacts/session_context_20261017/review_resume69.py","--runxfail","-q","--tb=short"],"timeout_seconds":90}],
+ "max_rounds":1,"max_prompt_chars":28000
+}

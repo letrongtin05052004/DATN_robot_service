@@ -1,0 +1,13 @@
+# Review phép đo compositor134
+
+Tool Codex `artifacts/session_context_20261018/measure_caption134.py`, chỉ instrumentation savedcapture, không app. Selfcheck bracket/jitter/duplicate/wrap PASS. Inputs sync129_ai065 actualvideo/ws/clocksbeforeafter và sync129_ackwindow134.json(actualrealmicreferencealigned). Source app/helper không đổi.
+
+Đã trực tiếp xem contact sheets visual134_sync129_words6/9/36: first16greeting Dạ/xin/chào/Em/là/Adam/Trợ/lý/ảo/của/Khoa/Công/nghệ/Cơ/khí/IUH tăng đúng thứ tự trướcwrap; nextsegmentfirst5 Thị/giác/camera/lấy/ảnh. Actualwidthstep>=30px (lý381→411), cursorjitter<=2px, tooldetect>=10 và fail negativewrap/mismatchedcount. Brackets giữ previous/currentframe timestamps, không giả frameinterpolation. Header3anchors tạiPTS1.015533/60.0156/120.005 với clock18:57:06.537/18:58:05.537/18:59:05.526 ngày18/10, timezone+07, residualmedian0.400066ms. Clocktablet offsets interpolatebeforeafter, audioalignđãhosttime nên khôngtrừPiclocklần2.
+
+Outputcaption134_observed.json:21mốc,p95absdelaymidpoint87.062ms,worst89.657ms. Known-source subtotal(fullanchorspread,Pi/tabletclockunc,observedoffsetdrift,framehalf,overlayresidual,rounding) max50.55ms. Subtotal không certifiedtruthbound; anchorspread làdisagreement,khôngboundtruelag. TTSwordannotations chưa độc lập acoustic onset. Khôngphysicalpanel/scanout/mouth, khôngG09PASS. ChỉCOMPOSITOR_VS_TTS_EVENTS_ONLY. Gemini initialspread/2budget vàclaim<=50msđãbịCodexbác; đềxuấtghépmultisegmenttrướcwrapđượcgiữ.
+
+Cần review: tool có correspondence/clock/count/uncertainty bug cụ thể không? Không quyết định acceptance/scope; không thêm inferencePASS vìmidpoints<300ms. Chỉ kiến nghị nhỏ trong tooling, khôngapp/gain/VAD/timer.
+
+DeepSeek live review lỗi schema (evidence5items,vượtmax3),3135tokens/finish_reason stop, không advisory hợp lệ. Lưu DEEPSEEK_CAPTION134_ADVISORY.json; wrapper khôngemitmodel/request/truncationschoerror nên ghi null/khôngbịa. Fail-open theo skill: Codex tự đối chiếu source/data và chờ Gemini boundedreview; không coi helper error làfindingapp/PASS. Metadata physicaladvisorytrước được bảo toàn riêng DEEPSEEK_PHYSICAL134_ADVISORY.json từ tooloutputđãđọc, do wrapper dùngchung tênfile cho stageverification.
+
+Gemini đã đọc fullsource supplied trong agentmessage, không tự toolrun/xemcontacts; review actualchanges/hostinterpolation/count/limits khôngfinding cụ thể. Bác lời khen hoặcclaim directartifactinspection ở response trước. Gemini nhầm .0005 làtrôiPTS: actualtoolcộng0.5msroundingoverlay, residual vàobservedclockdrift làtermsriêng; Codexsourceđốichiếugiữđúng. Selfcheck Codex saucommentmin30 vẫnPASS; commentonlykhôngđổinumericaloutput. Không kết luận runtimeappbug từphysicalsaved này.

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "task": "repair76 per RESUME76_PLAN. Change ONLY _bounded_uncertain_acronym_span tokenization to ignore surrounding ASCII/Unicode punctuation for same-frame word comparison and clean heardterm. Prefer two re.findall wordtoken lines using existing re; no helper abstraction/dependency. Do not join split letters p-n-c. Preserve URL/email skip, unique unknown consonant2-6 span, canonical Hamming1, repeated heard and multi-position guards. Preserve original raw/alternatives/confidence/pending. No alias, no other helper/backend/voice/test/provider/timer/VAD/gain/IPA changes. GPT immutable12checks baseline6FAIL6PASS. Shortest diff. Report sourceonly handoff; do not change phase.",
+  "allowed_files": ["AI ADAM/src/session_speech_context.py"],
+  "context_files": [".ai-flow/RESUME76_PLAN.md", "artifacts/session_context_20261018/review_resume76.py"],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [[1,10]],
+    ".ai-flow/PLAN.md": [[1,12]],
+    ".ai-flow/REVIEW.md": [[1,10]],
+    "AI ADAM/src/session_speech_context.py": [[25,39],[365,374],[648,704]]
+  },
+  "test_commands": [{
+    "cwd": "AI ADAM",
+    "argv": ["D:/robot_service/AI ADAM/venv/Scripts/python.exe", "-X", "utf8", "-m", "pytest", "../artifacts/session_context_20261018/review_resume76.py", "../artifacts/session_context_20261017/review_resume75.py", "tests/test_academic_context_generalization_20261017.py", "tests/test_session_transport_20261017.py", "tests/test_asr_correction_confirmation_20261017.py", "tests/test_asr_correction_confirmation_transport_20261017.py", "tests/test_round2_session_memory.py", "--runxfail", "-q", "--tb=short"],
+    "timeout_seconds": 180
+  }],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

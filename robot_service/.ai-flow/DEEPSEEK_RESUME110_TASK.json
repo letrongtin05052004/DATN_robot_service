@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "task": "repair110 implement RESUME110_PLAN ONLY. Small pure verify_functional_subject helper and integrate OR beside existing comparison guard BOTH cloud/local domain outputs; preserve actualsubject/pending/raw, add short expertprompt retention rule. Do not add lexicalunknown catalog inference/alias/ASRprefix. Min code exactbounded regex; reject ambiguous/pronoun/deictic/conditional/negation shapes. Read existing109code carefully, no unrelated rewrite.",
+  "allowed_files": [
+    "AI ADAM/src/session_speech_context.py",
+    "AI ADAM/src/assistant.py"
+  ],
+  "context_files": [
+    ".ai-flow/RESUME110_PLAN.md",
+    "artifacts/session_context_20261018/review_subject110.py"
+  ],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        10
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        12
+      ]
+    ],
+    ".ai-flow/REVIEW.md": [
+      [
+        1,
+        12
+      ]
+    ],
+    "AI ADAM/src/session_speech_context.py": [
+      [
+        790,
+        925
+      ]
+    ],
+    "AI ADAM/src/assistant.py": [
+      [
+        110,
+        145
+      ],
+      [
+        6889,
+        6913
+      ],
+      [
+        6987,
+        7012
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "../artifacts/session_context_20261018/review_subject110.py",
+        "../artifacts/session_context_20261018/review_mixed107.py",
+        "../artifacts/session_context_20261018/review_context109.py",
+        "tests/test_asr_correction_confirmation_20261017.py",
+        "tests/test_unknown_correction_and_user_recall_20261017.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 120
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

@@ -1,0 +1,7 @@
+CHANGES_REQUIRED
+
+69A153PASS1FAIL: oldtest_recall_callback_excludes_requires_verified_internal_source đòi khôngecho 'câu hỏi cần xác minh nội bộ' (placeholder không phải câu hỏi học thuật). Không sửaoldtest đểxanh. Tighten _recall_user_safe: baseguards AND (notrequiresverified OR genuinein-scope question). Minimal genuinequestion gate scope_guard.classify(t).allowed and boundedquestioncue '?' or gì/không/bao nhiêu/thế nào/ra sao; no blanket sourceguard removal foruserdeclarative/internaltext. Userownverified-sourceQUESTION quote notassertanswer; assistant sourcefilter giữ. Independent69actualcurriculum/hocphiquestionquotes phảiPASS vàoldplaceholderfiltered.
+
+Gemini read-only69 risktests: rawunsafeuserquote khôngecho (baseguards đãcó, addtest), filler 'mình nói là thôi bỏ qua đi/không biết/đâu có' khôngthànhterm; newunknown detector stopwords cầnthôi/đâu/biết/dừng/hủy... boundednegatives. Rủi ro recall chen giữa rồicorrection: find_adjacent_single_slot_intent skipuserturn kindrecall_meta khi tìmlatest genuinequery, không bỏ qua independentnewtopic/social/safety. Existinginterveningsocialnegative giữ.
+
+69B nốicallback newunknownhelper fallback; backendguardscurrentrevisionoriginal giữ. Need test validcallback multiword and actuallistener candidate metadata on matchednative. No unchangedknown/list/person exceptions. 69A detector standalone NEWtests dùng top-levelmodule import khác src khôngcần; sửa dùng from src import session_speech_context cho1module, directfixtures. Actualstreamtestsideeffect/performance no cloud.

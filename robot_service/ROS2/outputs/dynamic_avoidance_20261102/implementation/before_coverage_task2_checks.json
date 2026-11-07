@@ -1,0 +1,17 @@
+[
+  {
+    "check": "python",
+    "exit_code": 1,
+    "output": "...............F..................................................F......F....\n======================================================================\nFAIL: test_shift_inside_controller_onset_range_counts_from_its_start (__main__.AvoidanceMetrics.test_shift_inside_controller_onset_range_counts_from_its_start)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/home/tinle/DATN/robot_service/ROS2/tests/check_dynamic_scenarios.py\", line 72, in test_shift_inside_controller_onset_range_counts_from_its_start\n    self.assertTrue(r['pass'],r['failures'])\nAssertionError: False is not true : ['lateral_shift', 'shift_change', 'conflict_shift', 'pass_deadline']\n\n======================================================================\nFAIL: test_off_path_aligned_sample_is_steady_not_straight (__main__.SpeedAudit.test_off_path_aligned_sample_is_steady_not_straight)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/home/tinle/DATN/robot_service/ROS2/tests/check_dynamic_scenarios.py\", line 222, in test_off_path_aligned_sample_is_steady_not_straight\n    self.assertEqual(next(s for s in r['samples'] if abs(s['sim_s']-3.)<1e-9)['phase'],'steady')\nAssertionError: 'straight' != 'steady'\n- straight\n+ steady\n\n\n======================================================================\nFAIL: test_sufficient_straight_samples_after_rejoin_still_pass (__main__.SpeedAudit.test_sufficient_straight_samples_after_rejoin_still_pass)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/home/tinle/DATN/robot_service/ROS2/tests/check_dynamic_scenarios.py\", line 231, in test_sufficient_straight_samples_after_rejoin_still_pass\n    self.assertTrue(r['pass'],r['failures'])\nAssertionError: False is not true : ['straight_speed']\n\n----------------------------------------------------------------------\nRan 78 tests in 1.011s\n\nFAILED (failures=3)\n"
+  },
+  {
+    "check": "python",
+    "exit_code": 1,
+    "output": "...............F..............................................................\n======================================================================\nFAIL: test_shift_inside_controller_onset_range_counts_from_its_start (__main__.AvoidanceMetrics.test_shift_inside_controller_onset_range_counts_from_its_start)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/home/tinle/DATN/robot_service/ROS2/tests/check_dynamic_scenarios.py\", line 74, in test_shift_inside_controller_onset_range_counts_from_its_start\n    self.assertAlmostEqual(r['onset_signed_lateral_m'],0.,places=2)\nAssertionError: 0.25 != 0.0 within 2 places (0.25 difference)\n\n----------------------------------------------------------------------\nRan 78 tests in 1.114s\n\nFAILED (failures=1)\n"
+  },
+  {
+    "check": "python",
+    "exit_code": 0,
+    "output": "..............................................................................\n----------------------------------------------------------------------\nRan 78 tests in 1.027s\n\nOK\n..........\n----------------------------------------------------------------------\nRan 10 tests in 0.369s\n\nOK\n...............................\n----------------------------------------------------------------------\nRan 31 tests in 0.792s\n\nOK\n"
+  }
+]

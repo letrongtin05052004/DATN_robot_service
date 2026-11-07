@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "task": "repair116 smallest native115 contract fix. Only azure_stt_fallback.py; preserve default API. Independent heldouts expose cross-event overlap/backward words, whitespace-only Word, empty recognized event text despite words. Rich results must reject these across whole event stream; valid multi-event still passes. No rewriting/sorting word evidence. Read RESUME116_PLAN, no test/caller edits, no deploy. Review why original implementation missed cross-event invariants and report.",
+  "allowed_files": [
+    "AI ADAM/src/azure_stt_fallback.py"
+  ],
+  "context_files": [
+    ".ai-flow/RESUME116_PLAN.md",
+    "artifacts/session_context_20261018/review_native115_heldout.py"
+  ],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        10
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        12
+      ]
+    ],
+    ".ai-flow/REVIEW.md": [
+      [
+        1,
+        8
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "tests/test_azure_stt_fallback_20261017.py",
+        "../artifacts/session_context_20261018/review_native115.py",
+        "../artifacts/session_context_20261018/review_native115_heldout.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 120
+    }
+  ],
+  "max_rounds": 2,
+  "max_prompt_chars": 28000
+}

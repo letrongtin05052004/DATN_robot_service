@@ -1,0 +1,34 @@
+{
+  "status": "success",
+  "request_id": "4b307f7d-fc63-4143-9ebc-d3c3c8c08f2a",
+  "model": "deepseek-flash",
+  "result": {
+    "summary": "Kế hoạch repair140 và test neutral139 dường như khớp với các biện pháp bảo vệ fail-closed được mô tả, nhưng phân tích chỉ dựa trên snapshot test và plan, không có code thực thi. Không thể xác nhận các tuyên bố về code thực (rawguards, catalog canonical, regex title Unicode) từ context này.",
+    "evidence": [
+      "review_neutral139.py line: pytest.mark.parametrize('changes', [... dict(missing_subject=1) ...]) → test_resolver_rechecks_pending",
+      "review_neutral139.py: test_missing_subject_never_uses_affirmative_even_forged_proposal chỉ dùng resolve_proposed_correction, không test resolve_pending_correction với proposed_term",
+      "RESUME140_PLAN.md: 'Alt invalid type/nonstring/empty/overlong phải returnFalse, không continue' — test_helper_names_and_malformed_alternatives_fail_closed kiểm tra alts [None], [dict(transcript=12)], ['x'*1001]"
+    ],
+    "risks": [
+      "Không có test nào kiểm tra resolve_pending_correction khi pending có proposed_question kèm missing_subject=True nhưng proposed_term absent — plan yêu cầu reject cả hai trường.",
+      "Không có bằng chứng code thực hiện raw_guards_checked/scopeFalse/notBlocked/noOtherClarify; nếu thiếu, backend có thể neutral sai dù tests pass.",
+      "Test title/whitespace chỉ phủ 'thầy\\tNam' và 'anh\\tNam'; không phủ marker Unicode khác (cô, chị, ông, bà, em, bạn, tên) hoặc \\s+ đa dạng."
+    ],
+    "suggested_checks": [
+      "Thêm test resolve_pending_correction(pending(proposed_question='SCADA '+RAW, missing_subject=True), 'SCADA') is None.",
+      "Thêm test needs_subject_clarification cho từng marker title Unicode với tab/newline để xác nhận regex \\s+ and Unicode bounded.",
+      "Chạy full suite và xem diff code thực cho _raw_guard_blocks/scope/noOtherClarify trước acoustic."
+    ],
+    "confidence": "medium"
+  },
+  "finish_reason": "stop",
+  "usage": {
+    "prompt_tokens": 2756,
+    "completion_tokens": 514,
+    "total_tokens": 3270,
+    "prompt_cache_hit_tokens": 128,
+    "prompt_cache_miss_tokens": 2628,
+    "reasoning_tokens": 0
+  },
+  "truncations": []
+}

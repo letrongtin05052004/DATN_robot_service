@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "task": "repair121 purevalidator only. Implement validate_initial_term_candidate exact RESUME121_PLAN. Reuse existing functional_subject/canonical/technicalalternative/nameprefix; bind exact raw/sid/count and canonicalproposal, term-only no transcriptfake, reject conflictaltstrings/dicts. DO NOT alter existingfunctions/tests/defaultgrammars. onefunction minimum, noabstraction, no aliases. Validate strictint notbool, preserve inputs. No callers/deploy.",
+  "allowed_files": [
+    "AI ADAM/src/session_speech_context.py"
+  ],
+  "context_files": [
+    ".ai-flow/RESUME121_PLAN.md",
+    "artifacts/session_context_20261018/review_initial_head121.py"
+  ],
+  "file_excerpts": {
+    ".ai-flow/REQUEST.md": [
+      [
+        1,
+        8
+      ]
+    ],
+    ".ai-flow/PLAN.md": [
+      [
+        1,
+        8
+      ]
+    ],
+    ".ai-flow/REVIEW.md": [
+      [
+        1,
+        8
+      ]
+    ],
+    "AI ADAM/src/session_speech_context.py": [
+      [
+        385,
+        420
+      ],
+      [
+        689,
+        694
+      ],
+      [
+        915,
+        974
+      ],
+      [
+        1027,
+        1141
+      ]
+    ]
+  },
+  "test_commands": [
+    {
+      "cwd": "AI ADAM",
+      "argv": [
+        "D:/robot_service/AI ADAM/venv/Scripts/python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "pytest",
+        "../artifacts/session_context_20261018/review_initial_head121.py",
+        "../artifacts/session_context_20261018/review_initial113.py",
+        "../artifacts/session_context_20261018/review_context109.py",
+        "../artifacts/session_context_20261018/review_technical_alternative100.py",
+        "tests/test_asr_correction_confirmation_20261017.py",
+        "-q",
+        "--tb=short"
+      ],
+      "timeout_seconds": 120
+    }
+  ],
+  "max_rounds": 1,
+  "max_prompt_chars": 28000
+}

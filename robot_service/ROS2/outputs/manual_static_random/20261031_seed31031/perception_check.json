@@ -1,0 +1,104 @@
+{
+  "counts": {
+    "scan_messages": 104,
+    "scan_with_tf": 104,
+    "global_costmap_messages": 6
+  },
+  "scan": {
+    "frame": "laser_frame",
+    "range_max": 12.0
+  },
+  "obstacles": {
+    "R01": {
+      "scan_hits_max": 0,
+      "global_lethal_cells_max": 0
+    },
+    "R02": {
+      "scan_hits_max": 6,
+      "global_lethal_cells_max": 12
+    },
+    "R03": {
+      "scan_hits_max": 0,
+      "global_lethal_cells_max": 0
+    },
+    "R04": {
+      "scan_hits_max": 0,
+      "global_lethal_cells_max": 0
+    },
+    "R05": {
+      "scan_hits_max": 0,
+      "global_lethal_cells_max": 0
+    },
+    "R06": {
+      "scan_hits_max": 0,
+      "global_lethal_cells_max": 2
+    },
+    "R07": {
+      "scan_hits_max": 0,
+      "global_lethal_cells_max": 0
+    },
+    "R08": {
+      "scan_hits_max": 0,
+      "global_lethal_cells_max": 0
+    }
+  },
+  "lifecycle_states": {
+    "planner_server": "active",
+    "controller_server": "active",
+    "collision_monitor": "active",
+    "amcl": "active"
+  },
+  "notes": "Stationary at Home. Unseen obstacles are not asserted detected. Laser endpoints use Gazebo ground truth only for read-only audit; navigation uses normal TF/costmap.",
+  "submitted_sdf_evidence": [
+    {
+      "name": "adam_manual_random_31031_01",
+      "static_in_submitted_sdf": "true",
+      "collision_count": 1,
+      "visual_count": 1
+    },
+    {
+      "name": "adam_manual_random_31031_02",
+      "static_in_submitted_sdf": "true",
+      "collision_count": 1,
+      "visual_count": 1
+    },
+    {
+      "name": "adam_manual_random_31031_03",
+      "static_in_submitted_sdf": "true",
+      "collision_count": 1,
+      "visual_count": 1
+    },
+    {
+      "name": "adam_manual_random_31031_04",
+      "static_in_submitted_sdf": "true",
+      "collision_count": 1,
+      "visual_count": 1
+    },
+    {
+      "name": "adam_manual_random_31031_05",
+      "static_in_submitted_sdf": "true",
+      "collision_count": 1,
+      "visual_count": 1
+    },
+    {
+      "name": "adam_manual_random_31031_06",
+      "static_in_submitted_sdf": "true",
+      "collision_count": 1,
+      "visual_count": 1
+    },
+    {
+      "name": "adam_manual_random_31031_07",
+      "static_in_submitted_sdf": "true",
+      "collision_count": 1,
+      "visual_count": 1
+    },
+    {
+      "name": "adam_manual_random_31031_08",
+      "static_in_submitted_sdf": "true",
+      "collision_count": 1,
+      "visual_count": 1
+    }
+  ],
+  "scene_coordinate_verification": "8/8 PASS, see spawn_result.json",
+  "verification_limits": "scene/info leaves is_static unset also for existing static building. Server runtime SDF export unavailable; static=true checked in each submitted SDF and create requests acknowledged. Sensor/costmap evidence available at R02 only."
+}
