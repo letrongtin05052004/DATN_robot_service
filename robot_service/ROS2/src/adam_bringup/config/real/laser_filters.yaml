@@ -1,0 +1,24 @@
+# CẤU HÌNH BỘ LỌC TIA QUÉT LASER THỰC TẾ (ROBOT ADAM - REAL LIDAR FILTER)
+# Mục tiêu: Loại bỏ các tia laser phản xạ ngược vào 4 cọc khung xe và phạm vi thân robot
+
+adam_laser_filter:
+  ros__parameters:
+    # 1. Giới hạn khoảng cách hợp lệ (m)
+    range_min: 0.15
+    range_max: 12.0
+
+    # 2. Vùng hộp loại bỏ thân xe (Footprint Box Filter - mét so với laser_frame)
+    # Bất kỳ điểm laser nào rơi vào hình hộp chữ nhật này sẽ bị coi là trúng khung xe và bị loại bỏ
+    box_filter:
+      enabled: true
+      min_x: -0.22   # Phía sau tâm LiDAR (m)
+      max_x: 0.22    # Phía trước tâm LiDAR (m)
+      min_y: -0.20   # Bên phải tâm LiDAR (m)
+      max_y: 0.20    # Bên trái tâm LiDAR (m)
+
+    # 3. Lọc góc chết (Angular Bounds Filter - rad)
+    # Loại bỏ góc bị che khuất cố định nếu có cọc trụ dựng camera/tablet
+    angular_filter:
+      enabled: false
+      lower_angle_rad: -3.14159
+      upper_angle_rad: -2.80000

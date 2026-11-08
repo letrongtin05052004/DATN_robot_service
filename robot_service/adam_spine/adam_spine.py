@@ -77,8 +77,60 @@ class AdamSpineDaemon:
         self.min_laser_dist_m: float = 99.0
         self.safety_reflex_limit_m: float = 0.20
         self.emergency_stop: bool = False
+        self.latest_scan_ranges: list[float] = [float('inf')] * 360
+        self.lidar_port = "/dev/rplidar"
+        self.lidar_enabled = os.path.exists(self.lidar_port)
 
         self._lock = threading.Lock()
+
+    def start_lidar_thread(self) -> None:
+        """Background thread reading live RPLiDAR A1M8 scans and evaluating local reflex."""
+        if not self.lidar_enabled:
+            print("[adam_spine] RPLiDAR device not found, skipping lidar thread.")
+            return
+
+        def lidar_worker() -> None:
+            print(f"[adam_spine] Starting RPLiDAR thread on {self.lidar_port}...")
+            from rplidar import RPLidar
+            while self.running:
+                try:
+                    lidar = RPLidar(self.lidar_port, baudrate=115200, timeout=3)
+                    lidar.clean_input()
+                    time.sleep(0.2)
+                    print("[adam_spine] RPLiDAR initialized successfully.")
+
+                    for scan in lidar.iter_scans(max_buf_meas=500):
+                        if not self.running:
+                            break
+                        # Populate 360 degree bins
+                        bins = [float('inf')] * 360
+                        valid_dists = []
+                        for _, angle, dist_mm in scan:
+                            if dist_mm > 100:  # Valid reading > 10cm
+                                dist_m = dist_mm / 1000.0
+                                idx = int(round(angle)) % 360
+                                bins[idx] = dist_m
+                                valid_dists.append(dist_m)
+
+                        with self._lock:
+                            self.latest_scan_ranges = bins
+                            if valid_dists:
+                                self.min_laser_dist_m = min(valid_dists)
+                                self.emergency_stop = (self.min_laser_dist_m < self.safety_reflex_limit_m)
+                            else:
+                                self.min_laser_dist_m = 99.0
+                                self.emergency_stop = False
+
+                    lidar.stop()
+                    lidar.stop_motor()
+                    lidar.disconnect()
+                except Exception as e:
+                    if self.running:
+                        print(f"[adam_spine] RPLiDAR error: {e}. Retrying in 2s...")
+                        time.sleep(2.0)
+
+        t = threading.Thread(target=lidar_worker, daemon=True)
+        t.start()
 
     def connect_serial(self) -> bool:
         if self.mock:
@@ -174,6 +226,7 @@ class AdamSpineDaemon:
                 client.setblocking(False)
                 print(f"[adam_spine] Laptop connected from {addr}")
                 buf = ""
+                last_scan_sent = 0.0
                 while self.running:
                     r, _, _ = select.select([client], [], [], 0.05)
                     if r:
@@ -200,6 +253,15 @@ class AdamSpineDaemon:
                     )
                     try:
                         client.sendall(resp.encode("utf-8"))
+
+                        # Stream laser scan at 10Hz
+                        now_bridge = time.time()
+                        if now_bridge - last_scan_sent >= 0.10:
+                            last_scan_sent = now_bridge
+                            with self._lock:
+                                scan_copy = list(self.latest_scan_ranges)
+                            scan_str = ",".join(f"{r:.3f}" if math.isfinite(r) else "inf" for r in scan_copy)
+                            client.sendall(f"SCAN,{scan_str}\n".encode("utf-8"))
                     except (BrokenPipeError, ConnectionResetError):
                         break
                     time.sleep(0.02)  # 50Hz
@@ -212,6 +274,7 @@ class AdamSpineDaemon:
     def run(self) -> None:
         self.running = True
         self.connect_serial()
+        self.start_lidar_thread()
 
         # Start network bridge thread
         bridge_thread = threading.Thread(target=self.start_network_bridge, daemon=True)

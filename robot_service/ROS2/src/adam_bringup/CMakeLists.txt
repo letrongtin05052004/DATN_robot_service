@@ -8,7 +8,7 @@ install(
   DESTINATION share/${PROJECT_NAME}
 )
 
-install(PROGRAMS ../../scripts/home_landmark.py ../../scripts/iuh_dynamic_obstacle.py ../../scripts/start_navigation_when_ready.py ../../scripts/manual_room_test.py ../../scripts/dynamic_speed_guard.py ../../scripts/adam_nav_bridge.py ../../scripts/contract_checker.py ../../scripts/benchmark_compare.py
+install(PROGRAMS ../../scripts/home_landmark.py ../../scripts/iuh_dynamic_obstacle.py ../../scripts/start_navigation_when_ready.py ../../scripts/manual_room_test.py ../../scripts/dynamic_speed_guard.py ../../scripts/adam_nav_bridge.py ../../scripts/contract_checker.py ../../scripts/benchmark_compare.py ../../scripts/adam_spine_bridge.py
   DESTINATION lib/${PROJECT_NAME}
 )
 install(FILES ../../scripts/crowd_dashboard.py ../../scripts/crowd_scenarios.py ../../scripts/dynamic_dashboard.py ../../scripts/dynamic_scenarios.py ../../scripts/pedestrian_model.py ../../scripts/random_static_obstacles.py ../../scripts/adam_manual_core.py ../../scripts/adam_nav_bridge_core.py DESTINATION lib/${PROJECT_NAME})
