@@ -17,9 +17,9 @@ import yaml
 
 _ROOM_CODE_IN_NAME_RE = re.compile(r"\((X\d{2}\.\d{2}[A-Z]?)\)", re.IGNORECASE)
 _SPOKEN_ROOM_CODE_PATTERNS = (
-    # e.g. "x03.01a", "x 03 01 a", "x3.1a", "x 3 cham 08", "x02.02"
+    # e.g. "x03.01a", "x 03 01 a", "x3.1a", "x 3 cham 08", "x02.02", "x0308", "ich 3:08", "it 3:08"
     re.compile(
-        r"\bx\s*0?([23])\s*(?:[\.\-\s]|cham\s*)\s*0?(\d{1,2})\s*([ab])?\b",
+        r"\b(?:x|ich|it)\s*0?([23])\s*(?:[\.\-\s]|cham\s*)?0?(\d{1,2})\s*([ab])?\b",
         re.IGNORECASE,
     ),
 )
@@ -55,8 +55,17 @@ def fold_vietnamese(text: str) -> str:
 
 
 def fold_tokens(text: str) -> str:
-    """Fold Vietnamese text into space-separated alphanumeric tokens (no dots)."""
+    """Fold Vietnamese text into space-separated alphanumeric tokens (no dots).
+
+    Splits glued letter-digit tokens like 'CNC2' -> 'cnc 2' while preserving
+    room code tokens like 'x03 01a' for ` _load_and_verify` filtering.
+    """
     base = fold_vietnamese(text).replace(".", " ")
+    base = re.sub(
+        r"(?<!\bx)(?<!\bx0)(?<=[a-z])(?=\d)|(?<!\d\d)(?<=\d)(?=[a-z])",
+        " ",
+        base,
+    )
     return re.sub(r"\s+", " ", base).strip()
 
 
@@ -247,6 +256,8 @@ class RoomRegistry:
             ]
             # Filter out historical/conflicting room-number aliases in SQLite (e.g. x3.2 in X03.01B)
             # when they collide with real room numbers; explicit room code parser handles codes cleanly.
+            from src.entity_resolver import expand_room_prefix_variants
+
             semantic_aliases: list[str] = []
             for item in [ten_vi, ten_en, *raw_aliases]:
                 ft = fold_tokens(item)
@@ -254,18 +265,9 @@ class RoomRegistry:
                     continue
                 if re.fullmatch(r"x0?[23]\s*0?\d{1,2}[ab]?", ft):
                     continue
-                if ft not in semantic_aliases:
-                    semantic_aliases.append(ft)
-
-            # Add specific A/B disambiguators for Vice Dean offices (keep staff names in staff_list only)
-            if ma_phong == "X03.02A":
-                for extra in ("pho truong khoa a", "pho khoa a"):
-                    if extra not in semantic_aliases:
-                        semantic_aliases.append(extra)
-            elif ma_phong == "X03.02B":
-                for extra in ("pho truong khoa b", "pho khoa b"):
-                    if extra not in semantic_aliases:
-                        semantic_aliases.append(extra)
+                for variant in expand_room_prefix_variants(ft):
+                    if variant and variant not in semantic_aliases:
+                        semantic_aliases.append(variant)
 
             staff_list = list(
                 dict.fromkeys(
@@ -440,13 +442,15 @@ class RoomRegistry:
                 matched_by="staff_name",
             )
 
-        # 4. Known multi-room generic phrases ("phó trưởng khoa" without A/B, "phòng cnc" without 1/2)
+        # 4. Known multi-room generic phrases ("phó trưởng khoa" without literal A/B, "phòng cnc" without 1/2)
+        # Note: Check `raw_lower` for literal ASCII "a"/"b" so polite particle "ạ" (folded to "a")
+        # never triggers false navigation to X03.02A!
+        has_literal_vice_dean_ab = bool(
+            re.search(r"(?<!\w)(?:phó\s+trưởng\s+khoa|pho\s+truong\s+khoa|phó\s+khoa|pho\s+khoa)\s+[ab](?!\w)", raw_lower)
+        )
         if (
             (" pho truong khoa " in padded or " pho khoa " in padded)
-            and " pho truong khoa a " not in padded
-            and " pho truong khoa b " not in padded
-            and " pho khoa a " not in padded
-            and " pho khoa b " not in padded
+            and not has_literal_vice_dean_ab
         ):
             cands = tuple(
                 r

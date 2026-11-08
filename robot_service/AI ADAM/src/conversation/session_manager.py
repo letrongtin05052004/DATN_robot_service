@@ -20,6 +20,11 @@ class SessionManager:
         self.last_ended_session_id = None
         self.last_end_reason = ""
 
+    @property
+    def is_navigation_frozen(self) -> bool:
+        with self._lock:
+            return bool(self._navigation_frozen)
+
     def set_navigation_freeze(
         self,
         frozen: bool,

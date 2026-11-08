@@ -1542,14 +1542,22 @@ def repair_stt_semantic(
         normalized_candidate = hay_iot_pat.sub("AIoT trong cơ điện tử", normalized_candidate)
         repairs_made.append("hay_iot_variant")
 
-    # h. CNC: "si en si", "xe en xê"
+    # h. CNC: "si en si", "xe en xê", "c n c", hoặc "c c" khi đi kèm phòng/máy/số hiệu
     cnc_pat = re.compile(
-        r"\b(?:si\s+en\s+si|xe\s+en\s+xê)\b",
+        r"\b(?:si\s+en\s+si|xe\s+en\s+xê|c\s+n\s+c)\b",
         flags=re.IGNORECASE | re.UNICODE,
     )
     if cnc_pat.search(normalized_candidate):
         normalized_candidate = cnc_pat.sub("CNC", normalized_candidate)
         repairs_made.append("cnc_variant")
+
+    cnc_cc_pat = re.compile(
+        r"\b(phòng|pth|ptn|máy|thực\s+hành|thuc\s+hanh)\s+c\s*c(?=\s*(?:\d+|một|hai|ba|bốn|năm|mot|hai|ba|bon|nam)\b|\s*[,\.\?!;]|\s*$)",
+        flags=re.IGNORECASE | re.UNICODE,
+    )
+    if cnc_cc_pat.search(normalized_candidate):
+        normalized_candidate = cnc_cc_pat.sub(r"\1 CNC", normalized_candidate)
+        repairs_made.append("cnc_cc_variant")
 
     # i. CAD: "két", "ket", "cát", "cat", "cạt" -> CAD khi có context kỹ thuật
     cad_context = any(m in clean_candidate.lower() for m in (

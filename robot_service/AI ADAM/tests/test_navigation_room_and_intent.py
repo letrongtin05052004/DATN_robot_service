@@ -103,6 +103,16 @@ def test_ambiguous_vice_dean_and_cnc_lab_request_clarification():
     assert r_vd.kind == IntentKind.CLARIFY_ROOM
     assert "X03.02A" in r_vd.clarification_prompt or "X03.02B" in r_vd.clarification_prompt
 
+    # Polite particle "ạ" must NEVER be treated as Vice Dean suffix A
+    r_vd_polite = router.route("dẫn em tới phòng phó trưởng khoa ạ", nav_mode=NavMode.ENGAGED)
+    assert r_vd_polite.kind == IntentKind.CLARIFY_ROOM
+    assert {c.room_code for c in r_vd_polite.candidates} == {"X03.02A", "X03.02B"}
+
+    # Explicit literal A/B resolves to X03.02A / X03.02B
+    r_vd_a = router.route("dẫn em tới phòng phó trưởng khoa A", nav_mode=NavMode.ENGAGED)
+    assert r_vd_a.kind == IntentKind.NAVIGATE
+    assert r_vd_a.room is not None and r_vd_a.room.room_code == "X03.02A"
+
     r_cnc = router.route("Dẫn mình đến phòng CNC", nav_mode=NavMode.ENGAGED)
     assert r_cnc.kind == IntentKind.CLARIFY_ROOM
     assert "X03.09" in r_cnc.clarification_prompt or "X03.11" in r_cnc.clarification_prompt
@@ -224,6 +234,38 @@ def test_two_turn_anaphora_requires_explicit_demonstrative_and_requests_confirma
     follow = router.route("Vậy dẫn mình tới phòng đó đi", nav_mode=NavMode.ENGAGED)
     assert follow.kind == IntentKind.CONFIRM_NAVIGATION
     assert follow.room is not None and follow.room.room_code == "X03.08"
+
+
+def test_cnc2_glued_digits_mechatronics_office_and_unknown_room_clarification():
+    """Task 4: Voice log regression tests for CNC2, Mechatronics office X03.06, and unknown room."""
+    registry, router = _make_router()
+
+    for utt in (
+        "Bạn hãy dẫn mình đến phòng CNC2 đi.",
+        "Bạn hãy dẫn mình đến phòng thực hành CNC2 đi.",
+        "Dẫn em tới phòng CNC hai",
+    ):
+        res = router.route(utt, nav_mode=NavMode.ENGAGED)
+        assert res.kind == IntentKind.NAVIGATE, f"Expected NAVIGATE for {utt!r}, got {res}"
+        assert res.room is not None and res.room.room_code == "X03.11"
+
+    # Mechatronics department room MUST resolve to X03.06 (never X03.10 or X03.07)
+    res_cdt = router.route("Dẫn mình đến phòng bộ môn cơ điện tử", nav_mode=NavMode.ENGAGED)
+    assert res_cdt.kind == IntentKind.NAVIGATE
+    assert res_cdt.room is not None and res_cdt.room.room_code == "X03.06"
+
+    # Explicit guide verb + explicit room noun ('phòng ...') that does not match any room -> CLARIFY_ROOM
+    res_unknown_room = router.route("Bạn hãy dẫn mình đến phòng thí nghiệm vũ trụ đi", nav_mode=NavMode.ENGAGED)
+    assert res_unknown_room.kind == IntentKind.CLARIFY_ROOM
+
+    # 'hướng dẫn' is an informational verb ('instruct'), NOT physical navigation 'dẫn'
+    res_huong_dan = router.route("Bạn hướng dẫn mình đăng ký phòng lab với", nav_mode=NavMode.ENGAGED)
+    assert res_huong_dan.kind == IntentKind.QA_CHAT
+
+    # Full phrase 'phòng thí nghiệm cơ điện tử' must resolve to X03.03 (PTN. Cơ Điện Tử), never X03.06
+    res_ptn_cdt = router.route("Dẫn mình đến phòng thí nghiệm cơ điện tử", nav_mode=NavMode.ENGAGED)
+    assert res_ptn_cdt.kind == IntentKind.NAVIGATE
+    assert res_ptn_cdt.room is not None and res_ptn_cdt.room.room_code == "X03.03"
 
 
 if __name__ == "__main__":

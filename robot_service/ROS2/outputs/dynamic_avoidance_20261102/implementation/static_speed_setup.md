@@ -1,2 +1,0 @@
-Odometry collector add to static runner. Buffer cache set 1000s. Raw odom record during run_action, anchor after sendstart, drop settle. Post-process lookup map->base_footprint exact stamp. Gate speed_audit conservative events=(). Check gap head tail <= 0.15s, require status COMPLETED and avoidance_verified. Save full output to stem_speed.json.
-Lead corrected JSON newline literal escaping only before apply. No behavioral edits.

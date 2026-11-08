@@ -13,9 +13,9 @@ from src.database_schema import ensure_schema, normalize_search_text
 
 
 _STOP_WORDS = {
-    "ai", "anh", "chi", "cho", "cua", "co", "dau", "de", "em", "gi", "hanh", "hoi",
-    "hop", "khoa", "la", "mai", "mot", "nao", "ngay", "nhung", "noi", "o", "phu", "thoi",
-    "the", "thong", "thuc", "tin", "toi", "va", "ve",
+    "ai", "anh", "ban", "chi", "cho", "cua", "dan", "dau", "de", "den", "di", "em", "gi",
+    "hanh", "hay", "hoi", "hop", "khoa", "la", "mai", "minh", "mot", "nao", "ngay", "nhung",
+    "noi", "o", "phu", "the", "thoi", "thong", "thuc", "tin", "toi", "trach", "va", "ve",
 }
 
 
@@ -283,7 +283,7 @@ def classify_query_intent(question: str) -> str:
         return "structured"
     structured_patterns = (
         r"\b(ma nganh|ma phong|hoc may nam|thoi gian dao tao|to hop xet tuyen)\b",
-        r"\b(ai la|truong khoa|pho khoa|truong bo mon|chu nhiem bo mon|giao vu)\b",
+        r"\b(ai la|ai phu trach|do ai phu trach|ai quan ly|nguoi phu trach|truong khoa|pho khoa|truong bo mon|chu nhiem bo mon|giao vu)\b",
         r"\b(phong .* o dau|o phong nao|vi tri phong|phong lam viec)\b",
         r"\bx\s*0?[0-9][.\s]+0?[0-9]+[ab]?\b",
     )
@@ -297,7 +297,7 @@ def requires_verified_internal_source(question: str) -> bool:
     nguồn nội bộ khi đi kèm một tham chiếu nội bộ IUH (phòng, người, trường,
     khoa, bộ môn, email, số điện thoại...). Nhờ vậy câu hỏi nguyên nhân như
     "Rung động máy do đâu mà có?" không bị nhận nhầm thành truy vấn dữ liệu
-    nội bộ chỉ vì chuỗi "o dau" xuất hiện bên trong "do dau"/"tu dau".
+    nội bộ chỉ vì chuỗi "o dau" xuất hiện bên trong "o dau"/"tu dau".
     """
     normalized = normalize_search_text(question)
     internal_patterns = (
@@ -323,6 +323,10 @@ def requires_verified_internal_source(question: str) -> bool:
         r"\bphong nao\b",
         r"\bvi tri phong\b",
         r"\bphong lam viec\b",
+        r"\bai phu trach\b",
+        r"\bdo ai phu trach\b",
+        r"\bai quan ly\b",
+        r"\bnguoi phu trach\b",
     )
     if not any(re.search(pattern, normalized) for pattern in location_patterns):
         return False
@@ -353,7 +357,10 @@ def expand_natural_query(question: str) -> str:
     expanded = question
     if re.search(r"\b(khi nao|khi nào|bao gio|bao giờ|ngay may|ngày mấy|thoi gian nao|thời gian nào)\b", question, re.I):
         expanded += " thời gian hạn nộp ngày tổ chức"
-    if re.search(r"\b(o dau|ở đâu|cho nao|chỗ nào|phong nao|phòng nào)\b", question, re.I):
+    if (
+        re.search(r"\b(o dau|ở đâu|cho nao|chỗ nào|phong nao|phòng nào)\b", question, re.I)
+        and re.search(r"\b(nop|nộp|ho so|hồ sơ|khoa luan|khóa luận|kltn|do an|đồ án|bao cao|báo cáo|poster)\b", question, re.I)
+    ):
         expanded += " địa điểm phòng nộp"
     if re.search(r"\b(poster|in ra|in poster|ban mem|bản mềm|ban cung|bản cứng)\b", question, re.I):
         expanded += " poster bản mềm bản cứng file điện tử in"
@@ -361,10 +368,13 @@ def expand_natural_query(question: str) -> str:
         expanded += " thu nhập triệu đồng lương"
     return expanded
 
+
 def _query_terms(question: str) -> list[str]:
     expanded = expand_natural_query(question)
-    tokens = re.findall(r"[a-z0-9]+", normalize_search_text(expanded))
-    return list(dict.fromkeys(t for t in tokens if len(t) >= 2 and t not in _STOP_WORDS))[:15]
+    norm = normalize_search_text(expanded)
+    norm = re.sub(r"(?<![xv]\d)(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z])", " ", norm)
+    tokens = re.findall(r"[a-z0-9]+", norm)
+    return list(dict.fromkeys(t for t in tokens if (len(t) >= 2 or t.isdigit()) and t not in _STOP_WORDS))[:15]
 
 
 def _all_terms(text: str) -> set[str]:
@@ -384,19 +394,33 @@ def _fts_expression(question: str) -> str:
 
 def _row_to_item(conn: sqlite3.Connection, row, score: float, channel: str) -> RetrievedItem | None:
     entity_type, entity_id = row[0], str(row[1])
+    clean_title = row[2]
     if entity_type == "phong_ban":
         data = conn.execute("SELECT * FROM phong_ban WHERE id=?", (entity_id,)).fetchone()
         if not data:
             return None
+        clean_title = data["ten_tieng_viet"]
+        staff_rows = conn.execute(
+            "SELECT hoc_ham_hoc_vi, ho_ten, chuc_vu FROM nhan_su WHERE phong_ban_id=? AND COALESCE(review_status, 'APPROVED')='APPROVED'",
+            (entity_id,),
+        ).fetchall()
+        staff_text = ""
+        if staff_rows:
+            staff_list = [
+                f"{(s['hoc_ham_hoc_vi'] or '').strip()} {s['ho_ten']} ({s['chuc_vu']})".strip()
+                for s in staff_rows
+            ]
+            staff_text = f" Người phụ trách trực tiếp: {', '.join(staff_list)}."
         content = (
             f"Phòng {data['ma_phong']} - {data['ten_tieng_viet']}. "
             f"Vị trí: {data['toa_nha']}, {data['tang']}. "
-            f"Chức năng: {data['chuc_nang']}. Phụ trách: {data['nguoi_phu_trach']}."
+            f"Chức năng: {data['chuc_nang']}. Phụ trách: {data['nguoi_phu_trach']}.{staff_text}"
         )
     elif entity_type == "nhan_su":
         data = conn.execute("SELECT * FROM nhan_su WHERE id=?", (entity_id,)).fetchone()
         if not data:
             return None
+        clean_title = data["ho_ten"]
         content = (
             f"Nhân sự: {data['hoc_ham_hoc_vi'] or ''} {data['ho_ten']}. "
             f"Chức vụ: {data['chuc_vu']}. Bộ môn: {data['bo_mon'] or ''}. "
@@ -407,6 +431,7 @@ def _row_to_item(conn: sqlite3.Connection, row, score: float, channel: str) -> R
         data = conn.execute("SELECT * FROM nganh_dao_tao WHERE id=?", (entity_id,)).fetchone()
         if not data:
             return None
+        clean_title = data["ten_tieng_viet"]
         content = (
             f"Ngành {data['ten_tieng_viet']} ({data['ten_tieng_anh'] or ''}), mã {data['ma_nganh']}. "
             f"Hệ {data['he_dao_tao']}, thời gian {data['thoi_gian_dao_tao']}. "
@@ -458,7 +483,7 @@ def _row_to_item(conn: sqlite3.Connection, row, score: float, channel: str) -> R
         source_url=data["source_url"] or f"sqlite://khoa_co_khi/{entity_type}",
         entity_type=entity_type,
         entity_id=entity_id,
-        title=row[2],
+        title=clean_title,
         updated_at=data["updated_at"] or "",
         review_status=data["review_status"] or "APPROVED",
         is_verified=bool(data["is_verified"]),
@@ -586,6 +611,23 @@ class HybridRetriever:
     @staticmethod
     def _rerank(question: str, channel_lists: Iterable[list[RetrievedItem]]) -> list[RetrievedItem]:
         query_tokens = set(_query_terms(question))
+        resolved_room_code = ""
+        resolved_room_id = ""
+        resolved_staff_ids: set[str] = set()
+        try:
+            from src.entity_resolver import QueryNormalizer, get_entity_resolver
+            nq = QueryNormalizer.normalize(question)
+            if any(t in nq.folded for t in ("phong", "ptn", "pth", "xuong", "van phong")) or nq.room_codes:
+                res = get_entity_resolver().resolve_room(nq)
+                if res.is_confident_match and res.primary:
+                    resolved_room_code = (res.primary.get("ma_phong") or "").upper()
+                    resolved_room_id = str(res.primary.get("id") or "")
+                    resolved_staff_ids = {
+                        str(s.get("id")) for s in (res.primary.get("head_staff") or []) if s.get("id") is not None
+                    }
+        except Exception as exc:
+            logger.debug("EntityResolver boost skipped in _rerank: %s", exc)
+
         merged: dict[str, RetrievedItem] = {}
         for channel_items in channel_lists:
             for rank, item in enumerate(channel_items, 1):
@@ -593,7 +635,19 @@ class HybridRetriever:
                 rrf = 1.0 / (60 + rank)
                 content_tokens = set(_query_terms(item.source.title + " " + item.content))
                 overlap = len(query_tokens & content_tokens) / max(1, len(query_tokens))
-                contribution = rrf + 0.35 * overlap + 0.15 * max(0.0, min(1.0, item.score))
+                entity_boost = 0.0
+                if resolved_room_code:
+                    if item.source.entity_type == "phong_ban":
+                        if (
+                            item.source.entity_id == resolved_room_id
+                            or resolved_room_code in (item.content or "").upper()
+                        ):
+                            entity_boost = 0.25
+                        else:
+                            entity_boost = -0.10
+                    elif item.source.entity_type == "nhan_su" and item.source.entity_id in resolved_staff_ids:
+                        entity_boost = 0.22
+                contribution = rrf + 0.35 * overlap + 0.15 * max(0.0, min(1.0, item.score)) + entity_boost
                 if key in merged:
                     merged[key].score += contribution
                     merged[key].channels.update(item.channels)
@@ -601,8 +655,13 @@ class HybridRetriever:
                     merged[key] = RetrievedItem(item.content, item.source, contribution, set(item.channels))
         return sorted(merged.values(), key=lambda item: item.score, reverse=True)
 
-    def retrieve(self, question: str, limit: int | None = None) -> RetrievalResult:
-        limit = limit or config.RETRIEVER_K
+    def retrieve(
+        self,
+        question: str,
+        limit: int | None = None,
+        top_k: int | None = None,
+    ) -> RetrievalResult:
+        limit = top_k or limit or config.RETRIEVER_K
         search_q = expand_natural_query(question)
         fts_items = self._fts_search(search_q, max(limit * 2, 6))
         vector_items = self._vector_search(search_q, max(limit * 2, 6))
@@ -704,7 +763,7 @@ class HybridRetriever:
                         return False
                 return True
             items = [item for item in items if _is_major_compatible(item)]
-        elif len(titles) == 1 and not is_comparison:
+        if len(titles) == 1 and not is_comparison:
             items = [item for item in items if _source_entity_type(item.source) != "nganh_dao_tao"
                      or normalize_search_text(item.source.title) in titles]
         return items
@@ -724,13 +783,15 @@ _MAJOR_ADMISSION_INTENT_MARKERS = (
 
 _STAFF_CONTACT_INTENT_MARKERS = (
     "truong khoa", "pho khoa", "truong bo mon", "chu nhiem bo mon",
-    "giao vu", "giang vien", "nhan su", "ai la", "lien he",
+    "giao vu", "giang vien", "nhan su", "ai la", "ai phu trach",
+    "do ai phu trach", "ai quan ly", "nguoi phu trach", "lien he",
     "email", "so dien thoai",
 )
 
 _ROOM_LOCATION_INTENT_MARKERS = (
     "phong nao", "phong o dau", "vi tri phong", "phong lam viec",
-    "o phong nao", "van phong", "phong .* o dau",
+    "o phong nao", "van phong", "phong .* o dau", "ai phu trach phong",
+    "phu trach phong",
 )
 
 
@@ -761,6 +822,7 @@ def _allowed_entity_types_for_intent(question: str) -> set[str] | None:
     - Câu ngành/tuyển sinh/tư vấn: chỉ cho phép non-staff/non-office.
     - Câu staff/contact rõ: chỉ cho phép nhan_su.
     - Câu room location rõ: chỉ cho phép phong_ban.
+    - Câu hỏi ai phụ trách một phòng: cho phép cả phong_ban và nhan_su.
     - Mixed/khác: None (không lọc).
     """
     q = normalize_search_text(question)
@@ -772,6 +834,8 @@ def _allowed_entity_types_for_intent(question: str) -> set[str] | None:
     has_staff = any(m in q for m in _STAFF_CONTACT_INTENT_MARKERS)
     has_major = any(m in q for m in _MAJOR_ADMISSION_INTENT_MARKERS)
 
+    if has_room and has_staff:
+        return {_ENTITY_TYPE_OFFICE, _ENTITY_TYPE_STAFF}
     if has_room and not has_staff:
         return {_ENTITY_TYPE_OFFICE}
     if has_staff and not has_major:

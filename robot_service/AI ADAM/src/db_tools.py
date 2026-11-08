@@ -70,6 +70,23 @@ def get_db_connection():
     ensure_schema(conn, refresh_search=False)
     return conn
 
+def _format_room_record_with_staff(r: dict) -> str:
+    head_staff = r.get("head_staff") or []
+    unit = (r.get("nguoi_phu_trach") or "").strip()
+    if head_staff:
+        from src.entity_resolver import FactAssembler
+        staff_names = ", ".join(FactAssembler.format_person_display(s) for s in head_staff[:2])
+        in_charge = f"{staff_names} — {unit}" if unit and unit.lower() not in staff_names.lower() else staff_names
+    else:
+        in_charge = unit
+    return (
+        f"Phòng {r['ma_phong']} - {r['ten_tieng_viet']}:\n"
+        f"- Vị trí: {r['toa_nha']}, {r['tang']}\n"
+        f"- Chức năng: {r['chuc_nang']}\n"
+        f"- Người phụ trách / Đơn vị: {in_charge}"
+    )
+
+
 @tool
 def tra_cuu_phong_ban(tu_khoa: str) -> str:
     """
@@ -80,67 +97,50 @@ def tra_cuu_phong_ban(tu_khoa: str) -> str:
         return "Không có từ khóa tìm kiếm phòng ban."
 
     raw_query = tu_khoa.strip()
-    norm_query = strip_accents(raw_query)
+    from src.entity_resolver import ENTITY_STOP_WORDS, QueryNormalizer, get_entity_resolver
 
+    resolver = get_entity_resolver()
+    nq = QueryNormalizer.normalize(raw_query)
+    res = resolver.resolve_room(nq)
+    if (res.is_confident_match or res.status == "AMBIGUOUS") and res.primary:
+        rooms_to_show = (
+            res.candidates[:6]
+            if (res.status == "AMBIGUOUS" or nq.slot == "list")
+            else [res.primary]
+        )
+        return "\n\n".join(_format_room_record_with_staff(r) for r in rooms_to_show)
+
+    norm_query = QueryNormalizer.fold_text(raw_query)
     conn = get_db_connection()
     cursor = conn.cursor()
-
-    # Chuẩn hóa mã phòng dạng x3.4 -> x03.04 hoặc x03.4
-    room_match = re.search(r'x\s*0?([0-9])[\.\s]+0?([0-9]+[ab]?)', norm_query)
-    search_code = None
-    if room_match:
-        floor = room_match.group(1).zfill(2)
-        room_num = room_match.group(2).upper()
-        if len(room_num) == 1 or (len(room_num) == 2 and room_num[-1].isalpha()):
-            if room_num[-1].isalpha():
-                num_part = room_num[:-1].zfill(2)
-                char_part = room_num[-1]
-                search_code = f"X{floor}.{num_part}{char_part}"
-            else:
-                search_code = f"X{floor}.{room_num.zfill(2)}"
-        else:
-            search_code = f"X{floor}.{room_num}"
-
     cursor.execute("SELECT * FROM phong_ban WHERE review_status='APPROVED' AND is_verified=1")
-    all_rooms = cursor.fetchall()
+    all_rooms = [dict(r) for r in cursor.fetchall()]
     conn.close()
 
-    # Danh sách các cụm từ chức năng đặc thù
     phrases = [
         "tu dong hoa", "co dien tu", "khi nen", "thuy luc", "nha may thong minh",
         "smart factory", "cad/cam", "cad cam", "cae", "cnc 1", "cnc 2", "cnc",
-        "do luong", "in 3d", "edm", "giao vu", "truong khoa", "pho khoa",
+        "do luong", "in 3d", "in 3 d", "edm", "giao vu", "truong khoa", "pho khoa",
         "thiet ke may", "truong bo mon"
     ]
 
     scored = []
-    # Từ đơn cần bỏ qua vì quá phổ biến
-    stop_words = {"phong", "khoa", "biet", "dau", "cho", "hoi", "tim", "ptn", "pth", "o", "la", "co", "gi"}
-
-    # Các từ có ý nghĩa trong query
-    query_words = [w for w in re.findall(r'[a-z0-9]+', norm_query) if len(w) >= 2 and w not in stop_words]
+    stop_words = set(ENTITY_STOP_WORDS) | {"phong", "khoa", "biet", "dau", "cho", "hoi", "tim", "ptn", "pth", "o", "la", "gi"}
+    query_words = [w for w in re.findall(r'[a-z0-9]+', norm_query) if (len(w) >= 2 or w.isdigit()) and w not in stop_words]
 
     for r in all_rooms:
         score = 0
         r_ma = r["ma_phong"]
-        search_blob = f"{r_ma} {r['ten_tieng_viet']} {r['ten_tieng_anh'] or ''} {r['chuc_nang'] or ''} {r['aliases'] or ''} {r['nguoi_phu_trach'] or ''}"
-        norm_blob = strip_accents(search_blob)
-
-        # 1. Trùng mã phòng chính xác
-        if search_code and (search_code.lower() in norm_blob or r_ma.lower() == search_code.lower()):
-            score += 100
-
-        # 2. Khớp cụm từ khóa chuyên môn (quan trọng nhất để phân biệt Tự Động Hóa vs Cơ Điện Tử)
-        #    Ranh giới từ: "edm" không khớp trong "redmi", "cam" không khớp trong "camera".
+        # Match strictly on identity fields first; never let 'ai' or 'minh' match free-text description
+        identity_blob = QueryNormalizer.fold_text(
+            f"{r_ma} {r['ten_tieng_viet']} {r['ten_tieng_anh'] or ''} {r['aliases'] or ''}"
+        )
         for phrase in phrases:
-            if re.search(r'\b' + re.escape(phrase) + r'\b', norm_query) and re.search(r'\b' + re.escape(phrase) + r'\b', norm_blob):
+            if re.search(r'\b' + re.escape(phrase) + r'\b', norm_query) and re.search(r'\b' + re.escape(phrase) + r'\b', identity_blob):
                 score += 40
-
-        # 3. Khớp từ đơn có ranh giới từ (whole word)
         for qw in query_words:
-            if re.search(r'\b' + re.escape(qw) + r'\b', norm_blob):
-                score += 5
-
+            if re.search(r'\b' + re.escape(qw) + r'\b', identity_blob):
+                score += 10
         if score > 0:
             scored.append((score, r))
 
@@ -149,16 +149,7 @@ def tra_cuu_phong_ban(tu_khoa: str) -> str:
     if not scored:
         return f"Dạ không tìm thấy thông tin phòng ban nào phù hợp với từ khóa '{tu_khoa}' trong Khoa Cơ khí."
 
-    results = []
-    for score, r in scored[:2]:
-        info = (
-            f"Phòng {r['ma_phong']} - {r['ten_tieng_viet']}:\n"
-            f"- Vị trí: {r['toa_nha']}, {r['tang']}\n"
-            f"- Chức năng: {r['chuc_nang']}\n"
-            f"- Người phụ trách / Đơn vị: {r['nguoi_phu_trach']}"
-        )
-        results.append(info)
-
+    results = [_format_room_record_with_staff(r) for _, r in scored[:2]]
     return "\n\n".join(results)
 
 def expand_abbreviations(text: str) -> str:
@@ -219,6 +210,7 @@ def tra_cuu_giang_vien(tu_khoa: str) -> str:
         ("giao vu", "Giáo vụ Khoa"),
         ("truong bo mon", "Trưởng Bộ môn"),
         ("truong xuong", "Trưởng Xưởng"),
+        ("xuong co dien", "Trưởng Xưởng"),
         ("nguyen duc nam", "Nguyễn Đức Nam"),
         ("thay nam", "Nguyễn Đức Nam"),
         ("nguyen vien quoc", "Nguyễn Viễn Quốc"),
@@ -531,7 +523,16 @@ def fast_search_khoa(query: str) -> str:
         lines = [f"- {r['ma_phong']}: {r['ten_tieng_viet']} ({r['tang']})" for r in rows]
         return "Danh sách các phòng thuộc Khoa Công nghệ Cơ khí:\n" + "\n".join(lines)
 
-    # 2. Phát hiện hỏi về mã phòng (X03.04, X3.4, X3.1, X02.02...)
+    # 2. Phát hiện câu hỏi về phòng cụ thể (bao gồm cả mã phòng, CNC2, hoặc 'ai phụ trách phòng ...')
+    from src.entity_resolver import QueryNormalizer, get_entity_resolver
+    nq_fast = QueryNormalizer.normalize(query)
+    if any(t in nq_fast.folded for t in ("phong", "ptn", "pth", "xuong", "van phong")) and not any(
+        t in norm_query for t in ("nganh", "tuyen sinh", "xet tuyen", "khoi thi", "to hop")
+    ):
+        room_fast = get_entity_resolver().resolve_room(nq_fast)
+        if room_fast.is_confident_match or room_fast.status == "AMBIGUOUS":
+            return tra_cuu_phong_ban.invoke({"tu_khoa": query})
+
     if re.search(r'x\s*0?[23][\.\s]+0?[0-9]+[ab]?', norm_query):
         return tra_cuu_phong_ban.invoke({"tu_khoa": query})
 
@@ -660,8 +661,19 @@ def _structured_direct_answer(query: str, entity_type: str, context: str) -> str
             return f"Dạ, {name} là {role} ạ."
 
     if entity_type == "phong_ban":
+        from src.entity_resolver import FactAssembler, get_entity_resolver
+        resolved_room = get_entity_resolver().resolve_room(query)
+        if resolved_room.status == "NEAR" and not resolved_room.is_confident_match:
+            return ""
+        if (resolved_room.is_confident_match or resolved_room.status == "AMBIGUOUS") and resolved_room.primary:
+            assembled = FactAssembler.format_room_answer(resolved_room, query)
+            if assembled:
+                return assembled
         heading = first_block.splitlines()[0].rstrip(":")
         location = _field_from_tool_context(first_block, "Vị trí")
+        in_charge = _field_from_tool_context(first_block, "Người phụ trách / Đơn vị")
+        if any(k in normalized for k in ("ai phu trach", "ai quan ly", "nguoi phu trach", "do ai")) and heading and in_charge:
+            return f"Dạ, {heading} ({location}) do {in_charge} phụ trách ạ."
         if heading and location:
             return f"Dạ, {heading} nằm tại {location} ạ."
 
@@ -819,8 +831,27 @@ def route_structured_tool_query(query: str):
     if _is_uncertain_room_assertion_query(normalized):
         return None
 
+    from src.entity_resolver import QueryNormalizer, get_entity_resolver
+    nq_route = QueryNormalizer.normalize(query)
+    mentions_room_noun = any(
+        t in nq_route.folded for t in ("phong", "ptn", "pth", "xuong", "van phong")
+    )
+    is_explicit_major_topic = bool(
+        analysis_major_query
+        or any(t in normalized for t in ("nganh", "tuyen sinh", "xet tuyen", "diem chuan", "hoc phi", "to hop"))
+    )
+    resolved_room = (
+        get_entity_resolver().resolve_room(nq_route)
+        if (mentions_room_noun or nq_route.room_codes) and not is_explicit_major_topic
+        else None
+    )
+    has_resolved_room = bool(
+        resolved_room is not None and resolved_room.is_confident_match
+    )
+
     _has_internal_ref = bool(
-        re.search(r'x\s*0?[0-9][\.\s]+0?[0-9]+[ab]?', normalized)
+        has_resolved_room
+        or re.search(r'x\s*0?[0-9][\.\s]+0?[0-9]+[ab]?', normalized)
         or any(term in normalized for term in (
             "phong giao vu", "phong lam viec", "phong cua", "phong dao tao",
             "truong khoa", "pho khoa", "truong bo mon", "chu nhiem bo mon",
@@ -828,13 +859,35 @@ def route_structured_tool_query(query: str):
         ))
     )
     _mentions_location_intent = bool(
-        "phong" in normalized or "o dau" in normalized or "vi tri" in normalized
+        "phong" in normalized
+        or "o dau" in normalized
+        or "vi tri" in normalized
+        or "ai phu trach" in normalized
+        or "ai quan ly" in normalized
+        or "xuong" in normalized
     )
     if _mentions_location_intent and not _has_internal_ref:
         # Phòng/ai đó không có entity cụ thể -> để pipeline hybrid/semantic,
         # không lấy phòng giáo vụ làm đáp án mặc định.
         return None
     from src.retrieval import _is_contact_info_query
+
+    # Nếu câu hỏi hỏi trực tiếp về một phòng đã xác định (vị trí, chức năng, hoặc ai phụ trách phòng đó)
+    # và không hỏi thông tin liên hệ (email/sđt) cá nhân của giảng viên -> ưu tiên tra_cuu_phong_ban có JOIN nhân sự.
+    if (
+        has_resolved_room
+        and (mentions_room_noun or nq_route.room_codes)
+        and nq_route.slot in ("ask_who", "ask_where", "ask_func")
+        and not _is_contact_info_query(normalized)
+        and not _has_teacher_honorific
+    ):
+        context = tra_cuu_phong_ban.invoke({"tu_khoa": query})
+        return {
+            "tool_name": "tra_cuu_phong_ban",
+            "entity_type": "phong_ban",
+            "context": context,
+            "direct_answer": _structured_direct_answer(query, "phong_ban", context),
+        }
 
     staff_structure_terms = (
         "truong khoa", "pho khoa", "truong bo mon", "chu nhiem bo mon", "giang vien",

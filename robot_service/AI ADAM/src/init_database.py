@@ -117,7 +117,7 @@ def populate_phong_ban(conn):
             "tang": "Lầu 3",
             "chuc_nang": "Văn phòng làm việc của Phó Trưởng khoa, phụ trách cơ sở vật chất, thí nghiệm và công tác sinh viên.",
             "nguoi_phu_trach": "TS. Dương Công Truyền (Phó Trưởng khoa)",
-            "aliases": "x3.2a, x03.2a, x3.3, pho truong khoa, pho khoa, thay duong cong truyen, thay truyen"
+            "aliases": "x3.2a, x03.2a, x3.3, pho truong khoa, pho khoa, pho truong khoa a, pho khoa a, thay duong cong truyen, thay truyen"
         },
         {
             "ma_phong": "X03.02B",
@@ -127,7 +127,7 @@ def populate_phong_ban(conn):
             "tang": "Lầu 3",
             "chuc_nang": "Văn phòng làm việc của Phó Trưởng khoa, phụ trách nghiên cứu khoa học, đào tạo và hợp tác doanh nghiệp.",
             "nguoi_phu_trach": "TS. Nguyễn Viễn Quốc (Phó Trưởng khoa)",
-            "aliases": "x3.2b, x03.2b, x3.4, pho truong khoa, pho khoa, thay nguyen vien quoc, thay quoc"
+            "aliases": "x3.2b, x03.2b, x3.4, pho truong khoa, pho khoa, pho truong khoa b, pho khoa b, thay nguyen vien quoc, thay quoc"
         },
         {
             "ma_phong": "X03.03",
@@ -167,7 +167,7 @@ def populate_phong_ban(conn):
             "tang": "Lầu 3",
             "chuc_nang": "Văn phòng làm việc và quản lý chuyên môn Bộ môn Cơ điện tử.",
             "nguoi_phu_trach": "Trưởng bộ môn Cơ điện tử",
-            "aliases": "x3.6, x3.06, phong truong bo mon co dien tu, truong bo mon co dien tu, van phong bo mon co dien tu"
+            "aliases": "x3.6, x3.06, phong truong bo mon co dien tu, truong bo mon co dien tu, van phong bo mon co dien tu, phong bo mon co dien tu, tbm co dien tu"
         },
         {
             "ma_phong": "X03.07",
@@ -197,17 +197,17 @@ def populate_phong_ban(conn):
             "tang": "Lầu 3",
             "chuc_nang": "Thực hành vận hành máy phay CNC, máy tiện CNC gia công chi tiết cơ khí chính xác.",
             "nguoi_phu_trach": "Bộ môn Chế tạo máy",
-            "aliases": "x3.9, x3.09, pth cnc 1, phong cnc 1, xuong cnc 1, cnc lab 1"
+            "aliases": "x3.9, x3.09, pth cnc 1, pth cnc1, phong cnc 1, phong cnc1, phong thuc hanh cnc 1, phong thuc hanh cnc1, xuong cnc 1, cnc 1, cnc1, cnc lab 1"
         },
         {
             "ma_phong": "X03.10",
-            "ten_tieng_viet": "PTN. Đo Lường & Văn phòng Bộ môn Cơ điện tử",
+            "ten_tieng_viet": "PTN. Đo Lường",
             "ten_tieng_anh": "Metrology Lab",
             "toa_nha": "Nhà X",
             "tang": "Lầu 3",
-            "chuc_nang": "Thực hành kiểm tra kích thước hình học, độ nhám bề mặt, đo lường chính xác cơ khí; Nơi làm việc của giảng viên Bộ môn Cơ điện tử.",
+            "chuc_nang": "Thực hành kiểm tra kích thước hình học, độ nhám bề mặt, đo lường chính xác cơ khí.",
             "nguoi_phu_trach": "Bộ môn Cơ điện tử & Chế tạo máy",
-            "aliases": "x3.10, x03.10, ptn do luong, phong do luong, bo mon co dien tu, metrology lab"
+            "aliases": "x3.10, x03.10, ptn do luong, phong thi nghiem do luong, phong do luong, do luong, metrology lab"
         },
         {
             "ma_phong": "X03.11",
@@ -217,7 +217,7 @@ def populate_phong_ban(conn):
             "tang": "Lầu 3",
             "chuc_nang": "Thực hành gia công CNC nâng cao, gia công nhiều trục và chế tạo chi tiết máy công nghệ cao.",
             "nguoi_phu_trach": "Bộ môn Chế tạo máy",
-            "aliases": "x3.11, x03.11, pth cnc 2, phong cnc 2, xuong cnc 2, cnc lab 2"
+            "aliases": "x3.11, x03.11, pth cnc 2, pth cnc2, ptn cnc 2, ptn cnc2, phong cnc 2, phong cnc2, phong thuc hanh cnc 2, phong thuc hanh cnc2, xuong cnc 2, cnc 2, cnc2, cnc lab 2"
         },
         {
             "ma_phong": "X03.12",

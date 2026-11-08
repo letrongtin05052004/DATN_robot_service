@@ -1,5 +1,0 @@
-# Combined hierarchy + far-cruise bounded acceptance
-
-PrincipalClaude claude_convergence_decision.md approved explicittwo-defect revision. Prior1e9singletrial remainsFAIL. Both geometryandceilingfailures fullyreverted. Onlyfixedprescribedcollision1e9 plus existingfinitecruiseobjective eligible for currentlyuncommitted/allnativeCVsamplesclear(goalfar/pathaligned/crossingveto) context. This mayreenableafteroldcommitexpires; notfirst-everstartup latch. No otherweights, no vx_minforcing, nativeCV/footprint/algorithms/CMunchanged. Native492k vsrepresentativecustom200k notuniversalbound orweightedcontrolguarantee. DiscreteCVtests notcontinuousphysicalproof.
-
-One opposing samepho_truong_khoa_b: nativefails0, contacts0, gap>=.25, proactivePASS, coveragePASS/no sticky syncfail, strictspeedPASS includingunchanged1.5sstartgrace+straight>=3s, goalHomeSUCCESS. Nonnumeric/degeneratecost FAIL. far1 mustbeeligiblecurrentlyuncommitted and noCVconflictinsidehorizon; reportlogcorrelation. Ifpassesfullstopped/crossing/static/repeatedopposing/removalHome; no physicaldeploymentclaim. Failsprincipalnextwarmstartevidence,no newterms orweight sweep. No loweringgaptoClaude.10.

@@ -26,6 +26,27 @@ def normalize_search_text(value: str | None) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def fold_fts_index_text(value: str | None) -> str:
+    """Chuẩn hóa văn bản khi ghi vào chỉ mục FTS5:
+    - Bảo toàn bản gốc có dấu + bản đã fold đ->d và không dấu.
+    - Tách ranh giới chữ-số (CNC2 -> cnc 2) và ghép chữ-số (cnc 2 -> cnc2)
+      để cả hai cách viết đều khớp FTS5.
+    """
+    raw = (value or "").strip()
+    if not raw:
+        return ""
+    norm = normalize_search_text(raw)
+    # Tách chữ-số trừ các mã phòng chuẩn X03.xx / X02.xx
+    split_norm = re.sub(r"(?<![xX]\d)(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z])", " ", norm)
+    split_norm = re.sub(r"\s+", " ", split_norm).strip()
+    # Ghép các cụm ngắn như 'cnc 1' -> 'cnc1', 'cnc 2' -> 'cnc2', 'in 3 d' -> 'in 3d'
+    glued_tokens: list[str] = []
+    for m in re.finditer(r"\b([a-z]{2,5})\s+(\d{1,2}[a-z]?)\b", split_norm):
+        glued_tokens.append(f"{m.group(1)}{m.group(2)}")
+    extra = " ".join(glued_tokens)
+    return " ".join(part for part in (raw, norm, split_norm, extra) if part).strip()
+
+
 def _columns(conn: sqlite3.Connection, table: str) -> set[str]:
     return {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
 
@@ -446,7 +467,13 @@ def _create_indexes(conn: sqlite3.Connection) -> None:
 
 
 def refresh_fts(conn: sqlite3.Connection) -> None:
-    """Tạo lại chỉ mục FTS5 nhỏ (khoảng một trăm thực thể) theo dữ liệu duyệt."""
+    """Tạo lại chỉ mục FTS5 nhỏ (khoảng một trăm thực thể) theo dữ liệu duyệt.
+
+    Sử dụng `fold_fts_index_text` để chuyển 'đ/Đ -> d/D' và tách chữ-số
+    (ví dụ 'CNC2 <-> cnc 2') ngay khi đánh chỉ mục, khắc phục việc tokenizer
+    `unicode61 remove_diacritics 2` của SQLite giữ nguyên chữ 'đ'.
+    """
+    conn.create_function("fold_fts_text", 1, fold_fts_index_text)
     conn.execute(
         """CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts USING fts5(
                entity_type UNINDEXED,
@@ -462,39 +489,48 @@ def refresh_fts(conn: sqlite3.Connection) -> None:
     conn.execute("DELETE FROM knowledge_fts")
     conn.execute(
         """INSERT INTO knowledge_fts(entity_type, entity_id, title, content, aliases, source_url, updated_at)
-           SELECT 'phong_ban', CAST(id AS TEXT), ten_tieng_viet,
-                  ma_phong || ' ' || COALESCE(ten_tieng_anh,'') || ' ' ||
-                  COALESCE(toa_nha,'') || ' ' || COALESCE(tang,'') || ' ' ||
-                  COALESCE(chuc_nang,'') || ' ' || COALESCE(nguoi_phu_trach,''),
-                  COALESCE(aliases,''), source_url, updated_at
+           SELECT 'phong_ban', CAST(id AS TEXT), fold_fts_text(ten_tieng_viet),
+                  fold_fts_text(
+                      ma_phong || ' ' || COALESCE(ten_tieng_anh,'') || ' ' ||
+                      COALESCE(toa_nha,'') || ' ' || COALESCE(tang,'') || ' ' ||
+                      COALESCE(chuc_nang,'') || ' ' || COALESCE(nguoi_phu_trach,'')
+                  ),
+                  fold_fts_text(COALESCE(aliases,'')), source_url, updated_at
            FROM phong_ban WHERE review_status='APPROVED' AND is_verified=1"""
     )
     conn.execute(
         """INSERT INTO knowledge_fts(entity_type, entity_id, title, content, aliases, source_url, updated_at)
-           SELECT 'nhan_su', CAST(id AS TEXT), ho_ten,
-                  COALESCE(hoc_ham_hoc_vi,'') || ' ' || COALESCE(chuc_vu,'') || ' ' ||
-                  COALESCE(bo_mon,'') || ' ' || COALESCE(chuyen_nganh,'') || ' ' ||
-                  COALESCE(email,'') || ' ' || COALESCE(phong_lam_viec,'') || ' ' || COALESCE(mo_ta,''),
-                  '', source_url, updated_at
+           SELECT 'nhan_su', CAST(id AS TEXT), fold_fts_text(ho_ten),
+                  fold_fts_text(
+                      COALESCE(hoc_ham_hoc_vi,'') || ' ' || COALESCE(chuc_vu,'') || ' ' ||
+                      COALESCE(bo_mon,'') || ' ' || COALESCE(chuyen_nganh,'') || ' ' ||
+                      COALESCE(email,'') || ' ' || COALESCE(phong_lam_viec,'') || ' ' || COALESCE(mo_ta,'')
+                  ),
+                  fold_fts_text(COALESCE(ho_ten,'') || ' ' || COALESCE(chuc_vu,'') || ' ' || COALESCE(bo_mon,'')),
+                  source_url, updated_at
            FROM nhan_su WHERE review_status='APPROVED' AND is_verified=1"""
     )
     conn.execute(
         """INSERT INTO knowledge_fts(entity_type, entity_id, title, content, aliases, source_url, updated_at)
-           SELECT 'nganh_dao_tao', CAST(id AS TEXT), ten_tieng_viet,
-                  ma_nganh || ' ' || COALESCE(ten_tieng_anh,'') || ' ' ||
-                  COALESCE(he_dao_tao,'') || ' ' || COALESCE(to_hop_xet_tuyen,'') || ' ' ||
-                  COALESCE(thoi_gian_dao_tao,'') || ' ' || COALESCE(mo_ta,'') || ' ' ||
-                  COALESCE(co_hoi_viec_lam,''),
-                  ma_nganh, source_url, updated_at
+           SELECT 'nganh_dao_tao', CAST(id AS TEXT), fold_fts_text(ten_tieng_viet),
+                  fold_fts_text(
+                      ma_nganh || ' ' || COALESCE(ten_tieng_anh,'') || ' ' ||
+                      COALESCE(he_dao_tao,'') || ' ' || COALESCE(to_hop_xet_tuyen,'') || ' ' ||
+                      COALESCE(thoi_gian_dao_tao,'') || ' ' || COALESCE(mo_ta,'') || ' ' ||
+                      COALESCE(co_hoi_viec_lam,'')
+                  ),
+                  fold_fts_text(COALESCE(ma_nganh,'') || ' ' || COALESCE(ten_tieng_viet,'')),
+                  source_url, updated_at
            FROM nganh_dao_tao WHERE review_status='APPROVED' AND is_verified=1"""
     )
     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if {"knowledge_chunks", "source_versions", "web_documents"}.issubset(tables):
         conn.execute(
             """INSERT INTO knowledge_fts(entity_type, entity_id, title, content, aliases, source_url, updated_at)
-               SELECT 'web_document_chunk', CAST(kc.id AS TEXT), COALESCE(doc.title, 'Tài liệu đã duyệt'),
-                      kc.content,
-                      COALESCE(top.name, '') || ' ' || COALESCE(top.aliases, ''),
+               SELECT 'web_document_chunk', CAST(kc.id AS TEXT),
+                      fold_fts_text(COALESCE(doc.title, 'Tài liệu đã duyệt')),
+                      fold_fts_text(kc.content),
+                      fold_fts_text(COALESCE(top.name, '') || ' ' || COALESCE(top.aliases, '')),
                       doc.url, COALESCE(doc.updated_at, sv.fetched_at)
                FROM knowledge_chunks kc
                JOIN source_versions sv ON kc.version_id = sv.id
@@ -507,10 +543,33 @@ def refresh_fts(conn: sqlite3.Connection) -> None:
         )
 
 
+def _is_schema_up_to_date(conn: sqlite3.Connection) -> bool:
+    """Kiểm tra nhanh (chỉ đọc) xem DB đã ở đúng SCHEMA_VERSION & có bảng FTS chưa."""
+    try:
+        tables = {
+            row[0]
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type IN ('table', 'view')"
+            )
+        }
+        required = {"schema_meta", "phong_ban", "nhan_su", "nganh_dao_tao", "bo_mon", "knowledge_fts"}
+        if not required.issubset(tables):
+            return False
+        meta = dict(conn.execute("SELECT key, value FROM schema_meta").fetchall())
+        return (
+            meta.get("schema_version") == str(SCHEMA_VERSION)
+            and meta.get("task_h_schema_version") == str(TASK_H_SCHEMA_VERSION)
+        )
+    except sqlite3.Error:
+        return False
+
+
 def ensure_schema(conn: sqlite3.Connection, refresh_search: bool = True) -> None:
     """Nâng cấp schema tại chỗ, idempotent và giữ nguyên mọi bản ghi hiện có."""
     with _SCHEMA_LOCK:
         conn.execute("PRAGMA foreign_keys=ON")
+        if not refresh_search and _is_schema_up_to_date(conn):
+            return
         with conn:
             _ensure_core_tables(conn)
             _ensure_columns(conn)

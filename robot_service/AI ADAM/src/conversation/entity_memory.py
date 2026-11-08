@@ -14,6 +14,11 @@ def _normalize(text: str) -> str:
         char for char in unicodedata.normalize("NFD", text)
         if unicodedata.category(char) != "Mn"
     )
+    text = re.sub(
+        r"(?<![xv]\d)(?<=[a-z])(?=\d)|(?<!\b[xv]\d\d\.\d)(?<!\b[xv]\d\.\d)(?<=\d)(?=[a-z])",
+        " ",
+        text,
+    )
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -40,24 +45,46 @@ class EntityMemory:
         if not normalized:
             return False
 
+        try:
+            from src.entity_resolver import get_entity_resolver
+            res = get_entity_resolver(self.sqlite_path).resolve_room(query)
+            if res.is_confident_match or res.status == "AMBIGUOUS":
+                return True
+        except Exception:
+            pass
+
         for person in self._fetch_rows("nhan_su"):
             name = _normalize(person.get("ho_ten", ""))
             role = _normalize(person.get("chuc_vu", ""))
             department = _normalize(person.get("bo_mon", ""))
             if name and name in normalized:
                 return True
+            parts = name.split()
+            if len(parts) >= 2:
+                last2 = f"{parts[-2]} {parts[-1]}"
+                if last2 in normalized:
+                    return True
+                given = parts[-1]
+                if len(given) >= 2 and re.search(rf"\b(?:thay|co|pgs|ts|ths)\s+{re.escape(given)}\b", normalized):
+                    return True
             if role and role in normalized:
                 # “Trưởng bộ môn” chỉ rõ người khi câu cũng chỉ rõ bộ môn.
                 if role != "truong bo mon" or (department and department in normalized):
                     return True
+            if department and len(department) >= 5 and department in normalized:
+                return True
 
         for room in self._fetch_rows("phong_ban"):
             code = _normalize(room.get("ma_phong", ""))
             name = _normalize(room.get("ten_tieng_viet", ""))
+            aliases = [_normalize(value) for value in (room.get("aliases", "") or "").split(",") if _normalize(value)]
             if code and code in normalized:
                 return True
             if name and name in normalized:
                 return True
+            for alias in aliases:
+                if len(alias) >= 3 and alias in normalized:
+                    return True
 
         for major in self._fetch_rows("nganh_dao_tao"):
             names = (
@@ -118,22 +145,43 @@ class EntityMemory:
     @staticmethod
     def _best_room(rows, query: str, context: str):
         normalized_query = _normalize(query)
+        has_room_cue = any(
+            m in normalized_query
+            for m in ("phong", "van phong", "ptn", "pth", "xuong", "lab", "o dau", "dan ", "den ", "toi ")
+        )
         candidates = []
         for row in rows:
             code = _normalize(row.get("ma_phong", ""))
             name = _normalize(row.get("ten_tieng_viet", ""))
-            aliases = [_normalize(value) for value in (row.get("aliases", "") or "").split(",")]
+            aliases = [_normalize(value) for value in (row.get("aliases", "") or "").split(",") if _normalize(value)]
             score = 0
             if code and code in normalized_query:
                 score += 120
             if name and name in normalized_query:
                 score += 90
-            score += max((35 for alias in aliases if len(alias) >= 5 and alias in normalized_query), default=0)
+            for alias in aliases:
+                if len(alias) < 5 or alias not in normalized_query:
+                    continue
+                alias_has_room_word = any(
+                    w in alias for w in ("phong", "van phong", "ptn", "pth", "xuong", "lab", "x3", "x03", "x2", "x02")
+                )
+                if not alias_has_room_word and not has_room_cue:
+                    continue
+                score = max(score, 35 + min(20, len(alias)))
             if score:
                 candidates.append((score, row))
         candidates.sort(key=lambda item: item[0], reverse=True)
         if candidates:
             return candidates[0][1]
+
+        if has_room_cue:
+            from src.entity_resolver import get_entity_resolver
+            res = get_entity_resolver().resolve_room(query)
+            if res.is_confident_match and res.primary:
+                target_code = (res.primary.get("ma_phong") or "").upper()
+                for row in rows:
+                    if (row.get("ma_phong") or "").strip().upper() == target_code:
+                        return row
 
         # Context chỉ được dùng khi query đã xác định đúng person và đang hỏi
         # vị trí/phòng của người đó. Không lấy room incidental từ RAG cho câu

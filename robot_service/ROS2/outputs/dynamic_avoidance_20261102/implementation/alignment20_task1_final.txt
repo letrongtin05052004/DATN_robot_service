@@ -1,8 +1,0 @@
-DONE
-
-- `passingHeadingPenalty(yaw,axis_yaw,lateral,side,lane=.75)`: `desired=axis_yaw+side*atan2(lane-lateral,.80)`, `(1-cos(remainder(yaw-desired)))/(1-cos(.10))`.
-- Caller passes `side`; guidance lateral = per-sample observed body-line offset (`ox,oy` same as overshoot). Future `predictedGap` unchanged. `t/hx/hy` removed. Weights/params untouched.
-- RED: 5-arg calls failed against old 4-arg signature. GREEN: `100% tests passed`, 64 tests, 0 failures.
-- Asserted: on-lane 0, initial `.3311`/`10.86`, side-1 mirror, overrun countersteer, `.194→3.75×12≈45`, `.6→~7.2`, wrap stability, stopped forward/back zero, lane `.70/.75/.80` arrival `±.1→1`.
-
-Report: `outputs/dynamic_avoidance_20261102/implementation/task1.md`

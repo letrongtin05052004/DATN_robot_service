@@ -1,1 +1,0 @@
-Candidate placed outputs/static_early_body_candidate.py. Production untouched. body_tracks helper keeps latched first in order, admits fresh far unlatched with 3+ points, drops near and stale. Check asserts cap priority, suppression, AST match.

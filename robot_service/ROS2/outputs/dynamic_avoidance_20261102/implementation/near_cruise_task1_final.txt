@@ -1,7 +1,0 @@
-DONE.
-
-- `predictive_gap.hpp`: `cruiseCost(steps,dt,speed)` — skips col 0, window `min(steps-1, ceil(1/dt))` capped before cast, mean×200, invalid dt/steps → 0.
-- `predictive_critic.cpp`: caller inside existing `cruise_active` branch, no wrapper.
-- Tests: 5 new `CruiseObjective` cases; RED was undeclared-symbol build failure (exit 2), GREEN 74/74 pass.
-
-→ skipped: real-costmap/MPPI integration test, add when rosbag encounter exists.

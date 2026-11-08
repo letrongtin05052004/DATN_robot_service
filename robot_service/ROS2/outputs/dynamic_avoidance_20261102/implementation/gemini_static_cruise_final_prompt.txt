@@ -1,9 +1,0 @@
-Implement C++ replacement idle IF block below. Return ONLY complete block, no markdown/JSON/prose. Helpers already exist unchanged gates:
-cruiseActive(bool,double goal,double hx,double hy,double tx,double ty): passing && goal>1.4 && heading/pathcos>.7.
-cruiseCost(size_t S,double dt,callback,double target=.40): weight200 mean firstsecond, skips column0. Use static target .55.
-Keep clears/log/return. Add objective ONLY tracks.empty() && finite age && age>=-.1 (never stale/future nonempty tracks). Empty means no tracks, NOT obstaclefree. Before indexing validate x/y/yaws trajectories dimension2 with same B>0,S>=2; state.vx same B/S dimension2; costs dimension1 lengthB; path x/y dimension1 equal size>=2; finite positive model_dt. All pathpoints finite. robot=data.state.pose.pose, goal=data.goal.position: finite robot positionxy/quaternionxyzw and goalxy, quaternion norm>1e-12. yaw=atan2(2*(w*z+x*y),1-2*(y*y+z*z)). path tx,ty chord endpoints0 andmin(size-1,30). Gate cruiseActive(true,hypot(goal-robot),cos(yaw),sin(yaw),tx,ty). For each batch allfuturevx i1..S-1 finite else skipbatch. penalty=cruiseCost(S,data.model_dt,lambda,.55). Add only finite currentcost+penalty and total within floatmax: abs(total)<=std::numeric_limits<float>::max(). Return without cost on malformed. No newhelper/YAML/log/failflag/native edits. Short compact code, <=900tokens.
-Existing block:
-  if(tracks.empty()||age<-.1||age>ttl_){
-   commits_.clear();last_score_time_=-1e9;
-   RCLCPP_INFO_THROTTLE(logger_,*clock_,1000,"ADAM predict idle: received=%zu tracks=%zu age=%.3f",received,tracks.size(),age);return;
-  }

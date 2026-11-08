@@ -127,6 +127,16 @@ _CONFIRM_PHRASES = (
     "chinh xac",
 )
 
+_STANDALONE_GUIDE_CONFIRM_RE = re.compile(
+    r"^(?:(?:đúng\s+rồi|đúng|ừ|ờ|vâng|dạ|ok|oke)\s*,?\s*)?(?:bạn\s+|em\s+)?dẫn\s+(?:mình|tôi|em|anh|chị)\s+đi(?:\s+(?:đi|nhé|với|ạ|luôn))?[,\.\?!;:\s]*$",
+    re.IGNORECASE | re.UNICODE,
+)
+
+_MOTION_NEGATION_RE = re.compile(
+    r"(?<![\wÀ-ỹ])(?:không|đừng|khỏi|chưa)\s+(?:cần\s+)?(?:phải\s+)?(?:dẫn|đưa|đi|về|tới|đến|qua)(?![\wÀ-ỹ])",
+    re.IGNORECASE | re.UNICODE,
+)
+
 _ACCENTED_STANDALONE_CO_RE = re.compile(
     r"^(?:dạ\s+|ờ\s+|ừ\s+)?có(?:\s+ạ|\s+nhé|\s+chứ|\s+đi|\s+luôn)?$",
     re.IGNORECASE,
@@ -163,16 +173,17 @@ _STANDALONE_FAREWELL_PATTERNS = (
 )
 
 # Explicit physical guidance action patterns (T1 -> NAVIGATE / CONFIRM_NAVIGATION)
+# Negative lookbehind `(?<!huong\s)` prevents matching "hướng dẫn" ("huong dan") as physical "dẫn".
 _EXPLICIT_GUIDE_PATTERNS = (
-    r"\bdan\s+(?:toi|minh|em|anh|chi|chung\s+toi|khach|duong)\b",
-    r"\bdan\s+(?:den|toi|qua|sang|vao|ra|len|xuong)\b",
+    r"(?<!huong\s)\bdan\s+(?:toi|minh|em|anh|chi|chung\s+toi|khach|duong)\b",
+    r"(?<!huong\s)\bdan\s+(?:den|toi|qua|sang|vao|ra|len|xuong)\b",
     r"\bdua\s+(?:toi|minh|em|anh|chi|chung\s+toi)\s+(?:den|toi|qua|sang|di|gap)\b",
     r"\bchi\s+duong\s+(?:va\s+)?dan\b",
     r"\bdi\s+cung\s+(?:toi|minh|em|anh|chi)\b",
     r"\btheo\s+adam\s+(?:den|toi)\b",
     r"\bcho\s+(?:toi|minh|em|anh|chi)\s+(?:di\s+)?(?:den|toi|qua|gap)\b",
-    r"\bdan\s+duong\s+(?:den|toi|cho|qua|di)\b",
-    r"\bdan\s+duong\s+giup\b",
+    r"(?<!huong\s)\bdan\s+duong\s+(?:den|toi|cho|qua|di)\b",
+    r"(?<!huong\s)\bdan\s+duong\s+giup\b",
 )
 
 _REPLACE_NAV_PATTERNS = (
@@ -358,14 +369,23 @@ class NavigationIntentRouter:
         )
 
     @staticmethod
-    def is_strict_confirm(raw: str, ft: str, padded: str) -> bool:
-        if not ft or len(ft.split()) > 6:
+    def _has_motion_negation(raw: str) -> bool:
+        if not raw:
             return False
-        if any(f" {q} " in padded for q in _QUESTION_DISQUALIFIERS) or "?" in raw:
+        return bool(_MOTION_NEGATION_RE.search(raw))
+
+    @staticmethod
+    def is_strict_confirm(raw: str, ft: str, padded: str) -> bool:
+        if not ft or len(ft.split()) > 9:
+            return False
+        if "?" in raw:
             return False
         cleaned_raw = re.sub(r"^[,\.\?!;:\s]+|[,\.\?!;:\s]+$", "", raw.strip())
-        if _ACCENTED_STANDALONE_CO_RE.match(cleaned_raw):
+        if _ACCENTED_STANDALONE_CO_RE.match(cleaned_raw) or _STANDALONE_GUIDE_CONFIRM_RE.match(cleaned_raw):
             return True
+        question_disqualifiers = ("khong", "gi", "sao", "nao", "dau", "may", "ai", "bao nhieu")
+        if any(f" {q} " in padded for q in question_disqualifiers):
+            return False
         return any(f" {p} " in padded for p in _CONFIRM_PHRASES)
 
     def _emit_with_cooldown(self, kind: IntentKind, raw: str, mono: float) -> IntentRouteResult:
@@ -431,12 +451,25 @@ class NavigationIntentRouter:
             if word_count <= 7 and any(f" {p} " in padded for p in _RESUME_PHRASES):
                 return self._emit_with_cooldown(IntentKind.CONTROL_RESUME, raw, mono)
 
+        has_guide_verb = any(re.search(pat, ft) for pat in _EXPLICIT_GUIDE_PATTERNS)
+
         # Confirmation gate (queued NAV confirmation, staff/anaphora confirm, farewell confirm, or offer confirm)
-        if awaiting_confirmation and word_count <= 6:
-            if any(f" {p} " in padded for p in _DENY_PHRASES):
+        if awaiting_confirmation and word_count <= 9:
+            # 1. Any denial or motion negation is ALWAYS CONTROL_DENY:
+            # e.g. "không", "thôi", "không phải phòng CNC 2", "không về trạm home đâu", "đừng dẫn"
+            is_motion_neg = self._has_motion_negation(raw)
+            is_standalone_denial = any(f" {p} " in padded for p in _DENY_PHRASES)
+            is_go_home_request = any(f" {p} " in padded for p in _GO_HOME_PHRASES) and not is_motion_neg
+            has_new_room_navigate = has_guide_verb and self.registry.resolve(raw).status in {"EXACT", "AMBIGUOUS"} and not any(f" {p} " in padded for p in ("khong phai", "khong phai phong"))
+
+            if (is_standalone_denial or is_motion_neg) and not is_go_home_request and not has_new_room_navigate:
                 return IntentRouteResult(kind=IntentKind.CONTROL_DENY, raw_text=raw)
+
+            # 2. Strict affirmative confirm (e.g. "đúng rồi", "dẫn mình đi đi", "đúng rồi phòng CNC 2", "đúng, dẫn mình đi")
             if self.is_strict_confirm(raw, ft, padded):
                 return IntentRouteResult(kind=IntentKind.CONTROL_CONFIRM, raw_text=raw)
+
+            # 3. If user mentions another room or destination without confirm/deny, fall through to T1 below!
 
         # Protect in-motion queue from standalone "cảm ơn" or standalone farewell phrases
         if nav_mode in {NavMode.GUIDING_DEPARTING, NavMode.GUIDING_MOVING, NavMode.GUIDING_PAUSED}:
@@ -445,13 +478,14 @@ class NavigationIntentRouter:
             if self.is_standalone_farewell(raw):
                 return IntentRouteResult(kind=IntentKind.FAREWELL_DURING_NAV, raw_text=raw)
 
-        # Explicit Go-Home command
+        # Explicit Go-Home command (with negation guard)
         if word_count <= 8 and any(f" {p} " in padded for p in _GO_HOME_PHRASES):
-            return IntentRouteResult(
-                kind=IntentKind.CONTROL_GO_HOME,
-                raw_text=raw,
-                room=self.registry.get_by_key("home"),
-            )
+            if not self._has_motion_negation(raw):
+                return IntentRouteResult(
+                    kind=IntentKind.CONTROL_GO_HOME,
+                    raw_text=raw,
+                    room=self.registry.get_by_key("home"),
+                )
 
         # Advance turn counter ONCE per non-control conversational/navigation utterance
         self._turn_counter += 1
@@ -459,6 +493,8 @@ class NavigationIntentRouter:
         # =====================================================================
         # STAGE T1: Physical Navigation vs. Informational Q&A
         # =====================================================================
+        if self._has_motion_negation(raw):
+            return IntentRouteResult(kind=IntentKind.QA_CHAT, raw_text=raw)
         has_guide_verb = any(re.search(pat, ft) for pat in _EXPLICIT_GUIDE_PATTERNS)
         has_replace_verb = any(re.search(pat, ft) for pat in _REPLACE_NAV_PATTERNS)
         has_info_marker = any(f" {m} " in padded for m in _INFO_ONLY_MARKERS)
@@ -486,6 +522,18 @@ class NavigationIntentRouter:
             )
 
         if room_match.status == "NONE":
+            has_explicit_room_noun = any(
+                f" {w} " in padded for w in ("phong", "ptn", "pth", "xuong", "van phong", "lab")
+            )
+            if (has_guide_verb or has_replace_verb) and has_explicit_room_noun and not has_info_marker:
+                return IntentRouteResult(
+                    kind=IntentKind.CLARIFY_ROOM,
+                    raw_text=raw,
+                    clarification_prompt=(
+                        "Dạ em chưa nghe rõ tên phòng ạ. "
+                        "Anh/chị muốn em dẫn tới phòng nào trên Lầu 3 (hoặc nói mã phòng X03) giúp em nhé ạ."
+                    ),
+                )
             return IntentRouteResult(kind=IntentKind.QA_CHAT, raw_text=raw)
 
         if room_match.status == "AMBIGUOUS":
@@ -568,7 +616,8 @@ class NavigationIntentRouter:
             )
 
         # Ambiguous location question ("Phòng Đo lường ở đâu vậy Adam?")
-        if has_location_query:
+        # Staff location queries without a physical guide verb ("Cô Dung ở đâu?") stay QA_CHAT per R4.
+        if has_location_query and room_match.matched_by != "staff_name":
             if not target_room.navigable:
                 return IntentRouteResult(
                     kind=IntentKind.NON_NAVIGABLE_ROOM,
