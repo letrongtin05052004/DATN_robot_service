@@ -15,6 +15,7 @@ from benchmark_compare import compare_runs, generate_markdown_report
 class TestContractAndBenchmark(unittest.TestCase):
     def setUp(self) -> None:
         self.contract_path = ROOT / "docs" / "acceptance" / "INTERFACE_CONTRACT_v2.0.yaml"
+        self.baseline_path = ROOT / "docs" / "acceptance" / "BENCHMARK_BASELINE_v1.json"
 
     def test_contract_yaml_schema(self) -> None:
         self.assertTrue(self.contract_path.is_file(), f"Contract missing: {self.contract_path}")
@@ -28,6 +29,20 @@ class TestContractAndBenchmark(unittest.TestCase):
         self.assertIn("laser_scan", data["interfaces"])
         self.assertIn("safety", data)
         self.assertIn("benchmark_gates", data)
+
+    def test_baseline_json_schema(self) -> None:
+        self.assertTrue(self.baseline_path.is_file(), f"Baseline missing: {self.baseline_path}")
+        import json
+        with open(self.baseline_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        self.assertEqual(data.get("contract"), "BENCHMARK_BASELINE_S0")
+        self.assertEqual(data.get("status"), "OFFICIALLY_LOCKED")
+        self.assertIn("pillar_1_navigation_and_control", data)
+        self.assertIn("pillar_2_ai_communication_and_interaction", data)
+
+        res = compare_runs(data, data)
+        self.assertEqual(res["overall_status"], "PASS")
 
     def test_benchmark_comparator_pass(self) -> None:
         run_data = {

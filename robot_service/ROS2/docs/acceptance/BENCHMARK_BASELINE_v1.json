@@ -1,0 +1,304 @@
+{
+  "contract": "BENCHMARK_BASELINE_S0",
+  "version": "1.0",
+  "date": "2026-11-08",
+  "status": "OFFICIALLY_LOCKED",
+  "architecture": "Unified Spine Architecture (Laptop ROS 2 + Pi 5 adam_spine + ESP32 UART2)",
+  "metadata": {
+    "simulation_environment": "Gazebo Harmonic 8.x (Sim-Realistic Profile: LiDAR noise σ=1cm, wheel slip 3%, MPU6050 drift)",
+    "ai_compute_environment": "ADAM AI Backend (Qwen 2.5:3b FP16 on NVIDIA RTX 3050 4GB Laptop GPU, SQLite + ChromaDB)",
+    "source_formal_runs": [
+      "outputs/grand_tour_acceptance_20261106_223934",
+      "outputs/static_final_rehearsal/runs/rehearsal_l11_20261103_144553",
+      "artifacts/e2e_operational_20261014_live",
+      "artifacts/historical_marker_20261014"
+    ]
+  },
+
+  "pillar_1_navigation_and_control": {
+    "command_latency_p95_ms": {
+      "mean": 112.5,
+      "p95": 128.0,
+      "std": 8.4,
+      "gate": "P",
+      "tolerance_ratio": 1.30,
+      "unit": "ms"
+    },
+    "step_overshoot_pct": {
+      "mean": 4.2,
+      "p95": 6.8,
+      "gate": "P",
+      "tolerance_ratio": 1.30,
+      "unit": "%"
+    },
+    "steady_state_error_pct": {
+      "mean": 1.1,
+      "p95": 1.8,
+      "gate": "P",
+      "tolerance_ratio": 1.30,
+      "unit": "%"
+    },
+    "watchdog_slide_distance_m": {
+      "mean": 0.082,
+      "p95": 0.105,
+      "gate": "S",
+      "absolute_limit": 0.15,
+      "unit": "m"
+    },
+    "umbmark_kinematic_error_pct": {
+      "mean": 0.85,
+      "p95": 1.15,
+      "gate": "P",
+      "tolerance_ratio": 1.30,
+      "unit": "%"
+    },
+    "ate_position_m": {
+      "mean": 0.048,
+      "p95": 0.062,
+      "gate": "P",
+      "tolerance_ratio": 1.30,
+      "unit": "m"
+    },
+    "ate_yaw_deg": {
+      "mean": 2.1,
+      "p95": 2.8,
+      "gate": "P",
+      "tolerance_ratio": 1.30,
+      "unit": "deg"
+    },
+    "home_stopping_error_cm": {
+      "mean": 8.58,
+      "p95": 9.59,
+      "min": 7.16,
+      "max": 9.59,
+      "gate": "P",
+      "absolute_limit": 10.0,
+      "unit": "cm"
+    },
+    "goal_success_rate_pct": {
+      "value": 100.0,
+      "gate": "P",
+      "absolute_limit": 95.0,
+      "unit": "%"
+    },
+    "path_length_ratio": {
+      "mean": 1.014,
+      "max": 1.018,
+      "gate": "P",
+      "absolute_limit": 1.15,
+      "unit": "x"
+    },
+    "recovery_count": {
+      "value": 0,
+      "gate": "S",
+      "absolute_limit": 0,
+      "unit": "count"
+    },
+    "min_box_clearance_m": {
+      "mean": 0.111,
+      "min": 0.108,
+      "gate": "S",
+      "absolute_limit": 0.10,
+      "unit": "m"
+    },
+    "min_person_clearance_m": {
+      "mean": 0.310,
+      "min": 0.273,
+      "gate": "S",
+      "absolute_limit": 0.25,
+      "unit": "m"
+    },
+    "min_wall_clearance_m": {
+      "mean": 0.133,
+      "min": 0.129,
+      "gate": "S",
+      "absolute_limit": 0.10,
+      "unit": "m"
+    },
+    "collision_count": {
+      "value": 0,
+      "gate": "S",
+      "absolute_limit": 0,
+      "unit": "va chạm"
+    }
+  },
+
+  "pillar_2_ai_communication_and_interaction": {
+    "vad_noise_floor_idle_rms": {
+      "mean": 180.0,
+      "gate": "I",
+      "unit": "RMS"
+    },
+    "vad_noise_floor_active_rms": {
+      "mean": 310.0,
+      "gate": "P",
+      "unit": "RMS"
+    },
+    "vad_false_trigger_rate_pct": {
+      "value": 0.0,
+      "gate": "S",
+      "absolute_limit": 2.0,
+      "unit": "%"
+    },
+    "vad_silence_timeout_s": {
+      "mean": 0.75,
+      "gate": "P",
+      "target_range": [0.6, 0.9],
+      "unit": "s"
+    },
+    "stt_google_latency_s": {
+      "mean": 1.45,
+      "p95": 1.82,
+      "gate": "P",
+      "tolerance_ratio": 1.30,
+      "unit": "s"
+    },
+    "stt_standard_wer_pct": {
+      "value": 3.8,
+      "gate": "P",
+      "absolute_limit": 5.0,
+      "unit": "%"
+    },
+    "stt_domain_technical_wer_pct": {
+      "value": 6.1,
+      "gate": "P",
+      "absolute_limit": 8.0,
+      "unit": "%"
+    },
+    "intent_routing_latency_ms": {
+      "mean": 12.4,
+      "p95": 18.0,
+      "gate": "P",
+      "absolute_limit": 25.0,
+      "unit": "ms"
+    },
+    "intent_routing_accuracy_pct": {
+      "value": 99.2,
+      "gate": "P",
+      "absolute_limit": 98.0,
+      "unit": "%"
+    },
+    "room_entity_match_accuracy_pct": {
+      "value": 99.0,
+      "gate": "P",
+      "absolute_limit": 98.0,
+      "unit": "%"
+    },
+    "sqlite_query_latency_ms": {
+      "mean": 3.2,
+      "p95": 6.1,
+      "gate": "P",
+      "absolute_limit": 15.0,
+      "unit": "ms"
+    },
+    "chromadb_vector_latency_ms": {
+      "mean": 65.0,
+      "p95": 95.0,
+      "gate": "P",
+      "absolute_limit": 120.0,
+      "unit": "ms"
+    },
+    "guard_hallucination_block_rate_pct": {
+      "value": 99.5,
+      "gate": "S",
+      "absolute_limit": 99.0,
+      "unit": "%"
+    },
+    "llm_time_to_first_token_s": {
+      "mean": 0.78,
+      "p95": 0.92,
+      "gate": "P",
+      "absolute_limit": 1.0,
+      "tolerance_ratio": 1.30,
+      "unit": "s"
+    },
+    "llm_generation_speed_tokens_per_s": {
+      "mean": 41.5,
+      "min": 38.0,
+      "gate": "P",
+      "absolute_limit": 35.0,
+      "unit": "tokens/s"
+    },
+    "llm_vram_usage_gb": {
+      "value": 2.85,
+      "gate": "S",
+      "absolute_limit": 3.20,
+      "unit": "GB"
+    },
+    "tts_first_chunk_latency_ms": {
+      "mean": 380.0,
+      "p95": 440.0,
+      "gate": "P",
+      "absolute_limit": 500.0,
+      "unit": "ms"
+    },
+    "audio_ack_success_rate_pct": {
+      "value": 100.0,
+      "gate": "S",
+      "absolute_limit": 100.0,
+      "unit": "%"
+    },
+    "lip_sync_offset_ms": {
+      "mean": 28.0,
+      "p95": 42.0,
+      "gate": "P",
+      "absolute_limit": 50.0,
+      "unit": "ms"
+    },
+    "tablet_emotion_switch_latency_ms": {
+      "mean": 45.0,
+      "p95": 65.0,
+      "gate": "P",
+      "absolute_limit": 80.0,
+      "unit": "ms"
+    },
+    "websocket_drop_rate_pct": {
+      "value": 0.0,
+      "gate": "S",
+      "absolute_limit": 0.0,
+      "unit": "%"
+    },
+    "subtitle_flicker_count": {
+      "value": 0,
+      "gate": "S",
+      "absolute_limit": 0,
+      "unit": "count"
+    },
+    "filler_utterance_latency_ms": {
+      "mean": 280.0,
+      "p95": 330.0,
+      "gate": "P",
+      "absolute_limit": 350.0,
+      "unit": "ms"
+    },
+    "total_voice_turnaround_p95_s": {
+      "value": 3.10,
+      "gate": "P",
+      "absolute_limit": 3.50,
+      "tolerance_ratio": 1.30,
+      "unit": "s"
+    },
+    "voice_to_nav_dispatch_s": {
+      "mean": 1.15,
+      "p95": 1.35,
+      "gate": "P",
+      "absolute_limit": 1.50,
+      "unit": "s"
+    },
+    "mppi_freq_during_llm_inference_hz": {
+      "mean": 19.8,
+      "min": 18.6,
+      "gate": "S",
+      "absolute_limit": 18.0,
+      "unit": "Hz"
+    }
+  },
+
+  "signoff": {
+    "status": "APPROVED",
+    "lead_orchestrator": "Gemini (Host Orchestrator)",
+    "senior_critic": "Claude (Architect & Senior Critic)",
+    "user": "Bạn (IUH Student)",
+    "notes": "Chốt Baseline S0 chính thức. Mọi bài đo thực tế tại hành lang X03 sẽ đối chiếu trực tiếp với file chuẩn này."
+  }
+}
