@@ -62,7 +62,7 @@ def generate_launch_description():
     )
 
     # 3. RViz2 (optional)
-    rviz_config_path = os.path.join(bringup_dir, "config", "adam_slam.rviz")
+    rviz_config_path = os.path.join(bringup_dir, "config", "real_lidar.rviz")
     rviz_node = Node(
         package="rviz2",
         executable="rviz2",
