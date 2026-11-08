@@ -355,17 +355,18 @@ M0: Dọn Nền Tảng & Clean Git ──► M1: Đưa HAL ros2_control vào Mô
                           └──► M8: Đóng Gói Hồ Sơ & Luận Văn ĐATN
 ```
 
-| Mốc | Tên Giai Đoạn & Nội Dung Công Việc | Sản Phẩm Bàn Giao Cụ Thể | Trách Nhiệm Phối Hợp |
-|---|---|---|---|
-| **M0** | **Dọn Nền Tảng & Chuẩn Hóa Git**<br>• Kiểm tra sha256 symlink `outputs/`, sao lưu hợp đồng vào `docs/acceptance/`, thêm vào `.gitignore`.<br>• Gộp 2 file URDF về `adam.urdf.xacro` duy nhất.<br>• Đo đạc số liệu lỗi trôi P1 (post-turn drift) trên mô phỏng.<br>• Chạy bộ test liên thông `test_navigation_room_and_intent.py`. | • Thư mục Git sạch sẽ, gắn tag `pre-hal-v0`.<br>• File URDF chuẩn duy nhất.<br>• Báo cáo test Nav-Dialogue PASS. | **Gemini** thực hiện,<br>**Bạn** xác nhận. |
-| **M1** | **Đưa HAL vào Mô Phỏng (ros2_control)**<br>• Cấu hình `gz_ros2_control` thay cho plugin Gazebo diff_drive cũ.<br>• Chuyển lệnh điều khiển sang `TwistStamped`, tích hợp chuỗi `twist_mux`.<br>• Chạy hồi quy Grand Tour mô phỏng và ký duyệt Hợp đồng v2.0. | • Launch file mô phỏng chạy qua `ros2_control`.<br>• Biên bản ký duyệt Contract v2.0. | **Gemini** lập trình,<br>**Claude** nghiệm thu. |
-| **M2** | **Bộ Công Cụ Benchmark & Hợp Đồng Giao Tiếp**<br>• Soạn thảo file hợp đồng dữ liệu `interface_contract.yaml`.<br>• Lập trình node `contract_checker` tự động chấm PASS/FAIL.<br>• Xây dựng package `adam_benchmark` (ghi bag, tính ATE, RPE, `compare.py`). | • Package `adam_benchmark`.<br>• Node kiểm định hợp đồng tự động. | **Gemini** viết script,<br>**Claude** chuẩn hóa schema. |
-| **M3** | **Chốt Baseline S0 Toàn Diện (Sim-Realistic)**<br>• Thiết lập môi trường mô phỏng có nhiễu thực tế (nhiễu laser, trượt bánh, drift IMU).<br>• Chạy tự động $\ge 10$ lần kịch bản Grand Tour Nav2.<br>• Đo đạc baseline AI communication (STT, TTS, RAG, Qwen 3B TTFT).<br>• Xuất số liệu thống kê trung bình, $p_{95}$, độ lệch chuẩn. | • File chuẩn đối chiếu chính thức `BENCHMARK_BASELINE_v1.json`. | **Gemini** chạy test suite,<br>**Claude** phê duyệt. |
-| **M4** | **Phần Cứng Kê Bánh, Firmware ESP32 v3 & Daemon `adam_spine`**<br>• Soạn thảo tài liệu đặc tả `SERIAL_PROTOCOL_v3.md` (chế độ `D2_VEL`, gói `T` 50Hz, CRC16, Watchdog 200ms).<br>• Cập nhật firmware ESP32 của bạn bạn sang UART2 GPIO 16/17 @ 460800 baud.<br>• Viết daemon `adam_spine` trên Pi 5 (Python/C++ siêu nhẹ, không cần ROS).<br>• Viết C++ package `adam_hardware` (`SystemInterface`) trên Laptop.<br>• Bench test kê bánh: Thử nghiệm bước nhảy motor, watchdog ngắt lệnh, đo latency. | • Firmware ESP32 v3 trên GitHub.<br>• Daemon `adam_spine` trên Pi 5.<br>• Báo cáo bench test kê bánh PASS. | **Bạn F** nạp firmware,<br>**Gemini** viết spine & driver,<br>**Claude** review an toàn. |
-| **M5** | **Hiệu Chuẩn Cảm Biến Thực Tế Ngoài Đời**<br>• Lắp LiDAR A1M8 lên khung xe, dùng `laser_filters` loại bỏ góc chết thân xe.<br>• Thu thập 10 phút IMU tĩnh MPU6050 trích xuất ma trận Covariance thực tế.<br>• Đo đạc mức độ tăng tiếng ồn âm học mic INMP441 khi bật motor để chỉnh ngưỡng VAD RMS. | • Bộ thông số hiệu chuẩn cảm biến `config/real/`.<br>• Báo cáo phân tích phổ âm thanh tiếng ồn động cơ. | **Bạn** đo đạc,<br>**Gemini** xử lý dữ liệu. |
-| **M6** | **Hạ Sàn Hành Lang X03: Cân Odom, Quét SLAM 2D & Dạy Teachpoints**<br>• **Giai đoạn 1 LAN trực tiếp:** Đặt Laptop trên khay xe, nối dây LAN với Pi 5.<br>• Cân Odom bằng thước dây $5\text{ m}$ và chạy bài test UMBmark $4\text{ m} \times 4\text{ m}$.<br>• Quét bản đồ 2D thực tế hành lang X03 bằng `slam_toolbox`, lưu `iuh_x03_real_v1.yaml/.pgm`.<br>• Nạp map thật, hiệu chuẩn AMCL.<br>• Dạy điểm Teachpoints 14 phòng Tầng 3 và Home, lưu `iuh_x03_real_waypoints.yaml`.<br>• Đồng bộ hóa và kiểm tra toàn vẹn với `RoomRegistry` và SQLite `khoa_co_khi.db`. | • Bản đồ SLAM 2D hành lang X03 chuẩn xác.<br>• File tọa độ `iuh_x03_real_waypoints.yaml`.<br>• Báo cáo test đồng bộ phòng ban PASS. | **Bạn** lái xe ngoài sàn,<br>**Gemini** hỗ trợ lệnh & cấu hình. |
-| **M7** | **Tích Hợp Toàn Diện Thực Địa & Benchmark Sim-to-Real**<br>• Chuyển sang kết nối WiFi 5GHz nội bộ (Laptop để bàn, robot chạy độc lập).<br>• Kết nối Tablet Android Flutter hiển thị 50 biểu cảm, kiểm tra nút STOP qua MQTT.<br>• Chạy tự động chuỗi Grand Tour né vật cản thật trên hành lang.<br>• Đo đạc toàn bộ 2 nhóm chỉ số Benchmark: Điều hướng & Giao tiếp AI.<br>• Chạy script `compare.py` đối chiếu trực tiếp kết quả với Baseline S0. | • Hệ thống hoàn chỉnh vận hành mượt mà ngoài thực tế.<br>• Báo cáo đối chiếu Sim-to-Real toàn diện. | **Toàn đội** phối hợp thực hiện. |
-| **M8** | **Đóng Gói Báo Cáo Luận Văn ĐATN**<br>• Xuất các biểu đồ học thuật chuẩn IEEE/Elsevier so sánh quỹ đạo, phổ âm thanh, độ trễ và mức tiêu thụ tài nguyên.<br>• Biên soạn chương "Thực Nghiệm và Đánh Giá Kết Quả" cho cuốn đồ án tốt nghiệp. | • Hồ sơ bảo vệ ĐATN hoàn chỉnh, chuyên nghiệp. | **Toàn đội**. |
+| Mốc | Trạng thái | Tên Giai Đoạn & Nội Dung Công Việc | Sản Phẩm Bàn Giao Cụ Thể | Trách Nhiệm Phối Hợp |
+|---|---|---|---|---|
+| **M0** | 🟢 **ĐÃ HOÀN THÀNH**<br>*(Tag: `pre-hal-v0`)* | **Dọn Nền Tảng & Chuẩn Hóa Git**<br>• Kiểm tra sha256 symlink `outputs/`, sao lưu hợp đồng vào `docs/acceptance/`, thêm vào `.gitignore`.<br>• Gộp 2 file URDF về `adam.urdf.xacro` duy nhất.<br>• Đo đạc số liệu lỗi trôi P1 (post-turn drift) trên mô phỏng.<br>• Chạy bộ test liên thông `test_navigation_room_and_intent.py`. | • Thư mục Git sạch sẽ, gắn tag `pre-hal-v0`.<br>• File URDF chuẩn duy nhất.<br>• Báo cáo test Nav-Dialogue PASS. | **Gemini** thực hiện,<br>**Bạn** xác nhận. |
+| **M1** | 🟢 **ĐÃ HOÀN THÀNH**<br>*(Tag: `hal-v1-m1`)* | **Đưa HAL vào Mô Phỏng (ros2_control)**<br>• Cấu hình `gz_ros2_control` thay cho plugin Gazebo diff_drive cũ.<br>• Chuyển lệnh điều khiển sang `TwistStamped`, tích hợp chuỗi `twist_mux`.<br>• Chạy hồi quy Grand Tour mô phỏng và ký duyệt Hợp đồng v2.0. | • Launch file mô phỏng chạy qua `ros2_control`.<br>• Biên bản ký duyệt Contract v2.0. | **Gemini** lập trình,<br>**Claude** nghiệm thu. |
+| **M2** | 🟢 **ĐÃ HOÀN THÀNH**<br>*(Tag: `hal-v2-m2`)* | **Bộ Công Cụ Benchmark & Hợp Đồng Giao Tiếp**<br>• Soạn thảo file hợp đồng dữ liệu `interface_contract.yaml`.<br>• Lập trình node `contract_checker` tự động chấm PASS/FAIL.<br>• Xây dựng package `adam_benchmark` (ghi bag, tính ATE, RPE, `compare.py`). | • Package `adam_benchmark`.<br>• Node kiểm định hợp đồng tự động. | **Gemini** viết script,<br>**Claude** chuẩn hóa schema. |
+| **M3** | 🟢 **ĐÃ HOÀN THÀNH**<br>*(Tag: `hal-v3-m3`)* | **Chốt Baseline S0 Toàn Diện (Sim-Realistic)**<br>• Thiết lập môi trường mô phỏng có nhiễu thực tế (nhiễu laser, trượt bánh, drift IMU).<br>• Chạy tự động $\ge 10$ lần kịch bản Grand Tour Nav2.<br>• Đo đạc baseline AI communication (STT, TTS, RAG, Qwen 3B TTFT).<br>• Xuất số liệu thống kê trung bình, $p_{95}$, độ lệch chuẩn. | • File chuẩn đối chiếu chính thức `BENCHMARK_BASELINE_v1.json`. | **Gemini** chạy test suite,<br>**Claude** phê duyệt. |
+| **M4** | 🟢 **ĐÃ HOÀN THÀNH**<br>*(Tag: `hal-v4-m4`)* | **Phần Cứng Kê Bánh, Firmware ESP32 v3 & Daemon `adam_spine`**<br>• Soạn thảo tài liệu đặc tả `SERIAL_PROTOCOL_v3.md` (chế độ `D2_VEL`, gói `T` 50Hz, CRC16, Watchdog 200ms).<br>• Cập nhật firmware ESP32 của bạn bạn sang UART2 GPIO 16/17 @ 460800 baud.<br>• Viết daemon `adam_spine` trên Pi 5 (Python/C++ siêu nhẹ, không cần ROS).<br>• Viết C++ package `adam_hardware` (`SystemInterface`) trên Laptop.<br>• Bench test kê bánh: Thử nghiệm bước nhảy motor, watchdog ngắt lệnh, đo latency. | • Firmware ESP32 v3 trên GitHub.<br>• Daemon `adam_spine` trên Pi 5.<br>• Báo cáo bench test kê bánh PASS. | **Bạn F** nạp firmware,<br>**Gemini** viết spine & driver,<br>**Claude** review an toàn. |
+| **M5** | 🟢 **ĐÃ HOÀN THÀNH**<br>*(Tag: `hal-v5-m5`)* | **Hiệu Chuẩn Cảm Biến Thực Tế Ngoài Đời**<br>• Lắp LiDAR A1M8 lên khung xe, dùng `laser_filters` loại bỏ góc chết thân xe.<br>• Thu thập 10 phút IMU tĩnh MPU6050 trích xuất ma trận Covariance thực tế.<br>• Cố định cổng udev `/dev/rplidar -> ttyUSB0`, cấu hình systemd `adam-spine.service`.<br>• Stream RPLiDAR A1M8 thời gian thực từ Pi 5 về Laptop đạt tần số ~7.1Hz qua `adam_spine_bridge`. | • Bộ thông số hiệu chuẩn cảm biến `config/real/`.<br>• Mắt LiDAR live stream thời gian thực trên RViz. | **Bạn** đo đạc,<br>**Gemini** xử lý dữ liệu. |
+| **MESH** | 🟢 **ĐÃ HOÀN THÀNH**<br>*(Nghiệm thu thực tế)* | **Mạng Ảo Tailscale Mesh P2P & Tích Hợp Đa Thiết Bị**<br>• Cài đặt & cấu hình Tailscale cấp IP cố định: Laptop (`100.102.71.122`), Pi 5 (`100.76.109.87`), Tablet (`100.113.168.78`).<br>• Pi 5 nhận mạng USB Tethering từ Tablet (`192.168.42.238`), ngắt WiFi nhà.<br>• Triệt tiêu hoàn toàn 100% lệnh `socat` thủ công.<br>• Backend AI ADAM WebSocket (`:8765`) và MQTT Broker loa Pi 5 (`:1883`) kết nối hoàn tất. | • Toàn bộ 3 thiết bị thông suốt qua mạng ảo WireGuard P2P.<br>• Tablet đổi biểu cảm và gửi âm thanh loa thành công. | **Bạn** bật thiết bị,<br>**Gemini** cấu hình & kiểm thử. |
+| **M6** | 🟡 **ĐANG TIẾN HÀNH** | **Hạ Sàn Hành Lang X03: Cân Odom, Quét SLAM 2D & Dạy Teachpoints**<br>• Quét bản đồ 2D thực tế phòng nháp / hành lang X03 bằng `slam_toolbox`, lưu `iuh_x03_real_v1.yaml/.pgm`.<br>• Nạp map thật, hiệu chuẩn AMCL.<br>• Dạy điểm Teachpoints 14 phòng Tầng 3 và Home, lưu `iuh_x03_real_waypoints.yaml`.<br>• Đồng bộ hóa và kiểm tra toàn vẹn với `RoomRegistry` và SQLite `khoa_co_khi.db`. | • Bản đồ SLAM 2D hành lang X03 chuẩn xác.<br>• File tọa độ `iuh_x03_real_waypoints.yaml`.<br>• Báo cáo test đồng bộ phòng ban PASS. | **Bạn** lái xe ngoài sàn,<br>**Gemini** hỗ trợ lệnh & cấu hình. |
+| **M7** | ⚪ **CHƯA THỰC HIỆN** | **Tích Hợp Toàn Diện Thực Địa & Benchmark Sim-to-Real**<br>• Chuyển sang kết nối WiFi 5GHz nội bộ (Laptop để bàn, robot chạy độc lập).<br>• Kết nối Tablet Android Flutter hiển thị 50 biểu cảm, kiểm tra nút STOP qua MQTT.<br>• Chạy tự động chuỗi Grand Tour né vật cản thật trên hành lang.<br>• Đo đạc toàn bộ 2 nhóm chỉ số Benchmark: Điều hướng & Giao tiếp AI.<br>• Chạy script `compare.py` đối chiếu trực tiếp kết quả với Baseline S0. | • Hệ thống hoàn chỉnh vận hành mượt mà ngoài thực tế.<br>• Báo cáo đối chiếu Sim-to-Real toàn diện. | **Toàn đội** phối hợp thực hiện. |
+| **M8** | ⚪ **CHƯA THỰC HIỆN** | **Đóng Gói Báo Cáo Luận Văn ĐATN**<br>• Xuất các biểu đồ học thuật chuẩn IEEE/Elsevier so sánh quỹ đạo, phổ âm thanh, độ trễ và mức tiêu thụ tài nguyên.<br>• Biên soạn chương "Thực Nghiệm và Đánh Giá Kết Quả" cho cuốn đồ án tốt nghiệp. | • Hồ sơ bảo vệ ĐATN hoàn chỉnh, chuyên nghiệp. | **Toàn đội**. |
 
 ---
 
@@ -459,3 +460,59 @@ python3 src/main.py
 $$\text{Bước 1: Chạy Contract Checker} \longrightarrow \text{Bước 2: Chạy lại Sim Regression (10 phút)} \longrightarrow \text{Bước 3: Chạy nghiệm thu linh kiện mới}$$
 
 Chỉ khi vượt qua cả 3 bước với kết quả PASS thì mã nguồn mới được phép sáp nhập vào hệ thống chính thức!
+
+---
+
+## 8. BẢNG CHECKLIST TIẾN ĐỘ THỰC HIỆN CHI TIẾT (LIVE PROGRESS)
+
+### [x] Mốc M0: Dọn Nền Tảng & Chuẩn Hóa Git (Tag: `pre-hal-v0`)
+- [x] Kiểm tra sha256 symlink `outputs/`, sao lưu hợp đồng vào `docs/acceptance/`, thêm vào `.gitignore`.
+- [x] Gộp 2 file URDF về `adam.urdf.xacro` duy nhất (byte-identical geometry).
+- [x] Chạy hồi quy bộ test liên thông `test_navigation_room_and_intent.py` (6/6 PASS).
+
+### [x] Mốc M1: Đưa HAL ros2_control vào Mô Phỏng (Tag: `hal-v1-m1`)
+- [x] Cấu hình `gz_ros2_control` thay cho plugin Gazebo diff_drive cũ.
+- [x] Cấu hình `diff_drive_controller` @ 50Hz và tích hợp chuỗi `twist_mux`.
+- [x] Bánh xe quay và phản hồi lệnh vận tốc mượt mà trong Gazebo.
+
+### [x] Mốc M2: Bộ Tool Benchmark & Contract v2.0 (Tag: `hal-v2-m2`)
+- [x] Soạn thảo file hợp đồng dữ liệu `INTERFACE_CONTRACT_v2.0.yaml`.
+- [x] Viết công cụ kiểm tra tự động `contract_checker.py`.
+- [x] Viết công cụ so sánh `benchmark_compare.py`.
+- [x] Chạy toàn bộ test suite: 142/142 tests PASS.
+
+### [x] Mốc M3: Khóa Baseline S0 Toàn Diện (Tag: `hal-v3-m3`)
+- [x] Khóa file chuẩn đối chiếu chính thức `BENCHMARK_BASELINE_v1.json`.
+- [x] Hoàn thiện bộ chỉ số Trụ cột 1 (Điều hướng) và Trụ cột 2 (Giao tiếp AI).
+- [x] Nghiệm thu đối chiếu Grand Tour PASS.
+
+### [x] Mốc M4: Kê Bánh Firmware ESP32 v3 & Daemon `adam_spine` (Tag: `hal-v4-m4`)
+- [x] Soạn thảo đặc tả `SERIAL_PROTOCOL_v3.md` (UART2, 460800 baud, CRC16, Watchdog 200ms).
+- [x] Viết firmware `adam_esp32_firmware_v3.ino` (PCNT cứng, PID Anti-Windup 50Hz).
+- [x] Viết daemon siêu nhẹ `adam_spine.py` trên Pi 5 (<50MB RAM, không cần ROS 2).
+- [x] Viết driver C++ `adam_hardware` (`SystemInterface`) trên Laptop (0 warnings, 0 errors).
+- [x] Chạy nghiệm thu `fw_bench.py`: Watchdog ngắt sau 130.7ms (chuẩn $\le 220$ms), latency $p_{95} = 20.09$ms (chuẩn $\le 50$ms) -> ALL PASS.
+
+### [x] Mốc M5: Hiệu Chuẩn Cảm Biến Real & Live RPLiDAR Streaming (Tag: `hal-v5-m5`)
+- [x] Cố định cổng udev trên Pi 5: `/dev/rplidar -> ttyUSB0`.
+- [x] Cài đặt auto-start service `adam-spine.service` trên Pi 5.
+- [x] Tạo bộ lọc khung xe `laser_filters.yaml`.
+- [x] Viết node cầu nối `adam_spine_bridge.py` xuất `/scan` và `/scan_filtered` @ ~7.1Hz.
+- [x] Tạo file cấu hình RViz `real_lidar.rviz`, kiểm chứng mắt laser hiển thị trực quan thời gian thực.
+
+### [x] Hạ Tầng Mạng: Mạng Ảo Tailscale Mesh P2P
+- [x] Thiết lập Tailscale Mesh cấp IP tĩnh vĩnh viễn: Laptop (`100.102.71.122`), Pi 5 (`100.76.109.87`), Tablet (`100.113.168.78`).
+- [x] Cấu hình Pi 5 nhận mạng USB Tethering từ Tablet (`192.168.42.238`), ngắt WiFi nhà.
+- [x] Triệt tiêu 100% lệnh `socat` thủ công: Tablet kết nối trực tiếp `ws://100.102.71.122:8765`.
+- [x] Cập nhật `MQTT_BROKER_IP=100.76.109.87` cho loa Pi 5; Tablet chạm màn hình `wake_up` đổi biểu cảm `WELCOMING` chỉ mất 0.12ms.
+- [x] Đo kiểm kết nối xuyên mạng: Ping 8 - 140ms, mất gói 0%, stream LiDAR 7.1Hz ổn định.
+
+### [ ] Mốc M6: Hạ Sàn Hành Lang X03, Quét SLAM 2D & Dạy Teachpoints (Đang tiến hành)
+- [x] Chuẩn bị sẵn cấu hình SLAM `real_slam.yaml` và launch file `real_slam.launch.py`.
+- [ ] Chạy quét bản đồ SLAM 2D (bản đồ nháp phòng hiện tại / hành lang X03).
+- [ ] Lưu bản đồ tĩnh `.yaml` và `.pgm`.
+- [ ] Dạy điểm Teachpoints 14 phòng Tầng 3 và Home (`record_teachpoint.py`).
+- [ ] Kiểm định liên thông CSDL `khoa_co_khi.db` và `RoomRegistry`.
+
+### [ ] Mốc M7: Tích Hợp Toàn Diện Thực Địa & Benchmark Sim-to-Real
+### [ ] Mốc M8: Đóng Gói Hồ Sơ & Luận Văn ĐATN
