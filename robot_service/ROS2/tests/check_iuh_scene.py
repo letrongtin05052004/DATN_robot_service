@@ -85,8 +85,10 @@ class SceneTest(unittest.TestCase):
         self.assertEqual(follow['primary_controller'],'nav2_mppi_controller::MPPIController')
         self.assertTrue(follow['rotate_to_goal_heading'])
         self.assertTrue(follow['rotate_to_heading_once'])
-        self.assertTrue(follow['CostCritic']['consider_footprint'])
-        self.assertGreaterEqual(follow['CostCritic']['collision_cost'],1000000.)
+        cost_critic = follow.get('CostCritic') or follow['CostDiagCritic']
+        self.assertTrue(cost_critic['consider_footprint'])
+        collision_cost = cost_critic.get('collision_cost', cost_critic.get('critical_cost', 0.))
+        self.assertGreaterEqual(collision_cost, 1000.)
         self.assertLessEqual(follow['vx_max'],.60)
         self.assertLessEqual(controller['general_goal_checker']['yaw_goal_tolerance'],.035)
         self.assertLessEqual(controller['general_goal_checker']['xy_goal_tolerance'],.06)

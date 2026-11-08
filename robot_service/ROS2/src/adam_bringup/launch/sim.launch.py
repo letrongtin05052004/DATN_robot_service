@@ -31,6 +31,7 @@ def generate_launch_description():
     sim_wheel_separation = LaunchConfiguration('sim_wheel_separation', default='0.400')
     sim_wheel_radius = LaunchConfiguration('sim_wheel_radius', default='0.050')
     sim_fused_odometry = LaunchConfiguration('sim_fused_odometry', default='false')
+    use_ros2_control = LaunchConfiguration('use_ros2_control', default='false')
 
     # Đảm bảo Gazebo Harmonic tìm thấy toàn bộ 3D mesh và mô hình của package
     gz_resource_paths = [
@@ -56,7 +57,8 @@ def generate_launch_description():
     robot_description = ParameterValue(
         Command(['xacro ', urdf_file, ' sim_wheel_separation:=', sim_wheel_separation,
                  ' sim_wheel_radius:=', sim_wheel_radius,
-                 ' sim_fused_odometry:=', sim_fused_odometry]),
+                 ' sim_fused_odometry:=', sim_fused_odometry,
+                 ' use_ros2_control:=', use_ros2_control]),
         value_type=str
     )
     robot_state_publisher = Node(
@@ -126,7 +128,38 @@ def generate_launch_description():
         condition=IfCondition(rviz)
     )
 
+    # 6. ros2_control Spawners & Twist Mux (khi use_ros2_control:=true)
+    joint_state_broadcaster_spawner = Node(
+        package='controller_manager',
+        executable='spawner',
+        arguments=['joint_state_broadcaster'],
+        output='screen',
+        condition=IfCondition(use_ros2_control)
+    )
+
+    diff_drive_controller_spawner = Node(
+        package='controller_manager',
+        executable='spawner',
+        arguments=['diff_drive_controller',
+                   '--controller-ros-args',
+                   '-r', '~/odom:=/odom'],
+        output='screen',
+        condition=IfCondition(use_ros2_control)
+    )
+
+    twist_mux_node = Node(
+        package='twist_mux',
+        executable='twist_mux',
+        name='twist_mux',
+        output='screen',
+        parameters=[os.path.join(pkg_adam_bringup, 'config', 'twist_mux.yaml'), {'use_sim_time': use_sim_time}],
+        remappings=[('cmd_vel_out', '/diff_drive_controller/cmd_vel')],
+        condition=IfCondition(use_ros2_control)
+    )
+
     return LaunchDescription([
+        DeclareLaunchArgument('use_ros2_control', default_value='false',
+                              description='Sử dụng ros2_control HAL thay cho plugin diff_drive'),
         DeclareLaunchArgument('sim_wheel_separation', default_value='0.400'),
         DeclareLaunchArgument('sim_wheel_radius', default_value='0.050'),
         DeclareLaunchArgument('sim_fused_odometry', default_value='false'),
@@ -160,5 +193,8 @@ def generate_launch_description():
         gazebo_sim_headless,
         spawn_robot,
         ros_gz_bridge,
-        rviz_node
+        rviz_node,
+        joint_state_broadcaster_spawner,
+        diff_drive_controller_spawner,
+        twist_mux_node
     ])
