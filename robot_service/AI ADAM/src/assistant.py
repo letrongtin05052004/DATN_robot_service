@@ -992,8 +992,49 @@ class AdmissionAssistant:
             return False
         return any(term in normalized for term in cls._OFFTOPIC_RAW_MARKERS)
 
+    @classmethod
+    def _is_known_department_room(cls, question: str) -> bool:
+        """Kiểm tra câu hỏi có nhắc tới phòng ban cụ thể trong CSDL khoa_co_khi.db."""
+        if not question:
+            return False
+        normalized = normalize_text(question)
+
+        # 1. Trích xuất mã phòng chuẩn hóa
+        try:
+            from src.entity_resolver import QueryNormalizer
+            codes = QueryNormalizer.extract_room_codes(question)
+            if codes:
+                known_prefixes = {
+                    "X03.01", "X03.02", "X03.03", "X03.04", "X03.05", "X03.06",
+                    "X03.07", "X03.08", "X03.09", "X03.10", "X03.11", "X03.12",
+                    "X02.02"
+                }
+                for c in codes:
+                    c_clean = c.upper().strip()
+                    for kp in known_prefixes:
+                        if c_clean.startswith(kp) or kp.startswith(c_clean):
+                            return True
+        except Exception:
+            pass
+
+        # 2. Kiểm tra tên phòng ban/xưởng/PTN trong CSDL
+        known_room_names = (
+            "giao vu", "truong khoa", "pho truong khoa", "co dien tu",
+            "tu dong hoa", "khi nen", "thuy luc", "nha may thong minh",
+            "cad cam", "cad/cam", "cnc", "do luong", "in 3d", "edm",
+            "thiet ke may", "co so thiet ke may"
+        )
+        for r_name in known_room_names:
+            if r_name in normalized:
+                if any(w in normalized for w in ("phong", "ptn", "pth", "xuong", "lab", "o dau", "so may", "la gi", "vi tri")):
+                    return True
+        return False
+
     @staticmethod
     def _source_guidance_answer(question: str) -> str | None:
+        if AdmissionAssistant._is_known_department_room(question):
+            return None
+
         normalized = normalize_text(question)
         if not normalized:
             return None
@@ -1005,7 +1046,7 @@ class AdmissionAssistant:
         location_touched = any(term in normalized for term in (
             "thoi khoa bieu", "phong hoc", "ma phong", "ma lop", "hoc vu",
             "lich hoc", "thoi khoa bieu ca nhan", "lich ca nhan",
-            "lich thi", "phong thi", "phong x",
+            "lich thi", "phong thi",
         )) or bool(re.search(r"\bphong\s*(x|p)?\s*\d", normalized))
         if not (admission_touched or location_touched):
             return None
@@ -1068,11 +1109,11 @@ class AdmissionAssistant:
                     "khẳng định lịch khi có nguồn chính thức đã xác minh ạ."
                 )
 
-        # Yêu cầu khẳng định phòng/lịch cụ thể.
+        # Yêu cầu khẳng định phòng/lịch cụ thể (khi không phải phòng CSDL khoa).
         asks_assert = any(term in normalized for term in (
             "dung khong", "xac nhan", "khong bia", "xac minh",
             "ngay mai", "tuan sau", "hom nay",
-        )) or re.search(r"\bphong\s*(p|x)?\s*\d", normalized) is not None
+        ))
         if asks_assert:
             return (
                 "Dạ, Adam chưa có lịch và mã lớp đã xác minh nên không thể xác nhận "
