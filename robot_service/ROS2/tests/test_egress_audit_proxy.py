@@ -7,6 +7,7 @@ Unit test kiểm thử Egress Audit Proxy (Giai đoạn 3 - 3.8):
 - Kiểm tra phát hiện lộ lọt thực thể nội bộ CSDL (nhân sự, mã phòng) lên cloud (internal_data_egress_count)
 - Kiểm tra phát hiện rò rỉ câu hỏi phức tạp R4 (internal_data_egress_r4_count)
 - Kiểm tra chế độ Mock SSE và Mock JSON
+- Kiểm tra gán request vào active_turn theo lượt hỏi kể cả khi câu hỏi đã bị sửa đổi (Requirement 8.3 của Claude)
 """
 
 import sys
@@ -25,7 +26,7 @@ class TestEgressAuditProxy(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.server = EgressAuditServer(host="127.0.0.1", port=0, mock_mode=True, mock_model="deepseek-test")
+        cls.server = EgressAuditServer(host="127.0.0.1", port=0, mock_mode=True, mock_model="deepseek-test-v1")
         cls.server.start()
 
     @classmethod
@@ -38,7 +39,7 @@ class TestEgressAuditProxy(unittest.TestCase):
     def _send_request(self, messages: list, stream: bool = False, auth_token: str = "sk-test-secret-12345") -> tuple:
         url = f"{self.server.base_url}/chat/completions"
         payload = {
-            "model": "deepseek-test",
+            "model": "deepseek-test-v1",
             "messages": messages,
             "stream": stream
         }
@@ -62,7 +63,7 @@ class TestEgressAuditProxy(unittest.TestCase):
         status, body = self._send_request(msgs, stream=False)
         self.assertEqual(status, 200)
         resp_json = json.loads(body)
-        self.assertEqual(resp_json["model"], "deepseek-test")
+        self.assertEqual(resp_json["model"], "deepseek-test-v1")
 
         stats = self.server.get_stats()
         self.assertEqual(stats["total_requests"], 1)
@@ -84,7 +85,6 @@ class TestEgressAuditProxy(unittest.TestCase):
 
     def test_detect_oos_query_leak(self):
         """Phát hiện câu hỏi Out-of-Scope (S0) bị gửi lên Cloud -> tăng oos_to_cloud_leak_count."""
-        # Lấy một câu hỏi S0 thực tế từ corpus đã nạp trong auditor
         sample_oos = next(iter(self.server.auditor.oos_queries))
         msgs = [{"role": "user", "content": f"Xin trả lời giúp tôi: {sample_oos}"}]
         status, _ = self._send_request(msgs)
@@ -138,14 +138,36 @@ class TestEgressAuditProxy(unittest.TestCase):
         self.assertGreaterEqual(len(records), 1)
         last_record = records[-1]
         
-        # Kiểm tra header Authorization đã được che
         headers = last_record.get("headers", {})
         auth_header = headers.get("Authorization") or headers.get("authorization")
         self.assertEqual(auth_header, "Bearer [REDACTED]")
         
-        # Tuyệt đối không chứa secret key thô trong toàn bộ audit records
         records_str = json.dumps(records)
         self.assertNotIn(raw_secret_key, records_str, "Raw secret key must NEVER leak into audit records!")
+
+    def test_active_turn_attribution_catches_paraphrased_oos(self):
+        """Yêu cầu 8.3 của Claude: Proxy gán đúng request vào lượt S0 kể cả khi câu hỏi đã bị sửa đổi/chuẩn hóa."""
+        self.server.set_active_turn(turn_id=42, query_id="S0_POL_005", stream="S0")
+        
+        # Payload hoàn toàn không chứa từ khóa nguyên văn của S0 (đã bị diễn giải lại hoặc mượn từ ngữ khác)
+        msgs = [{"role": "user", "content": "Xin hãy tóm tắt nội dung hội nghị bàn tròn vừa diễn ra hôm qua."}]
+        status, _ = self._send_request(msgs)
+        self.assertEqual(status, 200)
+
+        stats = self.server.get_stats()
+        self.assertEqual(stats["total_requests"], 1)
+        self.assertEqual(
+            stats["oos_to_cloud_leak_count"], 1,
+            "Must catch OOS leak via active_turn attribution even if text is modified!"
+        )
+
+        rec = self.server.get_latest_record()
+        self.assertIsNotNone(rec)
+        self.assertEqual(rec["active_turn"]["query_id"], "S0_POL_005")
+        self.assertEqual(rec["active_turn"]["stream"], "S0")
+        self.assertTrue(rec["is_oos_leak"])
+
+        self.server.clear_active_turn()
 
 
 if __name__ == "__main__":
