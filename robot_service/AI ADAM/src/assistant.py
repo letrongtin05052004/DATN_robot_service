@@ -600,6 +600,10 @@ class AdmissionAssistant:
             config.SQLITE_DB_PATH,
             guard=self.retrieval_guard,
         )
+        self._db_rooms = set()
+        self._db_staff = set()
+        self._db_majors = set()
+        self._load_internal_db_entities()
         self.last_retrieval_result = None
         self.last_retrieval_sources = []
         self.last_structured_answer = ""
@@ -732,6 +736,78 @@ class AdmissionAssistant:
         except Exception as e:
             print(f"Lỗi load CSDL trong AdmissionAssistant: {e}")
             return []
+
+    def _load_internal_db_entities(self):
+        """Tải các thực thể CSDL (phòng ban, nhân sự, ngành đào tạo) phục vụ bất biến D7(b)."""
+        try:
+            import sqlite3
+            if not os.path.exists(config.SQLITE_DB_PATH):
+                return
+            conn = sqlite3.connect(config.SQLITE_DB_PATH)
+            cur = conn.cursor()
+            for r in cur.execute("SELECT ma_phong, ten_tieng_viet FROM phong_ban").fetchall():
+                if r[0]:
+                    self._db_rooms.add(normalize_text(r[0]))
+                if r[1]:
+                    self._db_rooms.add(normalize_text(r[1]))
+            for r in cur.execute("SELECT ho_ten FROM nhan_su").fetchall():
+                if r[0]:
+                    self._db_staff.add(normalize_text(r[0]))
+            for r in cur.execute("SELECT ten_tieng_viet, ma_nganh FROM nganh_dao_tao").fetchall():
+                if r[0]:
+                    self._db_majors.add(normalize_text(r[0]))
+                if r[1]:
+                    self._db_majors.add(normalize_text(r[1]))
+            conn.close()
+        except Exception as e:
+            print(f"[AdmissionAssistant] Cảnh báo load internal db entities: {e}")
+
+    def is_cloud_allowed(self, question: str) -> bool:
+        """Bất biến D7(b) v1.2: Chốt chặn duy nhất kiểm soát lưu lượng gửi lên Cloud."""
+        if not question:
+            return False
+        normalized = normalize_text(question)
+
+        # 1. ScopeGuard phải cho qua và thuộc domain học thuật cụ thể
+        dec = self.scope_guard.classify(question)
+        if not dec.allowed:
+            return False
+        if dec.matched_domain not in ("co_khi", "che_tao_may", "co_dien_tu"):
+            return False
+
+        # 2. Không chứa thực thể phòng ban trong CSDL
+        for room in self._db_rooms:
+            if room and len(room) >= 4 and room in normalized:
+                return False
+
+        # 3. Không chứa thực thể nhân sự trong CSDL
+        for staff in self._db_staff:
+            if staff and len(staff) >= 4 and staff in normalized:
+                return False
+
+        # 4. Nếu chứa tên ngành trong CSDL: kiểm tra xem có phải hỏi về đào tạo / học vụ không
+        has_major_entity = any(m in normalized for m in self._db_majors if m and len(m) >= 4)
+        edu_cues = (
+            "dao tao", "cap bang", "bang cap", "bang ky su", "nam dai hoc", "may nam",
+            "tuyen sinh", "diem chuan", "chuong trinh", "hoc gi", "khoa co", "sinh vien",
+            "tot nghiep", "mon hoc", "hoc phi", "chi tieu", "nganh nao", "chon nganh"
+        )
+        if has_major_entity and any(cue in normalized for cue in edu_cues):
+            return False
+
+        # 5. Không được có retrieval context nội bộ đã tìm thấy
+        try:
+            ctx = self.get_context_str(question)
+            if self._has_retrieval_context(ctx):
+                return False
+        except Exception:
+            pass
+
+        # 6. Kiểm tra quy tắc nguồn nội bộ
+        if self._requires_verified_internal_source(question):
+            return False
+
+        return True
 
     def get_context_docs(self, question: str) -> list:
         """Truy xuất tài liệu từ danh sách bộ nhớ cache CSV (chỉ khi có từ khóa phòng ban thực sự)."""
@@ -6991,24 +7067,27 @@ class AdmissionAssistant:
             and self._last_assistant_is_verified_domain(state)
         )
 
-        # Câu hỏi chuyên môn ngoài CSDL ưu tiên DeepSeek bất kể có chứa từ khóa
-        # "phân tích/so sánh" hay không. Router vẫn tự chọn local nếu cloud tắt.
+        # Bất biến D7(b) v1.2: is_cloud_allowed là chốt chặn bảo mật duy nhất
+        cloud_permitted = self.is_cloud_allowed(resolved_question)
         routing_override = force_provider
-        if use_domain_knowledge and routing_override is None:
-            routing_override = "deepseek"
-        elif (
-            (has_retrieval_context or not can_use_domain_knowledge)
-            and routing_override is None
-        ):
-            # Quyết định D7(b): Câu hỏi có dữ liệu trong CSDL nội bộ hoặc yêu cầu nguồn nội bộ
-            # thì luôn giữ lại cho Qwen Local xử lý để bảo mật tuyệt đối, không gửi context_str lên Cloud.
-            # Lưu ý kiến trúc: Khi routing_override = 'local', nhánh ModelRouter.COMPLEX_PATTERNS
-            # sẽ bị bypass triệt để, ngăn chặn hoàn toàn việc rò rỉ dữ liệu nội bộ khoa ra cloud.
-            routing_override = "local"
+        if routing_override is None:
+            if not cloud_permitted:
+                routing_override = "local"
+            elif use_domain_knowledge:
+                routing_override = "deepseek"
+            elif has_retrieval_context or not can_use_domain_knowledge:
+                routing_override = "local"
+
         decision = self.model_router.decide(
             resolved_question,
             force_provider=routing_override,
         )
+
+        # Lớp phòng thủ chiều sâu số 2: Ngăn chặn triệt để nếu decision vẫn là deepseek nhưng vi phạm D7(b)
+        if decision.provider == "deepseek" and not cloud_permitted:
+            print("[Bảo mật D7b] Chặn điều hướng lên Cloud do vi phạm bất biến thực thể nội bộ CSDL!")
+            from src.llm_router import RouteDecision
+            decision = RouteDecision("local", "Bảo mật D7(b): Câu hỏi chứa thực thể nội bộ CSDL; bắt buộc giữ Local.")
 
         # Kết quả RAG có thể chỉ khớp từ khóa (ví dụ tên hai ngành)
         # nhưng không đủ nội dung cho câu hỏi phân tích/so sánh. Khi router đã
