@@ -12,7 +12,28 @@
     "tablet_ip": "100.113.168.78",
     "total_turns": 50,
     "successful_ack_turns": 49,
-    "failed_turns": 1
+    "failed_turns": 1,
+    "speech_synthesis_engine": "Microsoft Edge TTS (vi-VN-HoaiMyNeural) played via Pi 5 I2S MAX98357A",
+    "clock_synchronization": {
+      "laptop_ntp_status": "synchronized (systemd-timesyncd, offset +26.68ms)",
+      "pi5_ntp_status": "synchronized (systemd-timesyncd, offset +16.88ms)",
+      "measured_roundtrip_skew_pi5_laptop_ms": 132.98,
+      "note": "t9 lấy từ timestamp Pi 5 ACK, t0 lấy từ Laptop. Chênh lệch đồng hồ trung bình +133ms (Pi 5 nhanh hơn Laptop 133ms)"
+    },
+    "telemetry_audit": {
+      "total_turns": 50,
+      "verified_telemetry_turns": 48,
+      "missing_telemetry_turns": 1,
+      "missing_turn_ids": [
+        27
+      ],
+      "missing_reason": "Turn 27 query arrived while audio pipeline busy, no ANSWER EVIDENCE emitted",
+      "hardware_error_turns": 1,
+      "hardware_error_turn_ids": [
+        43
+      ],
+      "hardware_error_reason": "ALSA card 2 device 0 speaker busy error"
+    }
   },
   "metrics": {
     "total_voice_turnaround_p95_s": {
@@ -41,12 +62,13 @@
         "p95": 14.919,
         "samples": 12
       },
-      "note": "FAIL do cộng dồn cả Cloud Google STT và Cloud DeepSeek API quốc tế (trung bình 12.2s)"
+      "note": "Số chỉ báo (indicative metric) do cỡ mẫu n=12 (thấp hơn min_samples 15). FAIL do cộng dồn cả Cloud STT và Cloud DeepSeek API quốc tế",
+      "is_indicative": true
     },
     "vad_silence_timeout_s": {
       "value": 1.535,
       "mean": 1.535,
-      "p95": 1.766,
+      "p95": 1.716,
       "min_samples": 49,
       "range": [
         1.3,
@@ -55,7 +77,8 @@
       "target": 1.5,
       "gate": "P",
       "passed": true,
-      "note": "PASS hoàn hảo so với ngưỡng sinh lý học phát âm tiếng Việt"
+      "note": "Khoảng thời gian từ lúc lệnh phát trên Pi trả về tới lúc audio tới laptop (gồm cả thời gian upload MQTT). Mean = 1.535s, p95 = 1.716s, ngoại lai max = 3.968s (ở câu 40 do câu dài 17 từ)",
+      "max_outlier_s": 3.968
     },
     "filler_utterance_latency_ms": {
       "value": 15126.0,
@@ -73,7 +96,7 @@
       "threshold": 100.0,
       "gate": "S",
       "passed": false,
-      "note": "FAIL do các lượt gặp sự cố ALSA device busy trên Pi 5"
+      "note": "49/50 (98.0%) lượt hoàn tất chu kỳ queued -> playing -> played. 1 lượt lỗi ALSA speaker busy ở câu 43 (FAIL Gate S = 100%)"
     },
     "fallback_success_rate_pct": {
       "value": 100.0,
@@ -602,5 +625,23 @@
         "response_preview": "Phân tích lực tác dụng lên bộ truyền bánh răng nón răng thẳng cần xem xét các yế"
       }
     ]
+  },
+  "latency_breakdown_medians_s": {
+    "local": {
+      "samples": 37,
+      "turnaround_median_s": 6.37,
+      "vad_silence_median_s": 1.51,
+      "ai_compute_median_s": 4.76,
+      "pi_downlink_median_s": 0.04,
+      "note": "Độ trễ chủ yếu nằm trong pipeline xử lý AI trên laptop (t7 - t1, gồm STT, Intent Routing, LLM và TTS)"
+    },
+    "cloud": {
+      "samples": 12,
+      "turnaround_median_s": 12.0,
+      "vad_silence_median_s": 1.48,
+      "ai_compute_median_s": 10.47,
+      "pi_downlink_median_s": 0.02,
+      "note": "Độ trễ chủ yếu nằm trong pipeline xử lý AI trên laptop (t7 - t1, gồm STT, DeepSeek Cloud API quốc tế và TTS)"
+    }
   }
 }
