@@ -36,7 +36,7 @@ def _env_bool(name, default=False):
 # Mô hình Ollama local - tuyến mặc định, vẫn hoạt động khi mất Internet.
 LLM_MODEL = os.getenv("LOCAL_LLM_MODEL", "qwen2.5:3b")
 LOCAL_LLM_NUM_PREDICT = int(os.getenv("LOCAL_LLM_NUM_PREDICT", "180"))
-LOCAL_LLM_NUM_CTX = int(os.getenv("LOCAL_LLM_NUM_CTX", "2048"))
+LOCAL_LLM_NUM_CTX = int(os.getenv("LOCAL_LLM_NUM_CTX", "4096"))
 
 # DeepSeek API - tuyến cloud tùy chọn. Không ghi API key trực tiếp vào source code.
 DEEPSEEK_ENABLED = _env_bool("DEEPSEEK_ENABLED", False)
