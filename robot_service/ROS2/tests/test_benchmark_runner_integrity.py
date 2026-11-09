@@ -15,6 +15,8 @@ WORKSPACE_ROOT = Path(__file__).resolve().parents[3]
 VENV_SITE_PACKAGES = WORKSPACE_ROOT / "robot_service" / "AI ADAM" / ".venv" / "lib" / "python3.12" / "site-packages"
 if VENV_SITE_PACKAGES.exists() and str(VENV_SITE_PACKAGES) not in sys.path:
     sys.path.insert(0, str(VENV_SITE_PACKAGES))
+    if "typing_extensions" in sys.modules and not hasattr(sys.modules["typing_extensions"], "Sentinel"):
+        del sys.modules["typing_extensions"]
 
 sys.path.append(str(WORKSPACE_ROOT / "tools" / "ai_bench"))
 
