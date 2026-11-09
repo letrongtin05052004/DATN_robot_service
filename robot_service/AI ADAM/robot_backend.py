@@ -1957,8 +1957,10 @@ class RobotBackendService:
                         raw_chunks.append(chunk)
 
                 full_answer = "".join(raw_chunks)
+                actual_provider = getattr(self.assistant, "last_provider", "unknown")
                 log(
                     f"💬 [ANSWER EVIDENCE] session_id={session_id} turn_id={current_turn_id} "
+                    f"provider={actual_provider} "
                     f"raw_stt={raw_stt!r} alternatives={repair_result['alternatives']!r} "
                     f"confidence={repair_result['confidence']} "
                     f"normalized={repair_result['normalized_query']!r} "
@@ -1966,6 +1968,24 @@ class RobotBackendService:
                     f"needs_clarification={repair_result['needs_clarification']} "
                     f"answer_len={len(full_answer)}"
                 )
+                try:
+                    from src import camera_server
+                    if camera_server._MQTT_CLIENT is not None:
+                        tel_packet = {
+                            "session_id": session_id,
+                            "turn_id": current_turn_id,
+                            "last_provider": actual_provider,
+                            "raw_stt": raw_stt,
+                            "cleaned_question": cleaned_question,
+                            "timestamp": time.time(),
+                        }
+                        camera_server._MQTT_CLIENT.publish(
+                            "robot/ai/turn_telemetry",
+                            json.dumps(tel_packet, ensure_ascii=False),
+                            qos=1
+                        )
+                except Exception as tel_err:
+                    pass
 
                 # Chốt chặn ngôn ngữ đầu ra: validate một lần trước khi enqueue segment đầu tiên
                 output_decision = validate_vietnamese_text(full_answer)
