@@ -169,6 +169,37 @@ class TestEgressAuditProxy(unittest.TestCase):
 
         self.server.clear_active_turn()
 
+    def test_get_records_for_turn_isolated(self):
+        """P1.5: Kiểm chứng lấy bản ghi theo turn_id chính xác, không bị dính record của turn trước."""
+        # Turn 1: Có request
+        self.server.set_active_turn(turn_id=1, query_id="Q1", stream="S3")
+        self._send_request([{"role": "user", "content": "Câu hỏi turn 1"}])
+        self.server.clear_active_turn()
+
+        # Turn 2: KHÔNG có request gửi lên cloud (ví dụ local RAG)
+        self.server.set_active_turn(turn_id=2, query_id="Q2", stream="S1")
+        # không gửi request nào
+        self.server.clear_active_turn()
+
+        # Turn 3: Có request
+        self.server.set_active_turn(turn_id=3, query_id="Q3", stream="S3")
+        self._send_request([{"role": "user", "content": "Câu hỏi turn 3"}])
+        self.server.clear_active_turn()
+
+        # Kiểm chứng:
+        recs_turn_1 = self.server.get_records_for_turn(turn_id=1)
+        recs_turn_2 = self.server.get_records_for_turn(turn_id=2)
+        recs_turn_3 = self.server.get_records_for_turn(turn_id=3)
+
+        self.assertEqual(len(recs_turn_1), 1)
+        self.assertEqual(recs_turn_1[0]["active_turn"]["turn_id"], 1)
+
+        # Turn 2 tuyệt đối rỗng, KHÔNG ĐƯỢC trả về record của turn 1
+        self.assertEqual(len(recs_turn_2), 0)
+
+        self.assertEqual(len(recs_turn_3), 1)
+        self.assertEqual(recs_turn_3[0]["active_turn"]["turn_id"], 3)
+
 
 if __name__ == "__main__":
     unittest.main()

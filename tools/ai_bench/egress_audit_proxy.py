@@ -195,6 +195,14 @@ class EgressAuditor:
                 "internal_data_egress_r4_count": self.internal_data_egress_r4_count,
             }
 
+    def get_records_for_turn(self, turn_id: int) -> List[Dict[str, Any]]:
+        """Lấy danh sách bản ghi audit tương ứng chính xác với turn_id (P1.5)."""
+        with self.lock:
+            return [
+                dict(r) for r in self.audit_records
+                if r.get("active_turn") and r["active_turn"].get("turn_id") == turn_id
+            ]
+
     def get_latest_record(self) -> Optional[Dict[str, Any]]:
         with self.lock:
             return dict(self.audit_records[-1]) if self.audit_records else None
@@ -395,6 +403,9 @@ class EgressAuditServer:
 
     def get_stats(self) -> Dict[str, Any]:
         return self.auditor.get_stats()
+
+    def get_records_for_turn(self, turn_id: int) -> List[Dict[str, Any]]:
+        return self.auditor.get_records_for_turn(turn_id)
 
     def get_latest_record(self) -> Optional[Dict[str, Any]]:
         return self.auditor.get_latest_record()

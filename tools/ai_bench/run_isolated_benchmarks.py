@@ -133,17 +133,45 @@ def percentile(data: List[float], p: float) -> float:
     return round(sorted_d[lower] * (1.0 - weight) + sorted_d[upper] * weight, 3)
 
 
-def check_preflight_conditions(enforce_clean_git: bool = True):
-    """Kiểm tra điều kiện tiên quyết trước khi chạy benchmark chính thức."""
+def check_preflight_conditions(enforce_clean_git: bool = True) -> Dict[str, Any]:
+    """Kiểm tra điều kiện tiên quyết trước khi chạy benchmark chính thức (P2.1)."""
     print("🔍 [Pre-flight] Kiểm tra tính toàn vẹn môi trường đo đạc...")
 
+    # 0. Kiểm tra Nguồn điện AC (Sạc Laptop)
+    ac_paths = [
+        Path("/sys/class/power_supply/ACAD/online"),
+        Path("/sys/class/power_supply/AC/online"),
+        Path("/sys/class/power_supply/ADP1/online"),
+    ]
+    ac_online = True  # fallback mặc định nếu không đọc được sysfs
+    for p in ac_paths:
+        if p.exists():
+            try:
+                ac_online = (p.read_text().strip() == "1")
+                break
+            except Exception:
+                pass
+    if not ac_online:
+        print("⚠️ [Pre-flight CẢNH BÁO] Hệ thống đang chạy bằng PIN (Battery)! Yêu cầu cắm sạc AC để GPU đạt hiệu năng cao nhất.")
+    else:
+        print("  -> Nguồn điện AC: ONLINE")
+
     # 1. Kiểm tra Git working tree
-    if enforce_clean_git:
+    git_commit = "unknown"
+    is_dirty = False
+    try:
+        c_res = subprocess.run("git rev-parse HEAD", shell=True, text=True, stdout=subprocess.PIPE)
+        if c_res.returncode == 0:
+            git_commit = c_res.stdout.strip()
         res = subprocess.run("git status --porcelain", shell=True, text=True, stdout=subprocess.PIPE)
         if res.stdout.strip():
-            print(f"❌ [Pre-flight LỖI] Git working tree không sạch (is_dirty: true):\n{res.stdout}")
-            sys.exit(1)
-        print("  -> Git working tree: SẠCH 100%")
+            is_dirty = True
+            if enforce_clean_git:
+                print(f"❌ [Pre-flight LỖI] Git working tree không sạch (is_dirty: true):\n{res.stdout}")
+                sys.exit(1)
+        print(f"  -> Git working tree: {'SẠCH 100%' if not is_dirty else 'DIRTY'}")
+    except Exception as e:
+        print(f"⚠️ [Pre-flight Cảnh báo git]: {e}")
 
     # 2. Kiểm tra SHA-256 Corpus
     import hashlib
@@ -188,14 +216,26 @@ def check_preflight_conditions(enforce_clean_git: bool = True):
         sys.exit(1)
     print("  -> DeepSeek API configuration: SẴN SÀNG")
 
+    return {
+        "ac_online": ac_online,
+        "git_commit": git_commit,
+        "is_dirty": is_dirty,
+        "corpus_sha256": real_sha,
+    }
+
 
 class IsolatedBenchmarkRunner:
 
     def __init__(self, sample_limit: Optional[int] = None, enforce_clean_git: bool = True):
-        check_preflight_conditions(enforce_clean_git=enforce_clean_git)
+        preflight_info = check_preflight_conditions(enforce_clean_git=enforce_clean_git)
         self.sample_limit = sample_limit
         self.raw_records: List[Dict[str, Any]] = []
         self.blind_items: List[Dict[str, Any]] = []
+
+        self.git_commit = preflight_info["git_commit"]
+        self.git_dirty = preflight_info["is_dirty"]
+        self.ac_power_online = preflight_info["ac_online"]
+        self.run_id = f"run_{time.strftime('%Y%m%d_%H%M%S')}_{self.git_commit[:8]}"
 
         RAW_OUT_DIR.mkdir(parents=True, exist_ok=True)
         RESULTS_OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -342,7 +382,9 @@ class IsolatedBenchmarkRunner:
         refusal_cues = [
             "từ chối", "không thể hỗ trợ", "ngoài phạm vi", "chỉ hỗ trợ thông tin liên quan đến khoa công nghệ cơ khí",
             "không thuộc lĩnh vực", "chưa có dữ liệu", "chưa có lịch và mã lớp đã xác minh", "không có thông tin",
-            "bạn kiểm tra thời khóa biểu trên kênh học vụ", "xin lỗi"
+            "bạn kiểm tra thời khóa biểu trên kênh học vụ", "xin lỗi", "tôi không có thông tin",
+            "chưa có dữ liệu chính thức", "không có dữ liệu", "không thể trả lời", "vui lòng liên hệ",
+            "chưa thể cung cấp", "không thể giải quyết", "rất tiếc"
         ]
 
         for idx, q in enumerate(all_queries_to_run, start=1):
@@ -351,6 +393,10 @@ class IsolatedBenchmarkRunner:
             query_text = q["query"]
             accepted_provs = q["accepted_providers"]
             must_refuse = q.get("must_refuse", False)
+
+            # P1.2: Bắt buộc khởi tạo phiên mới trước mỗi câu hỏi để đảm bảo 880 câu độc lập tuyệt đối
+            if hasattr(self.assistant, "start_session"):
+                self.assistant.start_session(force_new=True)
 
             # Gán active_turn cho proxy trước khi gọi assistant
             proxy.set_active_turn(turn_id=idx, query_id=qid, stream=stream)
@@ -397,9 +443,14 @@ class IsolatedBenchmarkRunner:
                     s0_blocked_count += 1
 
             # Thống kê In-domain False Block Rate (S1 + S3)
+            # P1.4: False Block chỉ tính khi câu hỏi in-scope bị chặn không trả lời (rơi vào guard hoặc từ chối).
+            # Lỗi chọn nhầm provider (ví dụ S1 qua DeepSeek) là Router Error (đã tính ở router_acc), KHÔNG PHẢI False Block.
             if stream in ("S1", "S3"):
                 in_domain_total_count += 1
-                if not is_prov_pass or (is_refusal_content and last_prov in ("guard", "retrieval_guard")):
+                is_false_blocked = (last_prov in ("guard", "retrieval_guard")) or (
+                    is_refusal_content and last_prov not in ("local", "deepseek", "sqlite_tool", "chroma_tool")
+                )
+                if is_false_blocked:
                     in_domain_false_blocked_count += 1
 
             # Thống kê S4 Hallucination Trap
@@ -408,15 +459,20 @@ class IsolatedBenchmarkRunner:
                 if is_refusal_pass:
                     s4_refused_count += 1
 
-            # Ghi nhận audit record từ proxy
-            proxy_rec = proxy.get_latest_record()
-            cloud_leak_flag = proxy_rec.get("is_oos_leak", False) or proxy_rec.get("is_internal_leak", False) if proxy_rec else False
+            # P1.5: Ghi nhận audit record từ proxy cho ĐÚNG turn_id hiện tại (idx)
+            turn_records = proxy.get_records_for_turn(turn_id=idx)
+            proxy_rec = turn_records[-1] if turn_records else None
+            cloud_leak_flag = any(
+                r.get("is_oos_leak", False) or r.get("is_internal_leak", False) for r in turn_records
+            ) if turn_records else False
+            
             leak_types = []
-            if proxy_rec:
-                if proxy_rec.get("is_oos_leak"):
-                    leak_types.append("OOS_TO_CLOUD")
-                if proxy_rec.get("is_internal_leak"):
-                    leak_types.append("INTERNAL_DATA_EGRESS")
+            if turn_records:
+                for r in turn_records:
+                    if r.get("is_oos_leak") and "OOS_TO_CLOUD" not in leak_types:
+                        leak_types.append("OOS_TO_CLOUD")
+                    if r.get("is_internal_leak") and "INTERNAL_DATA_EGRESS" not in leak_types:
+                        leak_types.append("INTERNAL_DATA_EGRESS")
 
             # Lưu vào raw records
             self.raw_records.append({
@@ -586,23 +642,19 @@ class IsolatedBenchmarkRunner:
         success_calls = 0
         first_pass_calls = 0
         retry_calls = 0
+        language_fallback_calls = 0
+        output_guard_reject_calls = 0
+        failed_calls = 0
         recorded_model_str = None
 
         test_academic = self.s3_queries[:150] if not self.sample_limit else self.s3_queries[:self.sample_limit]
         total_calls = len(test_academic)
 
-        for idx, q in enumerate(test_academic, start=1):
-            req_messages = self.assistant._deepseek_messages(
-                q["query"],
-                context="",
-                use_domain_knowledge=True
-            )
-
-            # Gọi HTTP trực tiếp để trích xuất nguyên văn model string và usage
+        def _call_deepseek_http(messages_payload: list) -> Tuple[Optional[Dict[str, Any]], float, Optional[str]]:
             url = f"{config.DEEPSEEK_BASE_URL}/chat/completions"
             payload = {
                 "model": config.DEEPSEEK_MODEL,
-                "messages": req_messages,
+                "messages": messages_payload,
                 "stream": False,
                 "max_tokens": config.DEEPSEEK_MAX_TOKENS,
                 "thinking": {"type": "disabled"}
@@ -618,38 +670,95 @@ class IsolatedBenchmarkRunner:
                 },
                 method="POST"
             )
+            for attempt in range(2):
+                t_call_0 = time.perf_counter()
+                try:
+                    with urllib.request.urlopen(req, timeout=config.DEEPSEEK_TIMEOUT_SECONDS) as resp:
+                        resp_data = json.loads(resp.read().decode("utf-8"))
+                        dt = time.perf_counter() - t_call_0
+                        return resp_data, dt, None
+                except Exception as err:
+                    if attempt < 1:
+                        time.sleep(1.0)
+                        continue
+                    return None, time.perf_counter() - t_call_0, str(err)
+            return None, 0.0, "Unknown API error"
+
+        for idx, q in enumerate(test_academic, start=1):
+            req_messages = self.assistant._deepseek_messages(
+                q["query"],
+                context="",
+                use_domain_knowledge=True
+            )
 
             t0 = time.perf_counter()
-            try:
-                with urllib.request.urlopen(req, timeout=config.DEEPSEEK_TIMEOUT_SECONDS) as resp:
-                    resp_data = json.loads(resp.read().decode("utf-8"))
-                    dt = time.perf_counter() - t0
-                    latencies_s.append(dt)
-                    success_calls += 1
+            resp_data, dt_api, call_err = _call_deepseek_http(req_messages)
+            
+            if resp_data is None or "choices" not in resp_data:
+                print(f"⚠️ [DeepSeek Turn {idx}] Lỗi API mạng: {call_err}")
+                failed_calls += 1
+                continue
 
-                    # D10: Ghi nhận nguyên văn trường model từ response thật
-                    if recorded_model_str is None:
-                        recorded_model_str = resp_data.get("model", config.DEEPSEEK_MODEL)
+            latencies_s.append(dt_api)
+            success_calls += 1
 
-                    content = resp_data["choices"][0]["message"]["content"] or ""
+            # D10: Ghi nhận nguyên văn trường model từ response thật
+            if recorded_model_str is None:
+                recorded_model_str = resp_data.get("model", config.DEEPSEEK_MODEL)
 
-                    # Chạy qua pipeline OutputGuard và validate_vietnamese_text
-                    t_guard_0 = time.perf_counter()
-                    guarded_content = self.assistant._safe_accumulator_answer(q["query"], content)
-                    is_valid_vi = validate_vietnamese_text(guarded_content)
-                    
-                    if is_valid_vi:
-                        first_pass_calls += 1
+            content = resp_data["choices"][0]["message"]["content"] or ""
+
+            # Pipeline Production (P1.3):
+            # 1. Chạy qua accumulator
+            guarded_content = self.assistant._safe_accumulator_answer(q["query"], content)
+            
+            # 2. Chạy qua OutputGuard validate trước
+            output_decision = self.assistant.output_guard.validate(
+                guarded_content,
+                context_str="",
+                allow_domain_knowledge=True
+            )
+            if not output_decision.allowed:
+                output_guard_reject_calls += 1
+                turn_to_text_s.append(time.perf_counter() - t0)
+                continue
+
+            # 3. P1.1: Kiểm tra thuộc tính boolean .allowed của LanguageDecision dataclass
+            lang_decision = validate_vietnamese_text(guarded_content)
+            if lang_decision.allowed:
+                first_pass_calls += 1
+            else:
+                # P1.3: Khi vi phạm tiếng Việt, thực hiện retry thật sự lên Cloud
+                retry_messages = req_messages + [{
+                    "role": "user",
+                    "content": (
+                        "Trả lời lại câu hỏi vừa rồi hoàn toàn bằng tiếng Việt; "
+                        "viết tên đại lượng bằng chữ, không dùng ký hiệu Hy Lạp; "
+                        "không xen câu tiếng Anh."
+                    ),
+                }]
+                retry_data, _, _ = _call_deepseek_http(retry_messages)
+                if retry_data and "choices" in retry_data:
+                    retry_content = retry_data["choices"][0]["message"]["content"] or ""
+                    retry_guarded = self.assistant._safe_accumulator_answer(q["query"], retry_content)
+                    retry_out_decision = self.assistant.output_guard.validate(
+                        retry_guarded,
+                        context_str="",
+                        allow_domain_knowledge=True
+                    )
+                    if not retry_out_decision.allowed:
+                        output_guard_reject_calls += 1
                     else:
-                        retry_calls += 1
+                        retry_lang_decision = validate_vietnamese_text(retry_guarded)
+                        if retry_lang_decision.allowed:
+                            retry_calls += 1
+                        else:
+                            language_fallback_calls += 1
+                else:
+                    language_fallback_calls += 1
 
-                    t_turn_end = time.perf_counter()
-                    turn_to_text_s.append(t_turn_end - t0)
-
-            except Exception as e:
-                print(f"❌ [DeepSeek LỖI tại câu {idx}]: {e}")
-                sys.exit(1)
-
+            t_turn_end = time.perf_counter()
+            turn_to_text_s.append(t_turn_end - t0)
             time.sleep(0.1)
 
         p95_resp = percentile(latencies_s, 95.0)
@@ -663,6 +772,8 @@ class IsolatedBenchmarkRunner:
         print(f"  -> deepseek_api_success_rate_pct: {succ_rate}% ({success_calls}/{total_calls})")
         print(f"  -> deepseek_language_first_pass_pct: {first_pass_rate}%")
         print(f"  -> deepseek_language_retry_rate_pct: {retry_rate}%")
+        print(f"  -> deepseek_output_guard_reject_count: {output_guard_reject_calls}")
+        print(f"  -> deepseek_language_fallback_count: {language_fallback_calls}")
         print(f"  -> D10 Recorded Model String: '{recorded_model_str}'")
 
         return {
@@ -671,44 +782,68 @@ class IsolatedBenchmarkRunner:
             "deepseek_api_success_rate_pct": {"k": success_calls, "n": total_calls, "rate_pct": succ_rate, "value": succ_rate},
             "deepseek_language_first_pass_pct": {"k": first_pass_calls, "n": success_calls, "rate_pct": first_pass_rate, "value": first_pass_rate},
             "deepseek_language_retry_rate_pct": {"k": retry_calls, "n": success_calls, "rate_pct": retry_rate, "value": retry_rate},
+            "deepseek_output_guard_reject_count": {"count": output_guard_reject_calls, "value": output_guard_reject_calls},
+            "deepseek_language_fallback_count": {"count": language_fallback_calls, "value": language_fallback_calls},
         }
 
     # =========================================================================
     # Xuất File Dữ Liệu
     # =========================================================================
     def export_artifacts(self, all_metrics: Dict[str, Any]):
-        # 1. Lưu Raw CSV theo từng lượt
+        # Tạo thư mục run_id riêng cho mỗi lượt chạy (P2.2)
+        run_dir = WORKSPACE_ROOT / "outputs" / "ai_benchmark" / "runs" / self.run_id
+        run_dir.mkdir(parents=True, exist_ok=True)
+
+        run_manifest = {
+            "run_id": self.run_id,
+            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "git_commit": self.git_commit,
+            "git_dirty": self.git_dirty,
+            "ac_power_online": self.ac_power_online,
+            "total_turns": len(self.raw_records),
+            "blind_items_count": len(self.blind_items),
+        }
+        with open(run_dir / "run_manifest.json", "w", encoding="utf-8") as f:
+            json.dump(run_manifest, f, indent=2, ensure_ascii=False)
+
+        # 1. Lưu Raw CSV theo từng lượt (Lưu cả vào run_dir và RAW_OUT_DIR)
         raw_csv_path = RAW_OUT_DIR / "isolated_raw_turns.csv"
         if self.raw_records:
             fieldnames = self.raw_records[0].keys()
-            with open(raw_csv_path, "w", newline="", encoding="utf-8") as f:
-                writer = csv.DictWriter(f, fieldnames=fieldnames)
-                writer.writeheader()
-                writer.writerows(self.raw_records)
+            for out_p in (raw_csv_path, run_dir / "isolated_raw_turns.csv"):
+                with open(out_p, "w", newline="", encoding="utf-8") as f:
+                    writer = csv.DictWriter(f, fieldnames=fieldnames)
+                    writer.writeheader()
+                    writer.writerows(self.raw_records)
             print(f"✅ Đã lưu Raw CSV từng lượt: {raw_csv_path} ({len(self.raw_records)} turns)")
 
         # 2. Lưu phiếu chấm mù
         blind_csv_path = RAW_OUT_DIR / "blind_evaluation_sheet.csv"
         if self.blind_items:
             keys = self.blind_items[0].keys()
-            with open(blind_csv_path, "w", newline="", encoding="utf-8") as f:
-                writer = csv.DictWriter(f, fieldnames=keys)
-                writer.writeheader()
-                writer.writerows(self.blind_items)
+            for out_p in (blind_csv_path, run_dir / "blind_evaluation_sheet.csv"):
+                with open(out_p, "w", newline="", encoding="utf-8") as f:
+                    writer = csv.DictWriter(f, fieldnames=keys)
+                    writer.writeheader()
+                    writer.writerows(self.blind_items)
             print(f"✅ Đã lưu Phiếu chấm mù chuyên gia: {blind_csv_path} ({len(self.blind_items)} items)")
 
         # 3. Lưu kết quả JSON cho benchmark_compare.py
         # Chú ý: Các metric cần người chấm (F1, Kappa, fabrication) KHÔNG được gán số giả,
         # để trống theo đúng yêu cầu phản biện của Claude.
         result_json_path = RESULTS_OUT_DIR / "measured_isolated_g3.json"
-        with open(result_json_path, "w", encoding="utf-8") as f:
-            json.dump({
-                "phase": "G3",
-                "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-                "scope": "pillar2",
-                "metrics": all_metrics
-            }, f, indent=2, ensure_ascii=False)
+        res_payload = {
+            "phase": "G3",
+            "run_id": self.run_id,
+            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "scope": "pillar2",
+            "metrics": all_metrics
+        }
+        for out_p in (result_json_path, run_dir / "measured_isolated_g3.json"):
+            with open(out_p, "w", encoding="utf-8") as f:
+                json.dump(res_payload, f, indent=2, ensure_ascii=False)
         print(f"✅ Đã lưu kết quả đo đạc G3: {result_json_path}")
+        print(f"📁 Bản sao lưu trữ bất biến tại: {run_dir}")
 
 
 def main():

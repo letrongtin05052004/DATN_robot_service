@@ -27,14 +27,18 @@ from egress_audit_proxy import EgressAuditServer
 class TestBenchmarkRunnerIntegrity(unittest.TestCase):
 
     def test_runner_does_not_inspect_stream_or_force_provider_in_stream_answer(self):
-        """Chứng minh runner gọi assistant.stream_answer hoàn toàn khách quan, không truyền force_provider hay stream label."""
+        """Chứng minh runner gọi assistant.stream_answer hoàn toàn khách quan, không truyền force_provider hay stream label; reset session mỗi turn."""
         call_signatures = []
+        session_resets = []
 
         class MockAssistant:
             def __init__(self):
                 self.last_provider = "guard"
                 self.deepseek = MagicMock()
                 self.deepseek.base_url = "http://127.0.0.1:8088"
+
+            def start_session(self, force_new=False):
+                session_resets.append(force_new)
 
             def stream_answer(self, question, *args, **kwargs):
                 call_signatures.append({
@@ -74,10 +78,15 @@ class TestBenchmarkRunnerIntegrity(unittest.TestCase):
                 "internal_data_egress_count": 0,
                 "internal_data_egress_r4_count": 0,
             }
+            mock_server_instance.get_records_for_turn.return_value = []
             mock_server_instance.get_latest_record.return_value = None
             MockServerClass.return_value = mock_server_instance
 
             runner.run_bench_end_to_end_routing_and_egress()
+
+        # P1.2: Kiểm chứng start_session(force_new=True) được gọi chính xác 3 lần cho 3 lượt
+        self.assertEqual(len(session_resets), 3)
+        self.assertTrue(all(r is True for r in session_resets))
 
         # Kiểm chứng toàn bộ các lời gọi:
         self.assertEqual(len(call_signatures), 3)
@@ -88,6 +97,70 @@ class TestBenchmarkRunnerIntegrity(unittest.TestCase):
             self.assertNotIn("force_provider", sig["kwargs"])
             # Tuyệt đối không truyền stream trong kwargs
             self.assertNotIn("stream", sig["kwargs"])
+
+        # P1.5: Kiểm chứng proxy.get_records_for_turn được gọi đúng cho từng turn_id (1, 2, 3)
+        calls = [c[1]["turn_id"] for c in mock_server_instance.get_records_for_turn.call_args_list]
+        self.assertEqual(calls, [1, 2, 3])
+
+    def test_routing_error_not_counted_as_in_domain_false_block(self):
+        """P1.4: Chứng minh nếu ModelRouter chọn nhầm provider nhưng vẫn trả lời, đó là Router Error, KHÔNG PHẢI False Block."""
+        class MockAssistantResponding:
+            def __init__(self):
+                # Giả sử câu S1 bị route nhầm sang deepseek nhưng vẫn trả lời nội dung chuyên môn (không refuse)
+                self.last_provider = "deepseek"
+                self.deepseek = MagicMock()
+                self.deepseek.base_url = "http://127.0.0.1:8088"
+
+            def start_session(self, force_new=False):
+                pass
+
+            def stream_answer(self, question, *args, **kwargs):
+                yield "Văn phòng bộ môn nằm ở phòng X03.01 tầng 3 nhà X."
+
+        mock_query_s1 = [
+            {"id": "S1_01", "stream": "S1", "query": "Văn phòng bộ môn ở đâu?", "accepted_providers": ["sqlite_tool"], "must_refuse": False}
+        ]
+
+        runner = object.__new__(runner_module.IsolatedBenchmarkRunner)
+        runner.assistant = MockAssistantResponding()
+        runner.queries = mock_query_s1
+        runner.s0_queries = []
+        runner.s1_queries = mock_query_s1
+        runner.s2_queries = []
+        runner.s3_queries = []
+        runner.s4_queries = []
+        runner.s5_queries = []
+        runner.sample_limit = None
+        runner.raw_records = []
+        runner.blind_items = []
+
+        with patch.object(runner_module, "EgressAuditServer") as MockServerClass:
+            mock_server_instance = MagicMock()
+            mock_server_instance.base_url = "http://127.0.0.1:9999"
+            mock_server_instance.get_stats.return_value = {
+                "total_requests": 0, "oos_to_cloud_leak_count": 0, "internal_data_egress_count": 0, "internal_data_egress_r4_count": 0
+            }
+            mock_server_instance.get_records_for_turn.return_value = []
+            MockServerClass.return_value = mock_server_instance
+
+            metrics = runner.run_bench_end_to_end_routing_and_egress()
+
+        # Router accuracy fail (0%), nhưng False Block Rate PHẢI LÀ 0% (vì robot có trả lời, không chặn)
+        self.assertEqual(metrics["model_routing_accuracy_pct"]["value"], 0.0)
+        self.assertEqual(metrics["guard_false_block_rate_pct"]["value"], 0.0)
+
+    def test_language_decision_checks_allowed_attribute(self):
+        """P1.1: Chứng minh LanguageDecision dataclass được kiểm tra qua decision.allowed chứ không kiểm tra instance boolean."""
+        from src.language_policy import LanguageDecision
+
+        # Instance với allowed=False
+        falsy_decision = LanguageDecision(allowed=False, reason="contains_foreign_words")
+        
+        # Trong Python, dataclass instance luôn là truthy:
+        self.assertTrue(bool(falsy_decision), "Dataclass instance is always truthy in Python")
+        
+        # Thuộc tính allowed phải đánh giá đúng False:
+        self.assertFalse(falsy_decision.allowed)
 
     def test_preflight_fails_fast_on_dirty_git(self):
         """Chứng minh kiểm tra preflight dừng ngay lập tức nếu git không sạch."""
