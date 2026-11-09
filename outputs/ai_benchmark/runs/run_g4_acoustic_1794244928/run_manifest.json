@@ -1,0 +1,41 @@
+{
+  "run_id": "run_g4_acoustic_1794244928",
+  "checkpoint": "R4_PHYSICAL_ACOUSTIC_AND_FAULT_INJECTION",
+  "timestamp": "2026-11-10 00:50:06",
+  "git_commit": "c80e04669f5146fcc1399e97e759a2606354d0a3",
+  "hardware_environment": {
+    "laptop_gpu": "NVIDIA GeForce RTX 3050 Laptop GPU (4GB VRAM)",
+    "laptop_os": "Ubuntu 24.04 LTS (x86_64)",
+    "raspberry_pi": "Raspberry Pi 5 Model B Rev 1.0 (aarch64)",
+    "audio_speaker": "MAX98357A I2S Mono Class-D Amplifier",
+    "audio_microphone": "INMP441 I2S Omnidirectional Digital Microphone",
+    "camera_npu": "Sony IMX500 Intelligent Vision Sensor (MobileNetSSD RPK)",
+    "tablet": "Samsung Galaxy Tab (Flutter WebSocket App)"
+  },
+  "network_topology": {
+    "type": "Tailscale Mesh Direct P2P WireGuard",
+    "laptop_ip": "100.102.71.122",
+    "pi5_ip": "100.76.109.87",
+    "tablet_ip": "100.113.168.78",
+    "pi_rtt_ms": 4.0,
+    "tablet_rtt_ms": 407.0,
+    "packet_loss_pct": 0.0
+  },
+  "artifacts_checksums": {
+    "e2e_acoustic_raw_turns.csv": {
+      "path": "outputs/ai_benchmark/runs/run_g4_acoustic_1794244928/e2e_acoustic_raw_turns.csv",
+      "sha256": "df1e12e40e8a3e0060794b8ba8629ed4cd3ebeb4196138613440566ea6322240",
+      "size_bytes": 9414
+    },
+    "e2e_acoustic_benchmark_results.json": {
+      "path": "outputs/ai_benchmark/runs/run_g4_acoustic_1794244928/e2e_acoustic_benchmark_results.json",
+      "sha256": "1f330cf2eff04f28b73312d21c67bf392f0acc525d75d507a4f34fcbcd042e2c",
+      "size_bytes": 26832
+    },
+    "run_e2e_acoustic_benchmark.py": {
+      "path": "tools/ai_bench/run_e2e_acoustic_benchmark.py",
+      "sha256": "d0ba82b64e52eec1940300d23bef4d77959ceaaac78ca6986073ac1752414e2f",
+      "size_bytes": 39334
+    }
+  }
+}
