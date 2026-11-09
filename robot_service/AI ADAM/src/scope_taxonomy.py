@@ -24,6 +24,23 @@ DOMAIN_TAXONOMY: dict[str, tuple[str, ...]] = {
         "vong bi", "khop noi", "an toan may",
         "rung theo chu ky", "rung tuan hoan", "chan doan rung dong", "phan tich rung dong",
         "vibration diagnostic", "vibration analysis",
+        # Chi tiết máy & Nguyên lý máy (Đề cương môn học IUH)
+        "truc vit", "banh vit", "bo truyen truc vit", "bo truyen truc vit banh vit",
+        "banh rang nghieng", "banh rang non", "banh rang tru", "bo truyen dai",
+        "bo truyen dai rang", "bo truyen xich", "vit me", "vit me bi",
+        "truc vit me", "khop noi truc", "ly hop", "phanh ham",
+        "co cau 4 khau", "co cau tay quay con truot", "bac tu do co cau",
+        "dong hoc co cau", "dong luc hoc co cau", "tam quay tuc thoi",
+        # Sức bền vật liệu & Cơ học
+        "pha huy moi", "moi vat lieu", "hien tuong moi", "ung suat du",
+        "ung suat tiep", "ung suat phap", "gioi han moi", "gioi han ben",
+        "gioi han chay", "bien dang dan hoi", "bien dang deo", "he so an toan",
+        "bieu do ung suat", "uon xoan dong thoi",
+        # Vật liệu học & Nhiệt luyện
+        "toi the tich", "toi be mat", "ram thep", "u thep", "thuong hoa",
+        "tham cacbon", "tham nito", "gian do fe c", "bieu do pha fe c",
+        "austenite", "martensite", "ferrite", "pearlite",
+        "do cung hrc", "do cung hb", "do ben keo",
     ),
     "che_tao_may": (
         "che tao may", "cong nghe che tao", "may cong cu", "may tien",
@@ -39,6 +56,13 @@ DOMAIN_TAXONOMY: dict[str, tuple[str, ...]] = {
         "may ep nhua", "khuon ep", "khuon ep nhua", "ep nhua", "ep phun",
         "ba via", "ba via nhua", "khuyet tat ep",
         "injection molding", "injection moulding",
+        # Công nghệ gia công cắt gọt & Biến dạng dẻo (Đề cương môn học IUH)
+        "dap vuot", "dap tam", "dap the tich", "gia cong ap luc",
+        "can kim loai", "ren dap", "duc ap luc", "duc khuon cat",
+        "han tig", "han mig", "han mag", "han ho quang", "han dien",
+        "chieu sau cat", "luong chay dao", "tuoi tho dao",
+        "mon dao cat", "nong dao cat", "do nham be mat",
+        "rung dong tu kich", "chatter", "dung sai lap ghep",
     ),
     "co_dien_tu": (
         "co dien tu", "robot", "robotics", "tu dong hoa", "plc", "scada",

@@ -795,13 +795,14 @@ class AdmissionAssistant:
         if has_major_entity and any(cue in normalized for cue in edu_cues):
             return False
 
-        # 5. Không được có retrieval context nội bộ đã tìm thấy
-        try:
-            ctx = self.get_context_str(question)
-            if self._has_retrieval_context(ctx):
-                return False
-        except Exception:
-            pass
+        # 5. Không được có retrieval context nội bộ đã tìm thấy (trừ khi là câu hỏi lý thuyết kỹ thuật độc lập)
+        if not self._is_standalone_technical_question(question):
+            try:
+                ctx = self.get_context_str(question)
+                if self._has_retrieval_context(ctx):
+                    return False
+            except Exception:
+                pass
 
         # 6. Kiểm tra quy tắc nguồn nội bộ
         if self._requires_verified_internal_source(question):
@@ -3225,6 +3226,16 @@ class AdmissionAssistant:
             "tâm đóng", "tam dong", "pid", "scada", "modbus",
             "cnc", "cad", "cam", "python", "iot", "aiot",
             "trí tuệ nhân tạo", "tri tue nhan tao",
+            # Cơ khí, Chế tạo máy (Syllabus IUH)
+            "trục vít", "truc vit", "bánh vít", "banh vit",
+            "bánh răng", "banh rang", "hộp số", "hop so",
+            "chi tiết máy", "chi tiet may", "nguyên lý máy", "nguyen ly may",
+            "ứng suất", "ung suat", "phá hủy mỏi", "pha huy moi",
+            "dập vuốt", "dap vuot", "dập tấm", "dap tam", "kim loại tấm", "kim loai tam",
+            "nhiệt luyện", "nhiet luyen", "tôi thể tích", "toi the tich", "ram thép", "ram thep",
+            "ủ thép", "u thep", "thấm cacbon", "tham cacbon",
+            "đúc kim loại", "duc kim loai", "hàn tig", "han tig", "han mig", "han mag",
+            "rung động tự kích", "chatter",
         )
         return any(cue in normalized for cue in tech_cues)
 
