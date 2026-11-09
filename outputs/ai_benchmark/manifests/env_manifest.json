@@ -1,0 +1,85 @@
+{
+  "manifest_version": "1.0",
+  "generated_at_utc": "2026-11-09T06:18:05.716960+00:00",
+  "generated_at_local": "2026-11-09T13:18:05.716963",
+  "protocol_reference": "robot_service/ROS2/docs/acceptance/benchmark_protocol_v1.1.yaml",
+  "git": {
+    "commit_hash": "22e543cce2c51bb9162f45724f840d6d571c2796",
+    "branch": "main",
+    "is_dirty": false,
+    "last_commit_msg": "feat(benchmark): hoan thanh Giai doan 2 (R2-ter) - corpus 850 cau doc lap va recording sheet 150 cau",
+    "last_commit_date": "2026-11-09T13:17:45+07:00"
+  },
+  "host_compute": {
+    "hostname": "tinle",
+    "os": "Linux-7.0.0-42-generic-x86_64-with-glibc2.39",
+    "kernel": "7.0.0-42-generic",
+    "architecture": "x86_64",
+    "python_version": "3.12.3",
+    "cpu_model": "11th Gen Intel(R) Core(TM) i5-11400H @ 2.70GHz",
+    "cpu_cores": 12,
+    "ram_total_gb": 15.4,
+    "ac_power_online": true
+  },
+  "gpu": {
+    "has_nvidia_gpu": true,
+    "gpu_name": "NVIDIA GeForce RTX 3050 Laptop GPU",
+    "driver_version": "580.178.04",
+    "cuda_version": "13.0",
+    "memory_total": "4096 MiB"
+  },
+  "ollama": {
+    "version": "ollama version is 0.40.11",
+    "models": [
+      {
+        "name": "qwen2.5:3b",
+        "id": "357c53fb659c",
+        "size": "1.9 GB"
+      },
+      {
+        "name": "mxbai-embed-large:latest",
+        "id": "468836162de7",
+        "size": "669 MB"
+      }
+    ],
+    "target_local_model": {
+      "name": "qwen2.5:3b",
+      "quantization": "Q4_K_M",
+      "ollama_id": "357c53fb659c",
+      "ollama_size": "1.9 GB",
+      "context_length": 2048
+    },
+    "target_embedding_model": {
+      "name": "mxbai-embed-large:latest",
+      "dimensions": 1024
+    }
+  },
+  "cloud_llm": {
+    "provider": "DeepSeek Cloud",
+    "model": "deepseek-flash",
+    "base_url": "https://api.deepseek.com",
+    "max_tokens": 220,
+    "timeout_seconds": 20.0,
+    "policy": "D7b_STRICT_LOCAL_FOR_IN_DB"
+  },
+  "audio_subsystem": {
+    "stt_primary": "Google Web Speech API",
+    "stt_fallback": "Azure Cognitive Speech Services",
+    "tts_primary": "Microsoft Edge TTS (vi-VN-NamMinhNeural)",
+    "tts_endpoint": "Raspberry Pi 5 Loa (MQTT stream)"
+  },
+  "network_mesh": {
+    "local_tailscale_ip": "100.102.71.122",
+    "peer_pi5_ip": "100.76.109.87",
+    "peer_tablet_ip": "100.113.168.78",
+    "ping_output": "pong from pi5 (100.76.109.87) via 192.168.1.193:1024 in 10ms",
+    "is_direct_lan_p2p": true,
+    "latency_ms": 10.0
+  },
+  "database": {
+    "sqlite_path": "robot_service/AI ADAM/data/khoa_co_khi.db",
+    "sqlite_exists": true,
+    "chroma_dir": "robot_service/AI ADAM/vector_db/chroma_db",
+    "chroma_exists": true
+  }
+}

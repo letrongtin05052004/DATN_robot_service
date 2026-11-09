@@ -1,0 +1,31 @@
+{
+  "corpus_manifest_version": "1.1-r2bis",
+  "timestamp_locked": "2026-11-09T13:10:00+07:00",
+  "protocol_version": "1.1",
+  "text_queries_status": "LOCKED_PRE_EVAL",
+  "acoustic_corpus_status": "PENDING_USER_RECORDING",
+  "files": {
+    "eval_queries_v1.json": {
+      "path": "outputs/ai_benchmark/corpus/eval_queries_v1.json",
+      "sha256": "f7020767c32860be7395b55b287d98ea3ab276725b2b0f49af6955a0a9e7b3cb",
+      "total_items": 850,
+      "streams": {
+        "S0_out_of_scope": 400,
+        "S1_in_db_standard": 200,
+        "S2_in_db_complex": 50,
+        "S3_academic_cloud": 150,
+        "S4_hallucination_trap": 50
+      }
+    },
+    "recording_prompt_sheet.json": {
+      "path": "outputs/ai_benchmark/corpus/recording_prompt_sheet.json",
+      "sha256": "bb67ba1b330c7f199166c7bb629d1cf35dbca19a282fb638a0ddf6581daf85b0",
+      "total_items": 150,
+      "splits": {
+        "calibration": 80,
+        "held_out": 70
+      }
+    }
+  },
+  "notes": "Đã giải quyết toàn bộ lỗi B1, B2, P1-1 đến P1-4 từ phản biện của Claude. 850 câu hỏi text 100% distinct. Phần Audio chờ thu âm thật từ người dùng, không tạo checksum giả."
+}
