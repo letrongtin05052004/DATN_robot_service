@@ -509,10 +509,18 @@ Chỉ khi vượt qua cả 3 bước với kết quả PASS thì mã nguồn m�
 
 ### [ ] Mốc M6: Hạ Sàn Hành Lang X03, Quét SLAM 2D & Dạy Teachpoints (Đang tiến hành)
 - [x] Chuẩn bị sẵn cấu hình SLAM `real_slam.yaml` và launch file `real_slam.launch.py`.
-- [ ] Chạy quét bản đồ SLAM 2D (bản đồ nháp phòng hiện tại / hành lang X03).
-- [ ] Lưu bản đồ tĩnh `.yaml` và `.pgm`.
+- [x] Chạy quét bản đồ SLAM 2D và lưu bản đồ nháp phòng (`map_nhap_phong.yaml/.pgm` @ 0.05m/pixel).
+- [ ] Chờ khung xe robot cơ khí hoàn chỉnh để lăn bánh quét bản đồ chính thức hành lang X03 (`iuh_x03_real_v1.yaml/.pgm`).
 - [ ] Dạy điểm Teachpoints 14 phòng Tầng 3 và Home (`record_teachpoint.py`).
 - [ ] Kiểm định liên thông CSDL `khoa_co_khi.db` và `RoomRegistry`.
+
+### [ ] Nhiệm vụ Tối Ưu Thời Gian (Làm Ngay Không Cần Cơ Khí): Benchmark Trụ Cột 2 (Giao Tiếp AI ADAM)
+- [ ] Đo độ trễ STT Whisper ($p_{95} \le 1.2$s).
+- [ ] Đo thời gian sinh từ đầu tiên LLM TTFT Qwen 2.5 3B qua Ollama ($p_{95} \le 0.8$s).
+- [ ] Đo độ trễ tổng hợp tiếng nói TTS.
+- [ ] Đo tổng độ trễ toàn trình E2E Voice Latency từ Mic -> Loa Pi 5 qua Tailscale.
+- [ ] Chạy bộ câu hỏi tự động kiểm tra độ chính xác RAG SQLite `khoa_co_khi.db`.
+- [ ] Xuất bảng biểu và số liệu thực nghiệm sẵn sàng cho Chương 4 cuốn Luận văn ĐATN.
 
 ### [ ] Mốc M7: Tích Hợp Toàn Diện Thực Địa & Benchmark Sim-to-Real
 ### [ ] Mốc M8: Đóng Gói Hồ Sơ & Luận Văn ĐATN
