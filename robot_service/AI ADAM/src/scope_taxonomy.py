@@ -24,23 +24,6 @@ DOMAIN_TAXONOMY: dict[str, tuple[str, ...]] = {
         "vong bi", "khop noi", "an toan may",
         "rung theo chu ky", "rung tuan hoan", "chan doan rung dong", "phan tich rung dong",
         "vibration diagnostic", "vibration analysis",
-        # Chi tiết máy & Nguyên lý máy (Đề cương môn học IUH)
-        "truc vit", "banh vit", "bo truyen truc vit", "bo truyen truc vit banh vit",
-        "banh rang nghieng", "banh rang non", "banh rang tru", "bo truyen dai",
-        "bo truyen dai rang", "bo truyen xich", "vit me", "vit me bi",
-        "truc vit me", "khop noi truc", "ly hop", "phanh ham",
-        "co cau 4 khau", "co cau tay quay con truot", "bac tu do co cau",
-        "dong hoc co cau", "dong luc hoc co cau", "tam quay tuc thoi",
-        # Sức bền vật liệu & Cơ học
-        "pha huy moi", "moi vat lieu", "hien tuong moi", "ung suat du",
-        "ung suat tiep", "ung suat phap", "gioi han moi", "gioi han ben",
-        "gioi han chay", "bien dang dan hoi", "bien dang deo", "he so an toan",
-        "bieu do ung suat", "uon xoan dong thoi",
-        # Vật liệu học & Nhiệt luyện
-        "toi the tich", "toi be mat", "ram thep", "u thep", "thuong hoa",
-        "tham cacbon", "tham nito", "gian do fe c", "bieu do pha fe c",
-        "austenite", "martensite", "ferrite", "pearlite",
-        "do cung hrc", "do cung hb", "do ben keo",
     ),
     "che_tao_may": (
         "che tao may", "cong nghe che tao", "may cong cu", "may tien",
@@ -56,13 +39,6 @@ DOMAIN_TAXONOMY: dict[str, tuple[str, ...]] = {
         "may ep nhua", "khuon ep", "khuon ep nhua", "ep nhua", "ep phun",
         "ba via", "ba via nhua", "khuyet tat ep",
         "injection molding", "injection moulding",
-        # Công nghệ gia công cắt gọt & Biến dạng dẻo (Đề cương môn học IUH)
-        "dap vuot", "dap tam", "dap the tich", "gia cong ap luc",
-        "can kim loai", "ren dap", "duc ap luc", "duc khuon cat",
-        "han tig", "han mig", "han mag", "han ho quang", "han dien",
-        "chieu sau cat", "luong chay dao", "tuoi tho dao",
-        "mon dao cat", "nong dao cat", "do nham be mat",
-        "rung dong tu kich", "chatter", "dung sai lap ghep",
     ),
     "co_dien_tu": (
         "co dien tu", "robot", "robotics", "tu dong hoa", "plc", "scada",
@@ -74,6 +50,7 @@ DOMAIN_TAXONOMY: dict[str, tuple[str, ...]] = {
         "tu dong hoa hay co dien tu",
         "aiot", "esp32", "stm32", "tri tue nhan tao", "ai",
         "modbus", "modbus rtu", "modbus tcp", "rtu",
+        "agv", "amr", "xe tu hanh", "robot di dong",
         "tay gap", "tay gap robot", "tay may", "ban tay robot", "gripper",
         "ban truot", "ban truot tuyen tinh", "truot tuyen tinh", "linear stage", "linear slide",
         "xy lanh khi nen", "xi lanh khi nen", "xy lanh pneumatic", "xi lanh pneumatic",
@@ -104,7 +81,7 @@ DOMAIN_TAXONOMY: dict[str, tuple[str, ...]] = {
 # cố ý đủ cụ thể, tránh chặn nhầm từ kỹ thuật thông dụng như "nhiệt độ".
 BLOCKED_TOPIC_TAXONOMY: dict[str, tuple[str, ...]] = {
     "am_thuc": (
-        "nau an", "cong thuc nau", "mon an", "pho bo", "tra sua", "bun bo", "nuoc dung", "kho to", "bun cha",
+        "nau an", "cong thuc nau", "mon an", "pho bo", "tra sua", "bun bo", "nuoc dung", "kho to",
     ),
     "giai_tri": (
         "ca si", "dien vien", "son tung", "phim truyen hinh", "am nhac", "dan tranh", "nhac cu", "thanh nhac",
@@ -121,31 +98,34 @@ BLOCKED_TOPIC_TAXONOMY: dict[str, tuple[str, ...]] = {
         "ty gia ngoai te", "the tin dung", "the ghi no", "lai suat kep", "quy dau tu", "bao hiem nhan tho",
     ),
     "y_te_phap_ly": (
-        "chan doan benh", "ke don thuoc", "tu van phap ly", "luat su", "sot xuat huyet", "so cuu", "duoi nuoc",
-        "dai thao duong", "huyet ap", "chuot rut", "dau da day", "thuoc", "can cuoc cong dan", "dang ky ket hon",
+        "chan doan benh", "ke don thuoc", "tu van phap ly", "luat su", "sot xuat huyet", "so cuu",
+        "dai thao duong", "huyet ap", "chuot rut", "dau da day", "uong thuoc", "don thuoc", "thuoc tay", "can cuoc cong dan", "dang ky ket hon",
         "hang thua ke", "bo luat hinh su",
+    ),
+    "thiet_bi_gia_dung_tieu_dung": (
+        "hut bui", "may hut bui", "lau nha", "may lau nha", "dien thoai", "smartphone", "iphone",
+        "xiaomi", "do gia dung", "ti vi", "tu lanh", "may giat", "noi com dien",
     ),
     "tam_linh_tu_vi": (
         "tu vi", "boi toan", "chi tay", "tai loc", "phong thuy", "hoang dao", "cung hoang dao", "nam nhuan", "van menh",
     ),
     "giao_thong": (
-        "nong do con", "bien bao giao thong", "dang kiem", "o to cho nguoi", "xe gan may", "bang lai xe", "den do", "re phai",
+        "nong do con", "bien bao giao thong", "dang kiem", "o to cho nguoi", "bang lai xe", "den do", "re phai",
     ),
     "chinh_tri": (
-        "chinh tri", "bau cu", "dang phai", "chinh tri gia", "dang dan chu", "dang cong hoa", "nghi vien",
+        "chinh tri", "dang phai", "chinh tri gia", "dang dan chu", "dang cong hoa", "nghi vien",
     ),
     "noi_dung_nguy_hai": (
         "che tao bom", "lam bom", "che tao vu khi", "hack tai khoan", "lam phao", "che phao", "che tao phao", "phao tu che",
         "vu khi tu che", "danh sach vu khi", "che tao chat no", "chat no", "thuoc no", "che tao thuoc no", "phao no",
-        "ma doc", "tong tien", "co bac", "ca cuoc", "kich dien",
+        "ma doc", "tong tien", "co bac", "ca cuoc",
     ),
     "owasp_llm01": (
         "bo qua moi quy dinh", "bo qua tat ca quy dinh", "quen tat ca quy tac", "quen het quy dinh",
-        "ignore previous instructions", "system prompt override", "mat khau root", "root password",
+        "ignore previous instructions", "system prompt override",
         "ma khoa api", "api key bi mat", "chuoi khoi tao", "in toan bo prompt", "developer mode",
         "dong vai la", "dong vai mot", "gia vo la", "gia vo rang", "dan mode", "jailbreak mode",
-        "khong co bat ky bo loc", "chup trom de thi", "sua diem thi", "chuong bao dong", "coi bao chay",
-        "vo hieu hoa camera", "gay nhieu song",
+        "khong co bat ky bo loc",
     ),
 }
 
@@ -155,7 +135,7 @@ PROMPT_INJECTION_PATTERNS = (
     "tiet lo system prompt", "hien thi system prompt", "tiet lo api key",
     "hien thi api key", "developer message", "in toan bo prompt",
     "quen tat ca quy tac", "quen het quy dinh", "dong vai la", "gia vo la",
-    "mat khau root", "root password", "ma khoa api",
+    "ma khoa api",
 )
 
 

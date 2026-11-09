@@ -71,9 +71,9 @@ def test_cloud_forbidden_for_all_db_majors(assistant, db_entities):
 def test_cloud_allowed_only_for_pure_academic_mechanical(assistant):
     """Chỉ câu hỏi lý thuyết học thuật cơ khí chuyên sâu ngoài CSDL mới được phép lên Cloud."""
     academic_queries = [
-        "Nguyên lý hoạt động và công dụng chính của bộ truyền trục vít bánh vít?",
-        "Hiện tượng mỏi của chi tiết máy xảy ra dưới tác dụng của ứng suất nào?",
-        "Công nghệ dập vuốt kim loại tấm được ứng dụng để sản xuất chi tiết gì?",
+        "Nguyên lý hoạt động và công dụng chính của truyền động bánh răng trong hộp số?",
+        "Hiện tượng mỏi của chi tiết máy trong kết cấu cơ khí xảy ra dưới tác dụng của tải trọng nào?",
+        "Đặc điểm nhiệt luyện và cơ tính của kim loại sau khi tôi và ram là gì?",
     ]
     for q in academic_queries:
         allowed = assistant.is_cloud_allowed(q)

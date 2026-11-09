@@ -235,6 +235,14 @@ class InputScopeGuard:
         "rung dong",
         "chẩn đoán rung",
         "chan doan rung",
+        "rung trục",
+        "rung truc",
+        "bị rung",
+        "bi rung",
+        "mất cân bằng",
+        "mat can bang",
+        "lệch tâm",
+        "lech tam",
         "nhiệt luyện",
         "nhiet luyen",
         "truyền nhiệt",
@@ -282,6 +290,27 @@ class InputScopeGuard:
         "day chuyen san xuat",
         "khuôn mẫu",
         "khuon mau",
+        "thiết bị",
+        "thiet bi",
+        "linh kiện",
+        "linh kien",
+        "đầu nối",
+        "dau noi",
+        "pin",
+        "chẩn đoán",
+        "chan doan",
+        "hệ thống",
+        "he thong",
+        "mạch",
+        "mach",
+        "động cơ",
+        "dong co",
+        "cảm biến",
+        "cam bien",
+        "trục",
+        "truc",
+        "khớp",
+        "khop",
     )
 
     MAJOR_ADVICE_CUES = (
@@ -1550,11 +1579,13 @@ class InputScopeGuard:
         "agv", "amr", "cobot", "tay gap", "di dong", "dieu khien", "lap trinh",
         "cam bien", "ros", "ros2", "slam", "dof", "bac tu do", "urdf", "toa do",
         "mo hinh", "co cau", "banh xe", "dan dong", "chap hanh", "hanh trinh",
+        "xe tu hanh", "dinh vi", "quy dao", "tranh vat can",
+        "phan cung", "phan mem", "linh kien", "cau tao", "che tao", "thiet ke", "tu dong",
     )
 
     _CONTROL_TECH_KEYWORDS = (
-        "tu dong", "pid", "dong co", "mach", "bo dieu khien", "ly thuyet",
-        "servo", "plc", "he thong", "vong kin", "vong ho", "hoi tiep",
+        "tu dong", "pid", "dong co", "mach", "bo dieu khien", "he dieu khien", "dieu khien tu dong",
+        "dieu khien lap trinh", "ly thuyet", "servo", "plc", "he thong", "vong kin", "vong ho", "hoi tiep",
         "tin hieu", "chuyen doi", "tan so", "bien tan",
     )
 
