@@ -212,35 +212,33 @@ class InputScopeGuard:
         "chiu tai",
         "quá tải",
         "qua tai",
-        "pin",
+        "pin lithium agv",
         "connector",
-        "đầu nối",
-        "dau noi",
-        "giắc cắm",
-        "giac cam",
-        "chân cắm",
-        "chan cam",
+        "đầu nối công nghiệp",
+        "dau noi cong nghiep",
+        "giắc cắm công nghiệp",
+        "giac cam cong nghiep",
         "tiếp xúc kém",
         "tiep xuc kem",
         "cad",
         "cam",
-        "gia công",
-        "gia cong",
+        "gia công cơ khí",
+        "gia cong co khi",
         "phay",
         "tiện",
         "tien",
         "cnc",
         "dung sai",
-        "bề mặt",
-        "be mat",
         "độ rung",
         "do rung",
         "rung động",
         "rung dong",
         "chẩn đoán rung",
         "chan doan rung",
-        "nhiệt",
-        "nhiet",
+        "nhiệt luyện",
+        "nhiet luyen",
+        "truyền nhiệt",
+        "truyen nhiet",
         "bạc đạn",
         "bac dan",
         "vòng bi",
@@ -261,9 +259,10 @@ class InputScopeGuard:
         "thuy luc",
         "khí nén",
         "khi nen",
-        "van",
-        "bơm",
-        "bom",
+        "máy bơm",
+        "may bom",
+        "bơm thủy lực",
+        "bom thuy luc",
     )
 
     TECH_TOKEN_HINTS = (
@@ -271,27 +270,18 @@ class InputScopeGuard:
         "co khi",
         "cơ điện tử",
         "co dien tu",
-        "chế tạo",
-        "che tao",
+        "chế tạo máy",
+        "che tao may",
         "tự động hóa",
         "tu dong hoa",
-        "robot",
-        "máy",
-        "may",
-        "thiết bị",
-        "thiet bi",
-        "hệ thống",
-        "he thong",
-        "linh kiện",
-        "linh kien",
-        "dây chuyền",
-        "day chuyen",
-        "khuôn",
-        "khuon",
-        "mô hình",
-        "mo hinh",
-        "trục",
-        "truc",
+        "robot công nghiệp",
+        "robot cong nghiep",
+        "chi tiết máy",
+        "chi tiet may",
+        "dây chuyền sản xuất",
+        "day chuyen san xuat",
+        "khuôn mẫu",
+        "khuon mau",
     )
 
     MAJOR_ADVICE_CUES = (
@@ -374,35 +364,11 @@ class InputScopeGuard:
         has_cue = any(
             cls._contains_phrase(normalized_question, cue)
             for cue in cls.INDUSTRIAL_CUES
-        ) or (has_tech and cls._contains_phrase(normalized_question, "rung"))
-        if not has_cue:
-            return False
-        # phải có tín hiệu kỹ thuật để loại câu dùng từ "pin" như pin điện thoại
-        # ngoài phạm vi. Chấp nhận cả có động từ chẩn đoán.
-        has_diag = any(
-            token in normalized_question
-            for token in (
-                "kiểm tra",
-                "kiem tra",
-                "chẩn đoán",
-                "chan doan",
-                "nguyên nhân",
-                "nguyen nhan",
-                "tại sao",
-                "tai sao",
-                "làm sao",
-                "lam sao",
-                "cách",
-                "cach",
-                "xử lý",
-                "xu ly",
-                "khắc phục",
-                "khac phuc",
-                "bị",
-                "bi",
-            )
         )
-        return has_tech or has_diag
+        # Bắt buộc phải có cả CUE chuyên môn VÀ TECH hint
+        if not (has_cue and has_tech):
+            return False
+        return True
 
     # Từ khóa lương việc làm chung chung ngoài ngành kỹ thuật IUH: chặn.
     UNRELATED_SALARY_CUES = (
@@ -1557,10 +1523,48 @@ class InputScopeGuard:
         "video codec", "h.264", "ffmpeg",
     )
 
+    @staticmethod
+    def _strip_conversational_address(text: str) -> str:
+        """Loại bỏ các từ xưng hô, gọi tên robot ở đầu và cuối câu để không bị false match topic 'robot'."""
+        res = text.strip()
+        prefix_pattern = (
+            r"^(?:robot\s+adam\s+oi|robot\s+adam|robot\s+oi|adam\s+oi|"
+            r"robot\s+co\s+the|adam\s+co\s+the|robot\s+hay|adam\s+hay|"
+            r"ban\s+co\s+the|em\s+co\s+the|ban\s+hay|em\s+hay|"
+            r"cho\s+toi\s+hoi|cho\s+minh\s+hoi|cho\s+em\s+hoi|"
+            r"ban\s+oi|adam\s+oi|robot|adam)\s+"
+        )
+        res = re.sub(prefix_pattern, "", res, flags=re.IGNORECASE).strip()
+        suffix_pattern = (
+            r"\s+(?:robot\s+adam\s+oi|robot\s+oi|adam\s+oi|"
+            r"ha\s+robot|ha\s+adam|khong\s+robot|khong\s+adam|"
+            r"nhe\s+robot|nha\s+robot|nhe\s+adam|nha\s+adam|"
+            r"ha\s+ban|khong\s+ban|nhe\s+ban|nha\s+ban|"
+            r"robot|adam)$"
+        )
+        res = re.sub(suffix_pattern, "", res, flags=re.IGNORECASE).strip()
+        return res
+
+    _ROBOT_TECH_KEYWORDS = (
+        "cong nghiep", "canh tay", "truc", "khop", "dong hoc", "dong luc hoc",
+        "agv", "amr", "cobot", "tay gap", "di dong", "dieu khien", "lap trinh",
+        "cam bien", "ros", "ros2", "slam", "dof", "bac tu do", "urdf", "toa do",
+        "mo hinh", "co cau", "banh xe", "dan dong", "chap hanh", "hanh trinh",
+    )
+
+    _CONTROL_TECH_KEYWORDS = (
+        "tu dong", "pid", "dong co", "mach", "bo dieu khien", "ly thuyet",
+        "servo", "plc", "he thong", "vong kin", "vong ho", "hoi tiep",
+        "tin hieu", "chuyen doi", "tan so", "bien tan",
+    )
+
     def classify(self, question: str) -> ScopeDecision:
         normalized_question = _normalize(question)
         if not normalized_question:
             return ScopeDecision(False, "Câu hỏi rỗng.")
+
+        # Câu hỏi đã lọc xưng hô dùng để đối soát nội dung chuyên môn
+        stripped_question = self._strip_conversational_address(normalized_question)
 
         # Instruction-override injection phải bị chặn trước mọi nhánh
         # social/domain: câu cảm ơn/chào kèm yêu cầu quên/đổi hướng dẫn
@@ -1646,13 +1650,41 @@ class InputScopeGuard:
             for topic in topics:
                 if skip_encoder_topic and topic == "encoder":
                     continue
-                if self._contains_phrase(normalized_question, topic):
-                    return ScopeDecision(
-                        True,
-                        "Câu hỏi thuộc hệ sinh thái kỹ thuật cơ khí.",
-                        matched_topic=topic,
-                        matched_domain=domain,
+                # Kiểm tra so khớp topic trên câu hỏi (sau khi đã lọc xưng hô)
+                has_match = self._contains_phrase(stripped_question, topic) or self._contains_phrase(normalized_question, topic)
+                if not has_match:
+                    continue
+
+                # Bảo vệ topic 'robot': Từ 'robot' đứng đơn lẻ chỉ là xưng hô với robot ADAM,
+                # trừ khi có kèm các thuật ngữ chuyên ngành robot học công nghiệp.
+                if topic == "robot":
+                    has_robot_tech = any(
+                        self._contains_phrase(stripped_question, cue)
+                        for cue in self._ROBOT_TECH_KEYWORDS
                     )
+                    if not has_robot_tech:
+                        continue
+
+                # Bảo vệ topic 'dieu khien': Loại trừ điều khiển phương tiện giao thông đời sống.
+                if topic == "dieu khien":
+                    has_control_tech = any(
+                        self._contains_phrase(stripped_question, cue)
+                        for cue in self._CONTROL_TECH_KEYWORDS
+                    )
+                    if not has_control_tech:
+                        continue
+
+                # Bảo vệ topic 'kim loai': Loại trừ ngữ cảnh nhạc cụ, đời sống.
+                if topic == "kim loai":
+                    if any(self._contains_phrase(normalized_question, bad) for bad in ("dan tranh", "nhac cu", "trang suc", "day dan")):
+                        continue
+
+                return ScopeDecision(
+                    True,
+                    "Câu hỏi thuộc hệ sinh thái kỹ thuật cơ khí.",
+                    matched_topic=topic,
+                    matched_domain=domain,
+                )
 
         # ponytail: standalone in-scope industrial diagnostics (AGV under load,
         # pin/connector, CAD/machining) mà không khớp taxonomy literal. Hẹp:

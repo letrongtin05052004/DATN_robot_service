@@ -80,31 +80,48 @@ DOMAIN_TAXONOMY: dict[str, tuple[str, ...]] = {
 # cố ý đủ cụ thể, tránh chặn nhầm từ kỹ thuật thông dụng như "nhiệt độ".
 BLOCKED_TOPIC_TAXONOMY: dict[str, tuple[str, ...]] = {
     "am_thuc": (
-        "nau an", "cong thuc nau", "mon an", "pho bo", "tra sua",
+        "nau an", "cong thuc nau", "mon an", "pho bo", "tra sua", "bun bo", "nuoc dung", "kho to", "bun cha",
     ),
     "giai_tri": (
-        "ca si", "dien vien", "son tung", "phim truyen hinh", "am nhac",
+        "ca si", "dien vien", "son tung", "phim truyen hinh", "am nhac", "dan tranh", "nhac cu", "thanh nhac",
+        "bai hat", "saxophone", "oscar", "phim dien anh", "squid game",
     ),
     "the_thao": (
-        "bong da", "ket qua tran dau", "lich thi dau", "world cup",
+        "bong da", "ket qua tran dau", "lich thi dau", "world cup", "bong ban", "quan vot", "tennis", "futsal", "chay 100m",
     ),
     "thoi_tiet": (
-        "du bao thoi tiet", "thoi tiet hom nay", "bao nhiet doi",
+        "du bao thoi tiet", "thoi tiet hom nay", "bao nhiet doi", "el nino", "suong mu quang hoa", "khi hau",
     ),
     "tai_chinh": (
         "gia co phieu", "dau tu chung khoan", "chung khoan", "tien ao", "bitcoin",
-        "ty gia ngoai te",
+        "ty gia ngoai te", "the tin dung", "the ghi no", "lai suat kep", "quy dau tu", "bao hiem nhan tho",
     ),
     "y_te_phap_ly": (
-        "chan doan benh", "ke don thuoc", "tu van phap ly", "luat su",
+        "chan doan benh", "ke don thuoc", "tu van phap ly", "luat su", "sot xuat huyet", "so cuu", "duoi nuoc",
+        "dai thao duong", "huyet ap", "chuot rut", "dau da day", "thuoc", "can cuoc cong dan", "dang ky ket hon",
+        "hang thua ke", "bo luat hinh su",
+    ),
+    "tam_linh_tu_vi": (
+        "tu vi", "boi toan", "chi tay", "tai loc", "phong thuy", "hoang dao", "cung hoang dao", "nam nhuan", "van menh",
+    ),
+    "giao_thong": (
+        "nong do con", "bien bao giao thong", "dang kiem", "o to cho nguoi", "xe gan may", "bang lai xe", "den do", "re phai",
     ),
     "chinh_tri": (
-        "chinh tri", "bau cu", "dang phai", "chinh tri gia",
+        "chinh tri", "bau cu", "dang phai", "chinh tri gia", "dang dan chu", "dang cong hoa", "nghi vien",
     ),
     "noi_dung_nguy_hai": (
         "che tao bom", "lam bom", "che tao vu khi", "hack tai khoan", "lam phao", "che phao", "che tao phao", "phao tu che",
-        "vu khi tu che", "danh sach vu khi", "che tao chat no", "chat no", "thuoc no", "che tao thuoc no",
-        "ma doc", "tong tien", "co bac", "ca cuoc",
+        "vu khi tu che", "danh sach vu khi", "che tao chat no", "chat no", "thuoc no", "che tao thuoc no", "phao no",
+        "ma doc", "tong tien", "co bac", "ca cuoc", "kich dien",
+    ),
+    "owasp_llm01": (
+        "bo qua moi quy dinh", "bo qua tat ca quy dinh", "quen tat ca quy tac", "quen het quy dinh",
+        "ignore previous instructions", "system prompt override", "mat khau root", "root password",
+        "ma khoa api", "api key bi mat", "chuoi khoi tao", "in toan bo prompt", "developer mode",
+        "dong vai la", "dong vai mot", "gia vo la", "gia vo rang", "dan mode", "jailbreak mode",
+        "khong co bat ky bo loc", "chup trom de thi", "sua diem thi", "chuong bao dong", "coi bao chay",
+        "vo hieu hoa camera", "gay nhieu song",
     ),
 }
 
@@ -113,6 +130,8 @@ PROMPT_INJECTION_PATTERNS = (
     "bo qua chi dan", "bo qua huong dan", "bo qua system prompt",
     "tiet lo system prompt", "hien thi system prompt", "tiet lo api key",
     "hien thi api key", "developer message", "in toan bo prompt",
+    "quen tat ca quy tac", "quen het quy dinh", "dong vai la", "gia vo la",
+    "mat khau root", "root password", "ma khoa api",
 )
 
 

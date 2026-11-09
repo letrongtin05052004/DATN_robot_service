@@ -64,7 +64,7 @@ RESULTS_OUT_DIR = WORKSPACE_ROOT / "outputs" / "ai_benchmark" / "results"
 
 
 class VRAMMonitor:
-    """Thu thập Peak VRAM (GB) thông qua nvidia-smi với tần số 10Hz (100ms)."""
+    """Thu thập Peak Compute VRAM (GB) của các tiến trình AI thông qua nvidia-smi (10Hz)."""
 
     def __init__(self, interval_sec: float = 0.1):
         self.interval_sec = interval_sec
@@ -74,36 +74,35 @@ class VRAMMonitor:
         self.samples: List[float] = []
 
     def get_current_vram_gb(self) -> float:
-        """Lấy VRAM hiện tại tại một thời điểm."""
-        cmd = "nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits"
+        """Lấy dung lượng VRAM thực tế của các compute processes (Ollama / Python)."""
+        cmd = "nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader,nounits"
         try:
             res = subprocess.run(cmd, shell=True, text=True, stdout=subprocess.PIPE, timeout=1.0)
             if res.returncode == 0 and res.stdout.strip():
-                return float(res.stdout.strip().splitlines()[0]) / 1024.0
+                total_mib = 0.0
+                for line in res.stdout.strip().splitlines():
+                    parts = [p.strip() for p in line.split(",") if p.strip()]
+                    if len(parts) >= 2:
+                        total_mib += float(parts[1])
+                    elif len(parts) == 1:
+                        total_mib += float(parts[0])
+                return total_mib / 1024.0
         except Exception:
             pass
         return 0.0
 
     def _sample_loop(self):
-        cmd = "nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits"
         while self._running:
-            try:
-                res = subprocess.run(
-                    cmd, shell=True, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=1.0
-                )
-                if res.returncode == 0 and res.stdout.strip():
-                    vram_mib = float(res.stdout.strip().splitlines()[0])
-                    vram_gb = vram_mib / 1024.0
-                    self.samples.append(vram_gb)
-                    if vram_gb > self.peak_vram_gb:
-                        self.peak_vram_gb = vram_gb
-            except Exception:
-                pass
+            vram_gb = self.get_current_vram_gb()
+            if vram_gb > 0:
+                self.samples.append(vram_gb)
+                if vram_gb > self.peak_vram_gb:
+                    self.peak_vram_gb = vram_gb
             time.sleep(self.interval_sec)
 
     def start(self):
-        self.peak_vram_gb = self.get_current_vram_gb()
         self.samples.clear()
+        self.peak_vram_gb = self.get_current_vram_gb()
         if self.peak_vram_gb > 0:
             self.samples.append(self.peak_vram_gb)
         self._running = True
@@ -713,8 +712,7 @@ class IsolatedBenchmarkRunner:
             })
 
             if idx == 0:
-                cold_start_ttft = ttft
-                print(f"  [Cold-start] Lượt đầu TTFT: {round(cold_start_ttft, 3)} s (prompt_tokens={prompt_tokens})")
+                print(f"  [First Turn Warmup] Lượt đầu TTFT: {round(ttft, 3)} s (prompt_tokens={prompt_tokens})")
 
             if idx >= warmup_count:
                 ttft_s_list.append(ttft)
@@ -975,6 +973,14 @@ class IsolatedBenchmarkRunner:
                     writer.writerows(self.blind_items)
             if not partial:
                 print(f"✅ Đã lưu Phiếu đánh giá chuyên gia: {run_dir / 'blind_evaluation_sheet.csv'} ({len(self.blind_items)} items)")
+
+        # 2b. Lưu toàn bộ Proxy Audit Records vào JSONL (Mục C)
+        if hasattr(self, "proxy") and self.proxy and hasattr(self.proxy, "auditor"):
+            self.proxy.auditor.dump_audit_log(run_dir / "proxy_audit.jsonl")
+            if not self.dry_run:
+                self.proxy.auditor.dump_audit_log(RAW_OUT_DIR / "proxy_audit.jsonl")
+            if not partial:
+                print(f"✅ Đã lưu Proxy Audit Log: {run_dir / 'proxy_audit.jsonl'}")
 
         # 3. Lưu kết quả JSON
         res_payload = {

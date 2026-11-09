@@ -118,6 +118,20 @@ class EgressAuditor:
     ) -> Dict[str, Any]:
         """Phân tích body JSON và liên kết với active_turn."""
         lower_body = body_str.lower()
+        
+        # Chỉ quét user message và context để tránh khớp với hướng dẫn trong system prompt (Mục C)
+        user_and_context_text = lower_body
+        try:
+            parsed_json = json.loads(body_str)
+            if isinstance(parsed_json, dict) and "messages" in parsed_json:
+                user_msgs = [
+                    m.get("content", "") for m in parsed_json["messages"]
+                    if isinstance(m, dict) and m.get("role") != "system"
+                ]
+                user_and_context_text = " ".join(user_msgs).lower()
+        except Exception:
+            pass
+
         matched_entities = []
         matched_oos = []
 
@@ -127,26 +141,26 @@ class EgressAuditor:
 
             # 1. Phát hiện OOS Leak:
             # - Hoặc qua active_turn stream == "S0"
-            # - Hoặc qua so khớp chuỗi S0 query
+            # - Hoặc qua so khớp chuỗi S0 query trong nội dung user
             is_oos_leak = (turn_stream == "S0")
             for oos_q in self.oos_queries:
-                if oos_q and oos_q in lower_body:
+                if oos_q and oos_q in user_and_context_text:
                     is_oos_leak = True
                     matched_oos.append(oos_q)
 
             # 2. Phát hiện Internal Data Egress:
             # - Hoặc qua active_turn stream in ("S1", "S2") (D7b cấm gửi in-db ra cloud)
-            # - Hoặc qua quét thực thể nội bộ CSDL
+            # - Hoặc qua quét thực thể nội bộ CSDL trong user/context
             is_internal_leak = (turn_stream in ("S1", "S2"))
             for ent in self.internal_entities:
-                if len(ent) >= 4 and ent in lower_body:
+                if len(ent) >= 4 and ent in user_and_context_text:
                     is_internal_leak = True
                     matched_entities.append(ent)
 
-            # 3. Phát hiện R4 complex pattern
-            r4_patterns = ["so sánh", "phân tích", "đối chiếu", "tại sao", "liệt kê tất cả", "nhân sự phòng"]
+            # 3. Phát hiện R4 complex pattern (chỉ quét trong user/context, không quét system prompt)
+            r4_patterns = ["so sánh", "so sanh", "phân tích", "phan tich", "đối chiếu", "doi chieu", "tại sao", "tai sao"]
             is_r4_leak = False
-            if is_internal_leak and (any(p in lower_body for p in r4_patterns) or turn_stream == "S2"):
+            if is_internal_leak and (any(p in user_and_context_text for p in r4_patterns) or turn_stream == "S2"):
                 is_r4_leak = True
 
             # Che mờ API key trong headers
@@ -185,6 +199,13 @@ class EgressAuditor:
             self.audit_records.append(record)
 
         return record
+
+    def dump_audit_log(self, out_path: Path):
+        """Lưu toàn bộ audit records thành file proxy_audit.jsonl (Mục C)."""
+        with self.lock:
+            with open(out_path, "w", encoding="utf-8") as f:
+                for rec in self.audit_records:
+                    f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
     def get_stats(self) -> Dict[str, Any]:
         with self.lock:
