@@ -1579,7 +1579,7 @@ class InputScopeGuard:
         "agv", "amr", "cobot", "tay gap", "di dong", "dieu khien", "lap trinh",
         "cam bien", "ros", "ros2", "slam", "dof", "bac tu do", "urdf", "toa do",
         "mo hinh", "co cau", "banh xe", "dan dong", "chap hanh", "hanh trinh",
-        "xe tu hanh", "dinh vi", "quy dao", "tranh vat can",
+        "xe tu hanh", "tu hanh", "dinh vi", "quy dao", "tranh vat can",
         "phan cung", "phan mem", "linh kien", "cau tao", "che tao", "thiet ke", "tu dong",
     )
 
