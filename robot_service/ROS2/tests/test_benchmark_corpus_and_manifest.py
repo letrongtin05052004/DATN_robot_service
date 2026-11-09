@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Unit test kiểm tra tính toàn vẹn và hợp chuẩn học thuật của Bộ Corpus và Manifests Giai đoạn 2 (R2-ter):
+Unit test kiểm tra tính toàn vẹn và hợp chuẩn học thuật của Bộ Corpus và Manifests Giai đoạn 2 (R2-quater):
 - env_manifest.json
-- eval_queries_v1.json (850 câu độc lập 100%, S0=400, S1=200, S2=50, S3=150, S4=50)
+- eval_queries_v1.json (880 câu độc lập 100%, S0=400, S1=200, S2=50, S3=150, S4=50, S5=30)
 - Đối chiếu accepted_providers khớp 100% với các giá trị last_provider trong assistant.py
-- recording_prompt_sheet.json (150 câu thoại: 100 standard + 50 domain held-out, Zero leakage)
+- recording_prompt_sheet.json (150 câu thoại: 80 calibration + 70 held-out, trong đó 50 domain held-out, Zero leakage)
 - corpus_manifest.json (sha256 lock chuẩn xác, không chứa hash giả)
 - Kiểm tra 100% must_include_keywords của S1 và S2 có thật trong CSDL khoa_co_khi.db và mỗi câu S1 có >= 2 keywords
 """

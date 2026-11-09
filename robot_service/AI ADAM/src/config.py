@@ -7,8 +7,22 @@ try:
     _CONFIG_BASE_DIR = os.path.dirname(_CONFIG_SRC_DIR)
     load_dotenv(os.path.join(_CONFIG_BASE_DIR, ".env"), override=False)
 except ImportError:
-    # Hệ thống vẫn chạy bằng biến môi trường hệ điều hành nếu python-dotenv chưa có.
-    pass
+    # Tự động nạp .env nếu thư viện python-dotenv chưa cài đặt trên môi trường hệ thống
+    _CONFIG_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
+    _CONFIG_BASE_DIR = os.path.dirname(_CONFIG_SRC_DIR)
+    _env_file = os.path.join(_CONFIG_BASE_DIR, ".env")
+    if os.path.exists(_env_file):
+        try:
+            with open(_env_file, "r", encoding="utf-8") as _f:
+                for _line in _f:
+                    _line = _line.strip()
+                    if _line and not _line.startswith("#") and "=" in _line:
+                        _k, _v = _line.split("=", 1)
+                        _k = _k.strip()
+                        if _k not in os.environ:
+                            os.environ[_k] = _v.strip().strip("'\"")
+        except Exception:
+            pass
 
 
 def _env_bool(name, default=False):
