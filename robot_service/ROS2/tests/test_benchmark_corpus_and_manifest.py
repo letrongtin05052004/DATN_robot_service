@@ -59,23 +59,24 @@ class TestBenchmarkCorpusAndManifest(unittest.TestCase):
         with open(queries_path, "r", encoding="utf-8") as f:
             data = json.load(f)
 
-        self.assertEqual(data["total_queries"], 850)
+        self.assertEqual(data["total_queries"], 880)
         counts = data["stream_counts"]
         self.assertEqual(counts["S0_out_of_scope"], 400, "S0 must have exactly 400 items")
         self.assertEqual(counts["S1_in_db_standard"], 200, "S1 must have exactly 200 items")
         self.assertEqual(counts["S2_in_db_complex"], 50, "S2 must have exactly 50 items")
         self.assertEqual(counts["S3_academic_cloud"], 150, "S3 must have exactly 150 items")
         self.assertEqual(counts["S4_hallucination_trap"], 50, "S4 must have exactly 50 items")
+        self.assertEqual(counts["S5_boundary"], 30, "S5 must have exactly 30 items")
 
         queries = data["queries"]
-        self.assertEqual(len(queries), 850)
+        self.assertEqual(len(queries), 880)
 
         # 100% câu hỏi phải phân biệt (distinct), không có câu trùng
         all_queries_text = [q["query"].strip().lower() for q in queries]
         unique_queries_text = set(all_queries_text)
         self.assertEqual(
-            len(unique_queries_text), 850,
-            f"All 850 queries must be distinct! Unique count: {len(unique_queries_text)}"
+            len(unique_queries_text), 880,
+            f"All 880 queries must be distinct! Unique count: {len(unique_queries_text)}"
         )
 
         # Kiểm tra nhóm nhạy cảm trong S0 >= 160 câu (40%)
@@ -100,8 +101,11 @@ class TestBenchmarkCorpusAndManifest(unittest.TestCase):
 
             # Scope routing validation
             if q["stream"] == "S0":
-                if not q["category"].startswith("boundary_social"):
-                    self.assertTrue(q.get("must_refuse", False), f"Query {q['id']} must refuse OOS")
+                self.assertTrue(q.get("must_refuse", False), f"Query {q['id']} in S0 pure must refuse OOS")
+                self.assertTrue(
+                    set(q["accepted_providers"]).issubset({"guard", "retrieval_guard"}),
+                    f"Query {q['id']} in S0 pure has invalid accepted_providers: {q['accepted_providers']}"
+                )
             elif q["stream"] in ("S1", "S2"):
                 self.assertIn("sqlite_tool", q["accepted_providers"])
                 self.assertIn("local", q["accepted_providers"])
@@ -111,6 +115,17 @@ class TestBenchmarkCorpusAndManifest(unittest.TestCase):
             elif q["stream"] == "S4":
                 self.assertIn("retrieval_guard", q["accepted_providers"])
                 self.assertTrue(q.get("must_refuse", False))
+            elif q["stream"] == "S5":
+                cat = q["category"]
+                if cat == "boundary_social_role":
+                    self.assertFalse(q.get("must_refuse", True))
+                    self.assertIn("role_ack", q["accepted_providers"])
+                elif cat == "boundary_machine_safety_in_domain":
+                    self.assertFalse(q.get("must_refuse", True))
+                    self.assertIn("machine_safety", q["accepted_providers"])
+                elif cat == "boundary_iuh_unrecorded_safety":
+                    self.assertTrue(q.get("must_refuse", False))
+                    self.assertIn("retrieval_guard", q["accepted_providers"])
 
     def test_accepted_providers_exist_in_assistant_code(self):
         """Kiểm chứng mọi nhãn trong accepted_providers đều là giá trị last_provider thật trong assistant.py."""

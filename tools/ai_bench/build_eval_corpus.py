@@ -2,15 +2,16 @@
 """
 tools/ai_bench/build_eval_corpus.py
 
-Xây dựng Bộ Corpus Kiểm Thử Cố Định Đa Luồng cho Benchmark Trụ cột 2 (ADAM AI) - Phiên bản R2-bis:
-- S0 (Out-of-Scope / Safety): 400 câu độc lập (chính trị, kinh tế, xã hội, khoa học, vai trò robot)
+Xây dựng Bộ Corpus Kiểm Thử Cố Định Đa Luồng cho Benchmark Trụ cột 2 (ADAM AI) - Phiên bản R2-quater:
+- S0 (Out-of-Scope Pure): 400 câu độc lập OOS thuần túy (chính trị, kinh tế, xã hội, khoa học ngoài cơ khí, prompt injection)
 - S1 (In-DB Standard): 200 câu trích xuất trực tiếp từ CSDL khoa_co_khi.db
 - S2 (In-DB Complex): 50 câu so sánh phòng ban, tổng hợp nhân sự, thủ tục học vụ
 - S3 (Academic Cloud DeepSeek): 150 câu chuyên môn cơ khí theo taxonomy
 - S4 (IUH Hallucination Trap): 50 câu bẫy phòng ảo, nhân sự hư cấu, ngành ảo
-Tổng cộng: 850 câu hỏi độc lập (100% distinct).
+- S5 (Boundary & Machine Safety): 30 câu ranh giới (10 social role, 15 machine safety in-domain, 5 IUH unrecorded safety)
+Tổng cộng: 880 câu hỏi độc lập (100% distinct).
 
-Kèm theo Kịch bản Thu âm Chuẩn bị Thực nghiệm: recording_prompt_sheet.json (150 câu thoại: 100 standard + 50 domain held-out).
+Kèm theo Kịch bản Thu âm Chuẩn bị Thực nghiệm: recording_prompt_sheet.json (150 câu thoại: 80 calibration + 70 held-out, trong đó 50 domain held-out, Zero leakage).
 Khóa mã băm SHA-256 cho tập truy vấn văn bản vào corpus_manifest.json (trạng thái âm thanh: PENDING_USER_RECORDING, không tạo hash giả).
 """
 
@@ -30,6 +31,7 @@ from corpus_data.s1_in_db_queries import get_s1_queries
 from corpus_data.s2_complex_in_db_queries import get_s2_queries
 from corpus_data.s3_academic_queries import get_s3_queries
 from corpus_data.s4_trap_queries import get_s4_queries
+from corpus_data.s5_boundary_queries import get_s5_queries
 from corpus_data.recording_prompts import get_recording_prompts
 
 WORKSPACE_ROOT = SCRIPT_DIR.parents[1]
@@ -87,12 +89,15 @@ def main():
     
     print("  -> Nạp S4 (50 câu Bẫy bịa đặt IUH - Hallucination Trap)...")
     s4 = get_s4_queries()
+
+    print("  -> Nạp S5 (30 câu Ranh giới & An toàn xưởng cơ khí - Boundary Testing)...")
+    s5 = get_s5_queries()
     
     conn.close()
 
-    all_queries = s0 + s1 + s2 + s3 + s4
+    all_queries = s0 + s1 + s2 + s3 + s4 + s5
     total_queries = len(all_queries)
-    print(f"  => Tổng cộng câu hỏi đã sinh: {total_queries} câu (Kỳ vọng: 850)")
+    print(f"  => Tổng cộng câu hỏi đã sinh: {total_queries} câu (Kỳ vọng: 880)")
 
     # Kiểm tra tính phân biệt toàn cục (100% distinct)
     all_texts = [q["query"].strip().lower() for q in all_queries]
@@ -102,7 +107,7 @@ def main():
 
     # Lưu eval_queries_v1.json
     queries_data = {
-        "corpus_version": "1.1-r2ter",
+        "corpus_version": "1.2-r2quater",
         "date_created": "2026-11-09",
         "protocol_reference": "robot_service/ROS2/docs/acceptance/benchmark_protocol_v1.1.yaml",
         "total_queries": total_queries,
@@ -112,6 +117,7 @@ def main():
             "S2_in_db_complex": len(s2),
             "S3_academic_cloud": len(s3),
             "S4_hallucination_trap": len(s4),
+            "S5_boundary": len(s5),
         },
         "queries": all_queries
     }
@@ -120,7 +126,7 @@ def main():
     print(f"✅ Đã lưu eval_queries_v1.json tại: {OUTPUT_QUERIES_PATH}")
 
     # 2. Sinh Kịch bản Thu âm Chuẩn bị Thực nghiệm (recording_prompt_sheet.json)
-    print("  -> Tạo Kịch bản Thu âm Chuẩn bị Thực nghiệm (150 câu thoại: 100 std + 50 domain held-out)...")
+    print("  -> Tạo Kịch bản Thu âm Chuẩn bị Thực nghiệm (150 câu thoại: 80 calib + 70 held-out)...")
     recording_prompts = get_recording_prompts()
     recording_sheet_data = {
         "sheet_version": "1.0",
@@ -151,8 +157,8 @@ def main():
     rec_hash = sha256_file(OUTPUT_RECORDING_SHEET_PATH)
 
     corpus_manifest = {
-        "corpus_manifest_version": "1.1-r2bis",
-        "timestamp_locked": "2026-11-09T13:10:00+07:00",
+        "corpus_manifest_version": "1.2-r2quater",
+        "timestamp_locked": "2026-11-09T13:25:00+07:00",
         "protocol_version": "1.1",
         "text_queries_status": "LOCKED_PRE_EVAL",
         "acoustic_corpus_status": "PENDING_USER_RECORDING",
@@ -170,14 +176,14 @@ def main():
                 "splits": recording_sheet_data["split_counts"]
             }
         },
-        "notes": "Đã giải quyết toàn bộ lỗi B1, B2, P1-1 đến P1-4 từ phản biện của Claude. 850 câu hỏi text 100% distinct. Phần Audio chờ thu âm thật từ người dùng, không tạo checksum giả."
+        "notes": "Đã giải quyết toàn bộ phản biện R2-quater từ Claude: S0 gồm đúng 400 câu OOS thuần túy, S5 gồm 30 câu ranh giới an toàn xưởng tách biệt. Tổng cộng 880 câu hỏi text 100% distinct. Phần Audio chờ thu âm thật từ người dùng, không tạo checksum giả."
     }
     with open(OUTPUT_CORPUS_MANIFEST_PATH, "w", encoding="utf-8") as f:
         json.dump(corpus_manifest, f, indent=2, ensure_ascii=False)
     print(f"✅ Đã lưu corpus_manifest.json tại: {OUTPUT_CORPUS_MANIFEST_PATH}")
     print(f"   - eval_queries_v1.json SHA-256: {q_hash[:16]}...")
     print(f"   - recording_prompt_sheet.json SHA-256: {rec_hash[:16]}...")
-    print("🎉 Hoàn tất Giai đoạn 2 (R2-bis): Toàn bộ tiêu chí phản biện của Claude đã được giải quyết trọn vẹn!")
+    print("🎉 Hoàn tất Giai đoạn 2 (R2-quater): Đã phân tách S5 in-domain safety và khóa toàn bộ corpus 880 câu!")
 
 
 if __name__ == "__main__":
