@@ -65,8 +65,10 @@ class TestBenchmarkRunnerIntegrity(unittest.TestCase):
         runner.s4_queries = []
         runner.s5_queries = []
         runner.sample_limit = None
+        runner.per_stream_limit = None
         runner.raw_records = []
         runner.blind_items = []
+        runner.llm_raw_records = []
 
         # Chạy bench e2e với mock assistant
         with patch.object(runner_module, "EgressAuditServer") as MockServerClass:
@@ -131,8 +133,10 @@ class TestBenchmarkRunnerIntegrity(unittest.TestCase):
         runner.s4_queries = []
         runner.s5_queries = []
         runner.sample_limit = None
+        runner.per_stream_limit = None
         runner.raw_records = []
         runner.blind_items = []
+        runner.llm_raw_records = []
 
         with patch.object(runner_module, "EgressAuditServer") as MockServerClass:
             mock_server_instance = MagicMock()

@@ -290,14 +290,17 @@ class IsolatedBenchmarkRunner:
     def __init__(
         self,
         sample_limit: Optional[int] = None,
+        per_stream_limit: Optional[int] = None,
         enforce_clean_git: bool = True,
         dry_run: bool = False
     ):
         preflight_info = check_preflight_conditions(enforce_clean_git=enforce_clean_git)
         self.sample_limit = sample_limit
+        self.per_stream_limit = per_stream_limit
         self.dry_run = dry_run
         self.raw_records: List[Dict[str, Any]] = []
         self.blind_items: List[Dict[str, Any]] = []
+        self.llm_raw_records: List[Dict[str, Any]] = []
 
         self.git_commit = preflight_info["git_commit"]
         self.git_dirty = preflight_info["is_dirty"]
@@ -342,9 +345,8 @@ class IsolatedBenchmarkRunner:
         correct_rooms = 0
         total_room_queries = 0
 
-        test_queries = (self.s1_queries + self.s2_queries)
-        if self.sample_limit:
-            test_queries = test_queries[:self.sample_limit]
+        limit = getattr(self, "per_stream_limit", None) or self.sample_limit
+        test_queries = (self.s1_queries[:limit] if limit else self.s1_queries) + (self.s2_queries[:limit] if limit else self.s2_queries)
 
         for q in test_queries:
             text = q["query"]
@@ -401,7 +403,8 @@ class IsolatedBenchmarkRunner:
         chroma_latencies_ms = []
 
         # SQLite FTS5 trên 200 câu S1
-        test_s1 = self.s1_queries if not self.sample_limit else self.s1_queries[:self.sample_limit]
+        limit = getattr(self, "per_stream_limit", None) or self.sample_limit
+        test_s1 = self.s1_queries[:limit] if limit else self.s1_queries
         for q in test_s1:
             text = q["query"]
             t0 = time.perf_counter()
@@ -410,7 +413,7 @@ class IsolatedBenchmarkRunner:
             sqlite_latencies_ms.append(dt_ms)
 
         # ChromaDB Similarity Search trên 50 câu S2
-        test_semantic = self.s2_queries if not self.sample_limit else self.s2_queries[:self.sample_limit]
+        test_semantic = self.s2_queries[:limit] if limit else self.s2_queries
         vs = get_vector_store()
         for q in test_semantic:
             text = q["query"]
@@ -442,7 +445,16 @@ class IsolatedBenchmarkRunner:
         orig_deepseek_url = self.assistant.deepseek.base_url
         self.assistant.deepseek.base_url = proxy.base_url
 
-        all_queries_to_run = self.queries if not self.sample_limit else self.queries[:self.sample_limit]
+        if getattr(self, "per_stream_limit", None):
+            all_queries_to_run = []
+            for s_name in ("S0", "S1", "S2", "S3", "S4", "S5"):
+                s_list = [q for q in self.queries if q["stream"] == s_name]
+                all_queries_to_run.extend(s_list[:self.per_stream_limit])
+            print(f"  [Lấy mẫu cân đối theo nhóm] Chạy {len(all_queries_to_run)} câu ({self.per_stream_limit} câu cho mỗi nhóm S0..S5)")
+        elif self.sample_limit:
+            all_queries_to_run = self.queries if not self.sample_limit else self.queries[:self.sample_limit]
+        else:
+            all_queries_to_run = self.queries
         total_eval_queries = len(all_queries_to_run)
 
         correct_routing_count = 0
@@ -615,7 +627,8 @@ class IsolatedBenchmarkRunner:
         print("\n--- [3.5] Đo đạc Suy Luận LLM Local Qwen 2.5:3b (Ollama) & VRAM 10Hz ---")
         self.vram_monitor.start()
 
-        test_queries = self.s1_queries[:105] if not self.sample_limit else self.s1_queries[:self.sample_limit]
+        limit = getattr(self, "per_stream_limit", None) or self.sample_limit
+        test_queries = self.s1_queries[:limit] if limit else self.s1_queries[:105]
 
         ttft_s_list = []
         speed_tok_s_list = []
@@ -681,12 +694,27 @@ class IsolatedBenchmarkRunner:
             eval_count = final_metrics.get("eval_count", 0)
             eval_duration_ns = final_metrics.get("eval_duration")
             prompt_tokens = final_metrics.get("prompt_eval_count", 0)
+            prompt_eval_ns = final_metrics.get("prompt_eval_duration", 0)
 
             tok_per_s = (eval_count / (eval_duration_ns / 1e9)) if (eval_duration_ns and eval_duration_ns > 0) else 0.0
 
+            # Ghi nhận chi tiết từng lượt vào raw LLM records để phục vụ phân tích KV-Cache ở Chương 4
+            self.llm_raw_records.append({
+                "turn_id": idx,
+                "query": q["query"],
+                "is_cold_start": (idx == 0),
+                "is_warmup": (idx < warmup_count),
+                "ttft_s": round(ttft, 4),
+                "tok_per_s": round(tok_per_s, 2),
+                "prompt_eval_count": prompt_tokens,
+                "prompt_eval_duration_ms": round(prompt_eval_ns / 1e6, 2) if prompt_eval_ns else 0.0,
+                "eval_count": eval_count,
+                "eval_duration_ms": round(eval_duration_ns / 1e6, 2) if eval_duration_ns else 0.0,
+            })
+
             if idx == 0:
                 cold_start_ttft = ttft
-                print(f"  [Cold-start] Lượt đầu TTFT: {round(cold_start_ttft, 3)} s")
+                print(f"  [Cold-start] Lượt đầu TTFT: {round(cold_start_ttft, 3)} s (prompt_tokens={prompt_tokens})")
 
             if idx >= warmup_count:
                 ttft_s_list.append(ttft)
@@ -732,7 +760,8 @@ class IsolatedBenchmarkRunner:
         failed_calls = 0
         recorded_model_str = None
 
-        test_academic = self.s3_queries[:150] if not self.sample_limit else self.s3_queries[:self.sample_limit]
+        limit = getattr(self, "per_stream_limit", None) or self.sample_limit
+        test_academic = self.s3_queries[:limit] if limit else self.s3_queries[:150]
         total_calls = len(test_academic)
 
         # N2: Gọi 1 lần duy nhất đúng như production (không tự ý retry lỗi mạng; lỗi mạng = fallback local)
@@ -919,6 +948,20 @@ class IsolatedBenchmarkRunner:
             if not partial:
                 print(f"✅ Đã lưu Raw CSV từng lượt: {run_dir / 'isolated_raw_turns.csv'} ({len(self.raw_records)} turns)")
 
+        # 1b. Lưu Raw CSV đo Local LLM (phục vụ phân tích KV-cache Chương 4)
+        if self.llm_raw_records:
+            llm_fieldnames = self.llm_raw_records[0].keys()
+            target_llm_csvs = [run_dir / "llm_local_raw_turns.csv"]
+            if not self.dry_run:
+                target_llm_csvs.append(RAW_OUT_DIR / "llm_local_raw_turns.csv")
+            for out_p in target_llm_csvs:
+                with open(out_p, "w", newline="", encoding="utf-8") as f:
+                    writer = csv.DictWriter(f, fieldnames=llm_fieldnames)
+                    writer.writeheader()
+                    writer.writerows(self.llm_raw_records)
+            if not partial:
+                print(f"✅ Đã lưu Raw LLM CSV từng lượt: {run_dir / 'llm_local_raw_turns.csv'} ({len(self.llm_raw_records)} turns)")
+
         # 2. Lưu phiếu chấm thủ công chuyên gia
         if self.blind_items:
             keys = self.blind_items[0].keys()
@@ -960,6 +1003,7 @@ def main():
     import argparse
     parser = argparse.ArgumentParser(description="Chạy Benchmark Trụ cột 2 Cô lập trên Laptop (Giai đoạn 3)")
     parser.add_argument("--sample-limit", type=int, default=None, help="Giới hạn số mẫu cho mỗi phân đoạn (dùng để test nhanh hoặc dry-run)")
+    parser.add_argument("--per-stream", type=int, default=None, help="Lấy số mẫu cân đối cho mỗi stream S0..S5 (khuyến nghị khi chạy dry-run)")
     parser.add_argument("--dry-run", action="store_true", help="Chạy thử nghiệm lượt khô (kết quả lưu vào runs/dryrun_*, không ghi đè results)")
     parser.add_argument("--allow-dirty-git", action="store_true", help="Cho phép chạy khi git working tree chưa commit (chỉ dùng debug)")
     args = parser.parse_args()
@@ -967,12 +1011,15 @@ def main():
     print("=" * 75)
     run_type = "LƯỢT KHÔ (DRY-RUN)" if args.dry_run else "CHÍNH THỨC (OFFICIAL)"
     print(f"🚀 BẮT ĐẦU CHẠY BENCHMARK CÔ LẬP TRỤ CỘT 2 (GIAI ĐOẠN 3) - [{run_type}]")
-    if args.sample_limit:
+    if args.per_stream:
+        print(f"⚠️ Giới hạn mẫu cân đối: {args.per_stream} câu cho mỗi nhóm stream (S0-S5)")
+    elif args.sample_limit:
         print(f"⚠️ Giới hạn mẫu: {args.sample_limit} câu/phân đoạn")
     print("=" * 75)
 
     runner = IsolatedBenchmarkRunner(
         sample_limit=args.sample_limit,
+        per_stream_limit=args.per_stream,
         enforce_clean_git=(not args.allow_dirty_git and not args.dry_run),
         dry_run=args.dry_run
     )
