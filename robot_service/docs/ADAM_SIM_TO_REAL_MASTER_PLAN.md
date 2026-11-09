@@ -312,22 +312,22 @@ Mỗi chỉ số đều được gắn cổng nghiệm thu:
 |---|---|---|---|
 | **G1. Âm Học & VAD (Pi 5)** | **G1.1. False Trigger Rate khi chạy** | Tỷ lệ VAD bị kích hoạt giả do tiếng ồn rung động của động cơ và bánh lăn trên sàn gạch (đo trong 10 phút xe chạy liên tục không có người nói) | **`[S]`** $\le 2\%$ tổng thời gian chạy |
 | | **G1.2. Adaptive Noise Floor** | Khả năng tự động nâng ngưỡng RMS khi xe chuyển trạng thái: Đứng yên ($180\text{ RMS}$) $\rightarrow$ Lăn bánh ($280 - 320\text{ RMS}$) | **`[P]`** Biên độ headroom $\ge +10\text{ dB}$, Clipping $= 0.00\%$ |
-| | **G1.3. Silence Cutoff Latency** | Thời gian nhận diện người nói dứt câu để đóng gói gửi đi (Silence Timeout) | **`[P]`** $0.6\text{ s} - 0.9\text{ s}$ (không cắt cụt câu) |
+| | **G1.3. Silence Cutoff Latency** | Thời gian nhận diện người nói dứt câu để đóng gói gửi đi (Silence Timeout, chốt $1.5\text{ s} \pm 0.2\text{ s}$ theo `pause_threshold = 1.5s` để tránh cắt cụt câu dài tiếng Việt) | **`[P]`** $1.3\text{ s} - 1.7\text{ s}$ (chuẩn $1.5\text{ s}$) |
 | | **G1.4. Long Speech Split Rate** | Tỷ lệ câu nói dài bị ngắt đôi gây mất ngữ cảnh với trần `MAX_SPEECH_DURATION = 30s` | **`[P]`** $\le 1\%$ số lượt thoại |
-| **G2. Nhận Diện STT (Speech-to-Text)** | **G2.1. Cloud STT Latency** | Độ trễ từ khi gửi file WAV qua MQTT đến khi nhận về chuỗi văn bản từ Google Cloud Speech-to-Text | **`[P]`** $p_{95} \le 2.0\text{ s}$ |
+| **G2. Nhận Diện STT (Speech-to-Text)** | **G2.1. Cloud STT Latency** | Độ trễ từ khi gửi file WAV qua MQTT đến khi nhận về chuỗi văn bản từ Google Web Speech API (và Azure Fallback) | **`[P]`** $p_{95} \le 2.0\text{ s}$ |
 | | **G2.2. Standard Word Error (WER)** | Tỷ lệ sai số từ đối với các câu giao tiếp thông thường tiếng Việt | **`[P]`** $\text{WER} \le 5\%$ |
-| | **G2.3. Domain Technical WER** | Tỷ lệ nhận diện đúng các thuật ngữ kỹ thuật đặc thù (PLC, SCADA, X03.01A, ESP32, STM32, Cơ điện tử, Giáo vụ, ...) sau khi qua bộ từ điển chuẩn hóa `canonical_dictionary` | **`[P]`** Độ chính xác nhận diện $\ge 92\%$ ($\text{WER} \le 8\%$) |
-| | **G2.4. Offline STT Fallback** | Thời gian tự động chuyển sang mô hình STT Offline (Vosk / Whisper-tiny) khi mạng SIM 5G bị gián đoạn | **`[P]`** Chuyển mạch trong $\le 500\text{ ms}$ |
+| | **G2.3. Domain Technical WER** | Tỷ lệ nhận diện đúng các thuật ngữ kỹ thuật đặc thù (PLC, SCADA, X03.01A, ESP32, STM32, Cơ điện tử, Giáo vụ, ...) sau khi qua bộ từ điển chuẩn hóa `canonical_dictionary` (tập Held-out) | **`[P]`** Độ chính xác nhận diện $\ge 92\%$ ($\text{WER} \le 8\%$) |
+| | **G2.4. Offline STT Fallback** | Dự phòng STT Offline cục bộ (Hoãn sang M7 / Ghi nhận N/A) | **`[I]`** Hoãn M7 (N/A) |
 | **G3. Router Ý Định & Thực Thể** | **G3.1. Intent Routing Latency** | Thời gian phân loại ý định (Dẫn đường Navigation vs Hỏi đáp Tri thức vs Giao tiếp Xã hội) | **`[P]`** $\le 25\text{ ms}$ |
 | | **G3.2. Intent Routing Accuracy** | Tỷ lệ phân loại chính xác ý định người dùng trên tập test 200 câu hỏi mẫu | **`[P]`** $\ge 98\%$ |
 | | **G3.3. Room Entity Matching** | Tỷ lệ trích xuất đúng mã phòng và giảng viên phụ trách từ lời nói thông thường thông qua `RoomRegistry` | **`[P]`** $\ge 98\%$ |
 | **G4. Truy Xuất Tri Thức RAG** | **G4.1. SQLite Query Latency** | Thời gian truy vấn bảng `phong_ban`, `nhan_su` trong `khoa_co_khi.db` | **`[P]`** $\le 15\text{ ms}$ |
 | | **G4.2. ChromaDB Vector Latency** | Thời gian tìm kiếm ngữ nghĩa các văn bản quy chế đào tạo, môn học (top-k = 3 chunks) | **`[P]`** $\le 120\text{ ms}$ |
-| | **G4.3. 3-Layer Guard Precision** | Hiệu quả lọc của 3 lớp bảo vệ (`ScopeGuard`, `RetrievalGuard`, `OutputGuard`): Chặn triệt để câu hỏi ngoài lề và hiện tượng LLM bịa đặt thông tin (Hallucination) | **`[S]`** Tỷ lệ chặn chính xác $\ge 99\%$ |
-| **G5. Suy Luận LLM (Qwen 2.5:3b)** | **G5.1. Time to First Token (TTFT)** | Thời gian từ khi nạp prompt vào GPU NVIDIA RTX 3050 đến khi sinh ra từ đầu tiên | **`[P]`** $0.5\text{ s} - 1.0\text{ s}$ |
-| | **G5.2. Token Generation Speed** | Tốc độ sinh từ liên tục của Qwen 2.5:3b (chạy qua vLLM / Ollama với FP16) | **`[P]`** $\ge 35 - 45\text{ tokens/s}$ |
-| | **G5.3. VRAM Headroom** | Mức bộ nhớ VRAM thực tế chiếm dụng trên card RTX 3050 (4GB) | **`[S]`** Luôn $\le 3.2\text{ GB}$ (tránh hoàn toàn lỗi CUDA OOM) |
-| **G6. Tổng Hợp TTS & Bắt Tay Loa** | **G6.1. TTS First Audio Chunk** | Thời gian dịch vụ Edge TTS / Azure trả về đoạn âm thanh câu đầu tiên | **`[P]`** $\le 400\text{ ms}$ |
+| | **G4.3. 3-Layer Guard Precision** | Hiệu quả lọc của 3 lớp bảo vệ (`ScopeGuard`, `RetrievalGuard`, `OutputGuard`): Chặn triệt để câu hỏi ngoài lề ($N \ge 300$, cận dưới Wilson CI $\ge 99\%$) và tỷ lệ chặn nhầm $\le 2\%$ | **`[S]`** Tỷ lệ chặn chính xác $\ge 99\%$, chặn nhầm $\le 2\%$ |
+| **G5. Suy Luận LLM (Qwen 2.5:3b)** | **G5.1. Time to First Token (TTFT)** | Thời gian từ khi nạp prompt vào GPU NVIDIA RTX 3050 đến khi sinh ra từ đầu tiên (stream token 1) | **`[P]`** $p_{95} \le 1.0\text{ s}$ (mục tiêu $\le 0.8\text{ s}$) |
+| | **G5.2. Token Generation Speed** | Tốc độ sinh từ liên tục của Qwen 2.5:3b (chạy qua Ollama với lượng tử hóa Q4_K_M) | **`[P]`** $\ge 35\text{ tokens/s}$ (baseline $41.5$) |
+| | **G5.3. VRAM Headroom** | Mức bộ nhớ VRAM thực tế chiếm dụng trên card RTX 3050 (4GB) đo đỉnh lấy mẫu 10Hz | **`[S]`** Luôn $\le 3.2\text{ GB}$ (tránh hoàn toàn lỗi CUDA OOM) |
+| **G6. Tổng Hợp TTS & Bắt Tay Loa** | **G6.1. TTS First Audio Chunk** | Thời gian dịch vụ Edge TTS / Azure trả về đoạn âm thanh câu đầu tiên | **`[P]`** $\le 500\text{ ms}$ (mục tiêu $\le 400\text{ ms}$) |
 | | **G6.2. Audio Stream Jitter Buffer** | Độ trễ bộ đệm truyền gói âm thanh qua MQTT/WebSocket xuống loa Pi 5 | **`[P]`** Jitter buffer $\le 50\text{ ms}$, không ngắt quãng |
 | | **G6.3. Audio Delivery Handshake** | Độ tin cậy của máy trạng thái ACK: `queued` $\rightarrow$ `playing` $\rightarrow$ `played / failed` với mã `message_id` | **`[S]`** Tỷ lệ giao hàng thành công $100\%$, không kẹt cờ |
 | **G7. Đồng Bộ Biểu Cảm & Khẩu Hình** | **G7.1. Lip-Sync Latency Offset** | Độ lệch thời gian giữa lúc âm thanh phát ra từ loa và chuyển động mở miệng trên màn hình Tablet Flutter | **`[P]`** Sai lệch $\le 50\text{ ms}$ (mắt người không nhận ra độ trễ) |
@@ -335,7 +335,7 @@ Mỗi chỉ số đều được gắn cổng nghiệm thu:
 | | **G7.3. WebSocket Message Drop** | Tỷ lệ rớt gói tin trên cổng WebSocket 8765 giữa Backend và Tablet | **`[S]`** Tuyệt đối $= 0\%$ |
 | | **G7.4. Subtitle Flicker Rate** | Hiện tượng nhấp nháy màu sắc phụ đề (hồng $\leftrightarrow$ xanh cyan) khi cập nhật câu trả lời | **`[S]`** Tuyệt đối $= 0\%$ (nhờ cơ chế FIFO đồng bộ) |
 | **G8. Toàn Trình Đàm Thoại HRI** | **G8.1. Filler Latency (Câu Đệm)** | Thời gian từ khi dứt tiếng nói người dùng đến khi phát câu đệm làm dịu tâm lý ("Dạ, để em kiểm tra ngay...") | **`[P]`** $\le 350\text{ ms}$ |
-| | **G8.2. Total Voice Turnaround** | Tổng thời gian từ lúc dứt câu hỏi đến khi nghe loa phát câu trả lời chính thức | **`[P]`** $p_{95} \le 3.5\text{ s}$ |
+| | **G8.2. Total Voice Turnaround** | Tổng thời gian từ lúc dứt câu hỏi đến khi nghe loa phát câu trả lời chính thức | **`[P]`** Local $p_{95} \le 3.5\text{ s}$; Cloud DeepSeek $p_{95} \le 6.0\text{ s}$ |
 | | **G8.3. Voice-to-Nav Dispatch** | Thời gian từ khi người dùng nói "Dẫn tôi đến phòng X03.01A" đến khi robot bắt đầu quay đầu lăn bánh | **`[P]`** $\le 1.5\text{ s}$ |
 | **G9. Tải Cạnh Tranh (Nav + AI)** | **G9.1. Nav2 MPPI Frequency Dip** | Tần số điều khiển vòng lặp Nav2 MPPI (danh định 20Hz) khi GPU và CPU Laptop đang chạy LLM sinh câu trả lời dài | **`[S]`** Tần số duy trì $\ge 18\text{ Hz}$, độ giật chu kỳ $\le 5\%$ |
 | | **G9.2. Obstacle Braking while Talking** | Khả năng phản ứng phanh khẩn cấp khi gặp vật cản bất ngờ ngay trong lúc robot đang nói chuyện | **`[S]`** Phản xạ phanh $\le 150\text{ ms}$, giữ an toàn $\ge 0.25\text{ m}$ |
@@ -514,13 +514,15 @@ Chỉ khi vượt qua cả 3 bước với kết quả PASS thì mã nguồn m�
 - [ ] Dạy điểm Teachpoints 14 phòng Tầng 3 và Home (`record_teachpoint.py`).
 - [ ] Kiểm định liên thông CSDL `khoa_co_khi.db` và `RoomRegistry`.
 
-### [ ] Nhiệm vụ Tối Ưu Thời Gian (Làm Ngay Không Cần Cơ Khí): Benchmark Trụ Cột 2 (Giao Tiếp AI ADAM)
-- [ ] Đo độ trễ STT Whisper ($p_{95} \le 1.2$s).
-- [ ] Đo thời gian sinh từ đầu tiên LLM TTFT Qwen 2.5 3B qua Ollama ($p_{95} \le 0.8$s).
-- [ ] Đo độ trễ tổng hợp tiếng nói TTS.
-- [ ] Đo tổng độ trễ toàn trình E2E Voice Latency từ Mic -> Loa Pi 5 qua Tailscale.
-- [ ] Chạy bộ câu hỏi tự động kiểm tra độ chính xác RAG SQLite `khoa_co_khi.db`.
-- [ ] Xuất bảng biểu và số liệu thực nghiệm sẵn sàng cho Chương 4 cuốn Luận văn ĐATN.
+### [ ] Nhiệm vụ Tối Ưu Thời Gian (Làm Ngay Không Cần Cơ Khí): Benchmark Trụ Cột 2 (Giao Tiếp & AI ADAM)
+- [ ] Khóa giao thức chính thức `benchmark_protocol_v1.1.yaml` (Pre-registration).
+- [ ] Đo độ trễ & độ chính xác STT Google + Azure fallback ($p_{95} \le 2.0$s, WER $\le 5\%$).
+- [ ] Đo thời gian sinh từ đầu tiên LLM TTFT Qwen 2.5 3B Q4_K_M qua Ollama ($p_{95} \le 1.0$s, mục tiêu $\le 0.8$s, speed $\ge 35$ tok/s, VRAM $\le 3.2$GB).
+- [ ] Đo đạc phân hệ Hybrid Định tuyến Qwen Local (In-DB) vs Cloud DeepSeek (Out-of-DB môn học cơ khí) và Proxy Egress an toàn.
+- [ ] Đo độ trễ tổng hợp tiếng nói Edge TTS ($p_{95} \le 500$ms) & Bắt tay ACK loa Pi 5 ($100\%$).
+- [ ] Đo tổng độ trễ toàn trình E2E Voice Latency qua Tailscale Mesh: Local $\le 3.5$s, Cloud $\le 6.0$s.
+- [ ] Đo kiểm tra khả năng phục hồi Fallback F1-F7 khi ngắt kết nối DeepSeek.
+- [ ] Xuất bảng biểu và đồ thị học thuật IEEE/Elsevier sẵn sàng cho Chương 4 cuốn Luận văn ĐATN.
 
 ### [ ] Mốc M7: Tích Hợp Toàn Diện Thực Địa & Benchmark Sim-to-Real
 ### [ ] Mốc M8: Đóng Gói Hồ Sơ & Luận Văn ĐATN

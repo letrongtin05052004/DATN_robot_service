@@ -1533,6 +1533,47 @@ class EndToEndScopeRoutingTests(unittest.TestCase):
         self.assertEqual(len(assistant.mechanical_generation_chain.calls), 1)
         self.assertEqual(assistant.local_generation_chain.calls, [])
 
+    def test_internal_db_complex_query_retained_on_local_d7b(self):
+        """Kiểm tra quyết định D7(b): Câu hỏi có context CSDL nội bộ dù chứa từ 'so sánh/phân tích' vẫn ở lại Qwen Local, 0 cuộc gọi tới DeepSeek."""
+        deepseek = FakeDeepSeek(response="DeepSeek response")
+        assistant = make_assistant(deepseek)
+        assistant.entity_memory.update_state = lambda *args, **kwargs: None
+        assistant.get_context_str = lambda q, **kwargs: (
+            "- Phòng thí nghiệm CNC 1 tại X03.09. Phụ trách: Thầy A.\n"
+            "- Phòng thí nghiệm CNC 2 tại X03.13. Phụ trách: Thầy B."
+        )
+        assistant.last_structured_answer = ""
+        assistant.last_retrieval_sources = [
+            {"entity_type": "phong_ban", "title": "Phòng thí nghiệm CNC 1", "is_verified": True}
+        ]
+
+        answer = "".join(
+            assistant.stream_answer("So sánh phòng thí nghiệm CNC 1 và CNC 2 ở khoa mình")
+        )
+
+        self.assertEqual(assistant.last_provider, "local")
+        self.assertEqual(deepseek.calls, [], "Tuyệt đối không được gửi câu hỏi có dữ liệu nội bộ lên DeepSeek Cloud.")
+        self.assertEqual(len(assistant.local_generation_chain.calls), 1)
+
+    def test_academic_out_of_db_query_routed_to_deepseek_with_domain_knowledge(self):
+        """Kiểm tra chiều ngược lại (P2-12): Câu hỏi học thuật chuyên ngành cơ khí khi cho phép domain knowledge vẫn lên DeepSeek, không mang context nội bộ."""
+        deepseek = FakeDeepSeek(response="Bộ điều khiển PID gồm 3 thành phần tỷ lệ, tích phân và vi phân.")
+        assistant = make_assistant(deepseek)
+        assistant.entity_memory.update_state = lambda *args, **kwargs: None
+        assistant.get_context_str = lambda q, **kwargs: ""
+        assistant.last_structured_answer = ""
+        assistant.last_retrieval_sources = []
+
+        answer = "".join(
+            assistant.stream_answer("Phân tích ưu nhược điểm của bộ điều khiển PID trong cơ điện tử")
+        )
+
+        self.assertEqual(assistant.last_provider, "deepseek")
+        self.assertEqual(len(deepseek.calls), 1)
+        # Xác nhận prompt gửi lên DeepSeek không chứa dữ liệu nội bộ
+        sent_prompt = deepseek.calls[0]
+        self.assertNotIn("khoa_co_khi", sent_prompt)
+
 
 if __name__ == "__main__":
     unittest.main()

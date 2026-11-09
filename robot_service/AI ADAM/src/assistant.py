@@ -6996,6 +6996,15 @@ class AdmissionAssistant:
         routing_override = force_provider
         if use_domain_knowledge and routing_override is None:
             routing_override = "deepseek"
+        elif (
+            (has_retrieval_context or not can_use_domain_knowledge)
+            and routing_override is None
+        ):
+            # Quyết định D7(b): Câu hỏi có dữ liệu trong CSDL nội bộ hoặc yêu cầu nguồn nội bộ
+            # thì luôn giữ lại cho Qwen Local xử lý để bảo mật tuyệt đối, không gửi context_str lên Cloud.
+            # Lưu ý kiến trúc: Khi routing_override = 'local', nhánh ModelRouter.COMPLEX_PATTERNS
+            # sẽ bị bypass triệt để, ngăn chặn hoàn toàn việc rò rỉ dữ liệu nội bộ khoa ra cloud.
+            routing_override = "local"
         decision = self.model_router.decide(
             resolved_question,
             force_provider=routing_override,

@@ -6,13 +6,14 @@
   "architecture": "Unified Spine Architecture (Laptop ROS 2 + Pi 5 adam_spine + ESP32 UART2)",
   "metadata": {
     "simulation_environment": "Gazebo Harmonic 8.x (Sim-Realistic Profile: LiDAR noise σ=1cm, wheel slip 3%, MPU6050 drift)",
-    "ai_compute_environment": "ADAM AI Backend (Qwen 2.5:3b FP16 on NVIDIA RTX 3050 4GB Laptop GPU, SQLite + ChromaDB)",
+    "ai_compute_environment": "ADAM AI Backend (Qwen 2.5:3b Q4_K_M quantization on NVIDIA RTX 3050 4GB Laptop GPU, SQLite + ChromaDB)",
     "source_formal_runs": [
       "outputs/grand_tour_acceptance_20261106_223934",
       "outputs/static_final_rehearsal/runs/rehearsal_l11_20261103_144553",
       "artifacts/e2e_operational_20261014_live",
       "artifacts/historical_marker_20261014"
-    ]
+    ],
+    "pillar_2_status": "DESIGN_TARGET (Pre-registered design gates; empirical baseline v1.1 is measured in formal run)"
   },
 
   "pillar_1_navigation_and_control": {
@@ -124,6 +125,7 @@
   },
 
   "pillar_2_ai_communication_and_interaction": {
+    "status": "DESIGN_TARGET",
     "vad_noise_floor_idle_rms": {
       "mean": 180.0,
       "gate": "I",
@@ -297,8 +299,8 @@
   "signoff": {
     "status": "APPROVED",
     "lead_orchestrator": "Gemini (Host Orchestrator)",
-    "senior_critic": "Claude (Architect & Senior Critic)",
+    "senior_critic": "Claude (Architect & Senior Critic - Thẩm định R1 PASSED)",
     "user": "Bạn (IUH Student)",
-    "notes": "Chốt Baseline S0 chính thức. Mọi bài đo thực tế tại hành lang X03 sẽ đối chiếu trực tiếp với file chuẩn này."
+    "notes": "Chốt Baseline S0 cho Trụ cột 1 (Điều hướng). Trụ cột 2 (Giao tiếp AI) ghi nhận nhãn DESIGN_TARGET, bộ số liệu thực nghiệm đo đạc chính thức sẽ được khóa tại v1.1 theo benchmark_protocol_v1.1.yaml."
   }
 }
