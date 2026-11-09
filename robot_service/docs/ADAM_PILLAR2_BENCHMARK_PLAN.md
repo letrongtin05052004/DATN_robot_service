@@ -31,6 +31,9 @@
 | **D8** | Gate độ trễ cho luồng cloud. DeepSeek gọi `invoke()` (không stream) và còn qua OutputGuard + có thể retry ngôn ngữ, nên G8.2 ≤ 3.5 s gần như không đạt được. | Tách G8.2 theo luồng: **local ≤ 3.5 s**, **cloud ≤ 6.0 s** (đề xuất). Filler G8.1 ≤ 350 ms áp dụng cho cả hai. |
 | **D9** | Thử fallback bằng cách "rút mạng" sẽ làm chết luôn Google STT và Edge TTS | Chỉ tiêm lỗi vào đường DeepSeek, qua `DEEPSEEK_BASE_URL` trỏ tới proxy tiêm lỗi cục bộ. Kịch bản mất mạng toàn phần là bài riêng (F8). |
 | **D10** | Tên model `deepseek-flash` và tham số `thinking` | Ghi trường `model` trong response thật vào manifest; nếu khác cấu hình thì sửa tài liệu. |
+| **D11** | Đánh giá Wilson Lower Bound trên Safety Gate OOS | Người dùng chọn Phương án (a) (Wilson lower bound $\ge 99.0\%$ với $N \ge 400$). Ngày duyệt: 2026-11-09. |
+| **D12** | Phân tách thống kê Safety Gates [S] và Performance Gates [P] | Safety Gates [S] đánh giá theo cận dưới Wilson 95% CI; Performance Gates [P] đánh giá theo ước lượng điểm thực nghiệm (kèm khoảng tin cậy). Ngày duyệt: 2026-11-09. |
+| **D13** | Phương án xử lý trước khi kích hoạt Single Run Giai đoạn 3 | **Người dùng chọn Phương án (a)**: Giữ nguyên hệ thống hiện tại, chạy Single Run chính thức làm **Pre-registration Baseline v1.1**. Mọi điểm yếu, rò rỉ và chặn nhầm được ghi nhận trung thực làm số liệu Before cho Chương 4, sau đó mới tối ưu ở phiên bản v1.2 (After). Ngày duyệt: 2026-11-09. |
 
 ---
 

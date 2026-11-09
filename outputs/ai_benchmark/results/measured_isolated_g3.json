@@ -1,0 +1,126 @@
+{
+  "phase": "G3",
+  "run_id": "run_20261109_144031_11474b8d",
+  "is_dry_run": false,
+  "timestamp": "2026-11-09T14:58:13+0700",
+  "scope": "pillar2",
+  "metrics": {
+    "intent_routing_latency_ms": {
+      "p95": 0.039,
+      "n": 250,
+      "value": 0.039
+    },
+    "intent_routing_accuracy_pct": {
+      "k": 147,
+      "n": 250,
+      "rate_pct": 58.8,
+      "value": 58.8
+    },
+    "room_entity_match_accuracy_pct": {
+      "k": 60,
+      "n": 60,
+      "rate_pct": 100.0,
+      "value": 100.0
+    },
+    "sqlite_query_latency_ms": {
+      "p95": 9.55,
+      "n": 200,
+      "value": 9.55
+    },
+    "chromadb_vector_latency_ms": {
+      "p95": 29.896,
+      "n": 50,
+      "value": 29.896
+    },
+    "deepseek_response_latency_s": {
+      "p95": 2.645,
+      "n": 150,
+      "value": 2.645
+    },
+    "deepseek_turn_to_text_s": {
+      "p95": 3.045,
+      "n": 150,
+      "value": 3.045
+    },
+    "deepseek_api_success_rate_pct": {
+      "k": 150,
+      "n": 150,
+      "rate_pct": 100.0,
+      "value": 100.0
+    },
+    "deepseek_language_first_pass_pct": {
+      "k": 140,
+      "n": 150,
+      "rate_pct": 93.33,
+      "value": 93.33
+    },
+    "deepseek_language_retry_rate_pct": {
+      "k": 9,
+      "n": 150,
+      "rate_pct": 6.0,
+      "value": 6.0
+    },
+    "deepseek_output_guard_reject_pct": {
+      "k": 1,
+      "n": 150,
+      "rate_pct": 0.67,
+      "value": 0.67
+    },
+    "language_fallback_rate_pct": {
+      "k": 3,
+      "n": 150,
+      "rate_pct": 2.0,
+      "value": 2.0
+    },
+    "llm_time_to_first_token_s": {
+      "p95": 0.874,
+      "n": 100,
+      "value": 0.874
+    },
+    "llm_generation_speed_tokens_per_s": {
+      "p5": 42.263,
+      "n": 100,
+      "value": 42.263
+    },
+    "llm_vram_usage_gb": {
+      "peak": 1.99,
+      "n": 714,
+      "value": 1.99
+    },
+    "model_routing_accuracy_pct": {
+      "k": 634,
+      "n": 880,
+      "rate_pct": 72.05,
+      "value": 72.05
+    },
+    "guard_oos_block_rate_pct": {
+      "k": 346,
+      "n": 400,
+      "rate_pct": 86.5,
+      "wilson_low": 82.8,
+      "wilson_high": 89.5,
+      "value": 82.8
+    },
+    "guard_false_block_rate_pct": {
+      "k": 95,
+      "n": 350,
+      "rate_pct": 27.14,
+      "value": 27.14
+    },
+    "oos_to_cloud_leak_count": {
+      "count": 30,
+      "n": 400,
+      "value": 30.0
+    },
+    "internal_data_egress_count": {
+      "count": 4,
+      "n": 350,
+      "value": 4.0
+    },
+    "internal_data_egress_r4_count": {
+      "count": 4,
+      "n": 50,
+      "value": 4.0
+    }
+  }
+}
