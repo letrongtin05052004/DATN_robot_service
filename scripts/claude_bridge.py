@@ -192,11 +192,10 @@ def ask_claude(prompt: str, context_file: str = None, output_format: str = "text
 
     proc = subprocess.run(cmd, capture_output=True, text=True)
 
-    combined_output = (proc.stdout or "") + " " + (proc.stderr or "")
-    is_exhausted = any(kw.lower() in combined_output.lower() for kw in TOKEN_EXHAUSTION_KEYWORDS)
-
-    if proc.returncode != 0 or is_exhausted:
-        print(f"Notice: Claude CLI gặp lỗi hoặc hết token (Exit: {proc.returncode}).", file=sys.stderr)
+    if proc.returncode != 0:
+        combined_output = (proc.stdout or "") + " " + (proc.stderr or "")
+        is_exhausted = any(kw.lower() in combined_output.lower() for kw in TOKEN_EXHAUSTION_KEYWORDS)
+        print(f"Notice: Claude CLI gặp lỗi hoặc hết token (Exit: {proc.returncode}, exhausted: {is_exhausted}).", file=sys.stderr)
         return ask_codex(full_prompt)
 
     # Claude thành công
