@@ -15,6 +15,7 @@ import csv
 import argparse
 import subprocess
 import re
+import base64
 from typing import Dict, Any, List
 
 # Thêm đường dẫn project vào sys.path
@@ -223,20 +224,41 @@ def verify_ground_truth(query_item: Dict[str, Any], answer: str) -> Dict[str, An
     }
 
 
-def play_audio_bytes(audio_data: bytes, temp_filename: str):
-    """Phát dữ liệu âm thanh qua ffplay trực tiếp vào tai nghe laptop."""
+def play_audio_bytes(audio_data: bytes, temp_filename: str, play_local: bool = True, mqtt_client: Any = None):
+    """Phát dữ liệu âm thanh qua ffplay trực tiếp vào tai nghe laptop và/hoặc Loa Pi 5 qua MQTT."""
     if not audio_data:
         return
-    with open(temp_filename, "wb") as f:
-        f.write(audio_data)
-    subprocess.run(
-        [FFPLAY_PATH, "-nodisp", "-autoexit", "-loglevel", "quiet", temp_filename],
-        check=False
-    )
-    try:
-        os.remove(temp_filename)
-    except Exception:
-        pass
+
+    # 1. Gửi âm thanh xuống Loa Pi 5 qua MQTT (nếu có kết nối)
+    if mqtt_client is not None:
+        try:
+            packet = {
+                "message_id": f"rag_bench_{int(time.time()*1000)}",
+                "format": "mp3",
+                "audio_b64": base64.b64encode(audio_data).decode("ascii"),
+                "timestamp": time.time(),
+                "seq": 1
+            }
+            mqtt_client.publish("robot/audio/output", json.dumps(packet).encode("utf-8"), qos=1)
+        except Exception as e:
+            print(f"[MQTT Play Error] {e}")
+
+    # 2. Phát âm thanh ra tai nghe / loa máy tính
+    if play_local:
+        with open(temp_filename, "wb") as f:
+            f.write(audio_data)
+        subprocess.run(
+            [FFPLAY_PATH, "-nodisp", "-autoexit", "-loglevel", "quiet", temp_filename],
+            check=False
+        )
+        try:
+            os.remove(temp_filename)
+        except Exception:
+            pass
+    elif mqtt_client is not None:
+        # Nếu chỉ phát qua Pi 5 mà không chạy ffplay local, tạm dừng theo độ dài âm thanh xấp xỉ
+        est_duration = max(1.5, len(audio_data) / 5500.0)
+        time.sleep(est_duration)
 
 
 def main():
@@ -244,6 +266,9 @@ def main():
     parser.add_argument("--start-idx", type=int, default=1, help="Số thứ tự câu bắt đầu (1-based)")
     parser.add_argument("--limit", type=int, default=300, help="Số lượng câu muốn chạy")
     parser.add_argument("--no-audio", action="store_true", help="Chạy câm không phát tai nghe")
+    parser.add_argument("--skip-question-audio", action="store_true", help="Chỉ phát câu trả lời của ADAM, không phát câu hỏi")
+    parser.add_argument("--speaker-target", type=str, default="both", choices=["local", "pi5", "both"], help="Nơi phát âm thanh: 'local' (ffplay máy tính/tai nghe), 'pi5' (Loa robot MAX98357A qua MQTT), hoặc 'both' (cả hai)")
+    parser.add_argument("--pi5-mqtt", type=str, default="100.76.109.87", help="IP Mosquitto broker của Pi 5")
     parser.add_argument("--pause-sec", type=float, default=1.0, help="Khoảng nghỉ giữa các câu (giây)")
     parser.add_argument("--corpus", type=str, default=CORPUS_PATH, help="Đường dẫn file corpus json")
     parser.add_argument("--output-json", type=str, default=OUTPUT_REPORT_JSON, help="Đường dẫn file report json")
@@ -281,6 +306,19 @@ def main():
     assistant = AdmissionAssistant()
     print("[*] Não bộ sẵn sàng!\n")
 
+    # 3. Khởi tạo kết nối MQTT Loa Robot Pi 5 nếu có yêu cầu
+    mqtt_client = None
+    if not args.no_audio and args.speaker_target in ("pi5", "both"):
+        try:
+            import paho.mqtt.client as mqtt
+            mqtt_client = mqtt.Client(client_id=f"rag_audio_bench_{int(time.time())}")
+            mqtt_client.connect(args.pi5_mqtt, 1883, 60)
+            mqtt_client.loop_start()
+            print(f"[*] Đã kết nối MQTT thành công tới Loa Robot Pi 5 ({args.pi5_mqtt}:1883).")
+        except Exception as e:
+            print(f"[!] Cảnh báo: Không thể kết nối MQTT tới Loa Pi 5 ({e}). Tiếp tục phát qua tai nghe local.")
+            mqtt_client = None
+
     os.makedirs(os.path.dirname(output_raw_csv), exist_ok=True)
     os.makedirs(os.path.dirname(output_report_json), exist_ok=True)
 
@@ -297,6 +335,16 @@ def main():
     passed_count = 0
     total_processed = 0
     results_list = []
+    if csv_exists and os.path.exists(output_report_json):
+        try:
+            with open(output_report_json, "r", encoding="utf-8") as f_prev:
+                prev_data = json.load(f_prev)
+                results_list = prev_data.get("results", [])
+                passed_count = sum(1 for r in results_list if r.get("passed") in (True, "True"))
+                total_processed = len(results_list)
+                print(f"[*] Tiếp tục đợt chạy: Đã nạp {total_processed} kết quả trước đó ({passed_count} PASS).")
+        except Exception as e:
+            print(f"[!] Không thể đọc checkpoint JSON ({e}), tiếp tục từ đầu danh sách mới.")
 
     for i, q in enumerate(run_queries, 1):
         global_idx = start_pos + i
@@ -306,15 +354,17 @@ def main():
         q_text = q.get("query", "")
 
         print("\n" + "-" * 75)
-        print(f"[{global_idx:03d}/300] [{stream} | {cat}] ID: {q_id}")
+        print(f"[{global_idx:03d}/{len(selected_queries)}] [{stream} | {cat}] ID: {q_id}")
         print(f"👩 Khách hỏi: \"{q_text}\"")
 
-        # Phát giọng câu hỏi (Giọng Nữ) vào tai nghe
-        if not args.no_audio:
+        # Phát giọng câu hỏi (Giọng Nữ) vào tai nghe (bỏ qua nếu bật --skip-question-audio)
+        if not args.no_audio and not args.skip_question_audio:
             phonetic_q = expand_all_abbreviations(q_text)
             q_audio = _synthesize_azure_speech(phonetic_q, voice_style={"voice": "vi-VN-HoaiMyNeural"})
+            if not q_audio:
+                q_audio = download_tts(phonetic_q)
             if q_audio:
-                play_audio_bytes(q_audio, f"/tmp/q_voice_{global_idx}.mp3")
+                play_audio_bytes(q_audio, f"/tmp/q_voice_{global_idx}.mp3", play_local=(args.speaker_target in ("local", "both")), mqtt_client=mqtt_client)
             time.sleep(0.3)
 
         # Reset session state để mỗi turn benchmark hoàn toàn độc lập, không bị rò context turn trước
@@ -367,19 +417,26 @@ def main():
         csv_file.flush()
         results_list.append(record)
 
-        # Phát giọng Adam trả lời (Giọng Nam) vào tai nghe (mở rộng đầy đủ chữ viết tắt)
+        # Phát giọng Adam trả lời (Giọng Nam) vào tai nghe & Loa Pi 5 (mở rộng đầy đủ chữ viết tắt)
         if not args.no_audio and answer and not answer.startswith("Lỗi thực thi"):
             phonetic_a = expand_all_abbreviations(answer)
             a_audio = _synthesize_azure_speech(phonetic_a, voice_style={"voice": "vi-VN-NamMinhNeural"})
             if not a_audio:
                 a_audio = download_tts(phonetic_a)
             if a_audio:
-                play_audio_bytes(a_audio, f"/tmp/a_voice_{global_idx}.mp3")
+                play_audio_bytes(a_audio, f"/tmp/a_voice_{global_idx}.mp3", play_local=(args.speaker_target in ("local", "both")), mqtt_client=mqtt_client)
 
         # Khoảng nghỉ giữa các câu
         time.sleep(args.pause_sec)
 
     csv_file.close()
+
+    if mqtt_client is not None:
+        try:
+            mqtt_client.loop_stop()
+            mqtt_client.disconnect()
+        except Exception:
+            pass
 
     # Lưu JSON Report
     report_data = {

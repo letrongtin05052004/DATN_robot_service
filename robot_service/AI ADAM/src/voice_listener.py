@@ -359,7 +359,7 @@ def normalize_wake_word(text: str) -> str:
     # Thay thế các từ đồng âm hoặc nghe nhầm phổ biến của "Adam" / "Alex" sang từ khóa chuẩn
     corrections = [
         (r"\b(a đam mê|a đam mê ơi|an nam ơi|saddam ơi|hắc đam ơi|a đam ơi|adame ơi|hadam ơi|ha đam ơi|ơi adam|oi adam|chào adam|chao adam|xin chào adam|xin chao adam|vào adam|vao adam|vào a đam|vào a đàm)\b", "adam ơi"),
-        (r"\b(a đam|a đàm|a dam|a đâm|á đam|á đâm|anh đam|an nam|saddam|hắc đam|adame|hadam|ha đam)\b", "adam"),
+        (r"\b(tam ơi|tam|a đam|a đàm|a dam|a đâm|á đam|á đâm|à đam|à đàm|à dam|à đâm|anh đam|an nam|saddam|hắc đam|adame|hadam|ha đam|ai tham|ai dam|ai đam)\b", "adam"),
         (r"\b(chào anh em ơi|chào anh em|chào bạn ơi|chào bạn|chào robot)\b", "chào adam"),
     ]
     

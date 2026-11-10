@@ -13,6 +13,7 @@ import os
 import sys
 import time
 import re
+import json
 import queue
 import signal
 import shutil
@@ -1969,23 +1970,30 @@ class RobotBackendService:
                     f"answer_len={len(full_answer)}"
                 )
                 try:
-                    from src import camera_server
-                    if camera_server._MQTT_CLIENT is not None:
+                    client_to_use = getattr(self.camera_server, "_MQTT_CLIENT", None)
+                    if client_to_use is None:
+                        from src import camera_server
+                        client_to_use = getattr(camera_server, "_MQTT_CLIENT", None)
+                    if client_to_use is not None:
                         tel_packet = {
                             "session_id": session_id,
                             "turn_id": current_turn_id,
                             "last_provider": actual_provider,
                             "raw_stt": raw_stt,
                             "cleaned_question": cleaned_question,
+                            "answer": full_answer,
                             "timestamp": time.time(),
                         }
-                        camera_server._MQTT_CLIENT.publish(
+                        client_to_use.publish(
                             "robot/ai/turn_telemetry",
                             json.dumps(tel_packet, ensure_ascii=False),
                             qos=1
                         )
+                        safe_print(f"[AI ADAM] [Telemetry] Đã gửi turn_telemetry lên MQTT (provider={actual_provider}, answer_len={len(full_answer)})")
+                    else:
+                        safe_print("[AI ADAM] [Telemetry WARN] MQTT client is None, không thể publish turn_telemetry")
                 except Exception as tel_err:
-                    pass
+                    safe_print(f"[AI ADAM] [Telemetry ERR] Lỗi gửi turn_telemetry: {tel_err}")
 
                 # Chốt chặn ngôn ngữ đầu ra: validate một lần trước khi enqueue segment đầu tiên
                 output_decision = validate_vietnamese_text(full_answer)

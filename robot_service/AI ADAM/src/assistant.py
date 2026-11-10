@@ -425,17 +425,109 @@ def normalize_asr_text(raw_text: str) -> str:
         (r"\b(thay huan|thầy huân|châu vĩnh huân)\b", "thầy Châu Vĩnh Huân"),
         (r"\b(thay quoc|thầy quốc|nguyễn viễn quốc)\b", "thầy Nguyễn Viễn Quốc"),
         (r"\b(thay truyen|thầy truyền|dương công truyền)\b", "thầy Dương Công Truyền"),
-        (r"\b(ich|it|ex|x)\s*0?3[\.\s]+0?([0-9]+)\b", r"X03.\2"),
     ]
     for pattern, replacement in asr_corrections:
         text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
 
+    # 1. Chuẩn hóa âm đọc chữ cái đầu 'ích', 'ex' -> 'X' và các biến thể ASR 's03', 'x0 3', 'x không 3'
+    text = re.sub(r'\b(?:ích|ich|it|ex)\b', 'X', text, flags=re.IGNORECASE)
+    text = re.sub(r'\b[sS]0?3\b', 'X03', text, flags=re.IGNORECASE)
+    text = re.sub(r'\b[xX]\s*không\s*0?3\b', 'X03', text, flags=re.IGNORECASE)
+    text = re.sub(r'\b[xX]0\s*3', 'X03', text, flags=re.IGNORECASE)
+    text = re.sub(r'\b[xX]\s+03', 'X03', text, flags=re.IGNORECASE)
+
+    # 2. Chuyển đổi từ số dạng chữ 'X không ba (chấm) không một (a)' sang số
+    word_map = {
+        'không': '0', 'khong': '0',
+        'một': '1', 'mot': '1',
+        'hai': '2',
+        'ba': '3',
+        'bốn': '4', 'bon': '4', 'tư': '4', 'tu': '4',
+        'năm': '5', 'nam': '5',
+        'sáu': '6', 'sau': '6',
+        'bảy': '7', 'bay': '7',
+        'tám': '8', 'tam': '8',
+        'chín': '9', 'chin': '9',
+    }
+    def _repl_words(m):
+        pref = 'X'
+        d1 = word_map.get(m.group(1).lower(), m.group(1)) + word_map.get(m.group(2).lower(), m.group(2))
+        d2 = word_map.get(m.group(3).lower(), m.group(3)) + word_map.get(m.group(4).lower(), m.group(4))
+        suf = (m.group(5) or '').strip()
+        if suf.lower() in ('3', 'a', 'ba', 'ây', 'ay'):
+            suf = 'A'
+        elif suf.lower() in ('b', 'bê', 'be'):
+            suf = 'B'
+        elif suf.lower() in ('c', 'xê', 'ce'):
+            suf = 'C'
+        elif suf:
+            suf = suf.upper()
+        return f'{pref}{int(d1):02d}.{int(d2):02d}{suf} '
+
+    num_word = r'(?:không|khong|một|mot|hai|ba|bốn|bon|tư|tu|năm|nam|sáu|sau|bảy|bay|tám|tam|chín|chin|mười|muoi)'
+    pat_words = rf'\b[xX]\s+({num_word})\s+({num_word})\s*(?:chấm\s*|\.\s*)?({num_word})\s+({num_word})\s*([a-zA-Z0-9]+)?\b'
+    text = re.sub(pat_words, _repl_words, text, flags=re.IGNORECASE)
+
+    # 2b. Xử lý trường hợp người dùng nói 1 chữ số sau chấm: 'X không ba chấm một A' -> 'X03.01A'
+    def _repl_single_digit(m):
+        pref = 'X03'
+        d = word_map.get(m.group(1).lower(), m.group(1))
+        suf = (m.group(2) or '').strip()
+        if suf.lower() in ('3', 'a', 'ba', 'ây', 'ay'):
+            suf = 'A'
+        elif suf.lower() in ('b', 'be', 'bê'):
+            suf = 'B'
+        elif suf.lower() in ('c', 'ce', 'xê'):
+            suf = 'C'
+        elif suf:
+            suf = suf.upper()
+        return f'{pref}.{int(d):02d}{suf} '
+
+    pat_single = rf'\b(?:X03|[xX]\s*(?:không\s*|0)?(?:ba|3))\s*(?:chấm\s*|\.\s*)+({num_word}|[0-9]{{1,2}})\s*([a-zA-Z0-9]+)?\b'
+    text = re.sub(pat_single, _repl_single_digit, text, flags=re.IGNORECASE)
+
+    def _repl_room_asr(m):
+        prefix = "X03"
+        room_num = int(m.group(1))
+        suf = (m.group(2) or "").strip()
+        if suf.lower() in ("3", "a", "A", "ba", "Ba", "ây", "ay"):
+            suf = "A"
+        elif suf.lower() in ("b", "B", "be", "bê"):
+            suf = "B"
+        elif suf.lower() in ("c", "C", "ce", "xê"):
+            suf = "C"
+        elif suf:
+            suf = suf.upper()
+        return f"{prefix}.{room_num:02d}{suf} "
+
+    # Xử lý các dạng ASR 3 chữ số dính liền (X03.013 -> X03.01A)
+    text = re.sub(r'\b(?:X03|[xX]\s*0?3)[\.\s]+0?([0-9]{2})([0-9a-zA-Z])\b', _repl_room_asr, text)
+
+    # Xử lý các dạng ASR nghe nhầm phòng X03 (X 3 giờ 1 3, X 03013, X 03 04, X 3.1, X03.com 1A)
+    room_asr_patterns = [
+        r"\b(?:X03|[xX]\s*0?3)\s*giờ\s*0?([0-9]+)\s*([a-zA-Z0-9]+)?\b",
+        r"\b(?:X03|[xX]\s*0?3)[\.\s]*com\s*0?([0-9]+)\s*([a-zA-Z0-9]+)?\b",
+        r"\b(?:X03|[xX]\s*0?3)\s*0?([0-9]{2})\s*([a-zA-Z0-9]+)?\b",
+        r"\b(?:X03|[xX]\s*0?3)[\.\s]+0?([0-9]+)\s*([a-zA-Z0-9]+)?\b",
+    ]
+    for r_pat in room_asr_patterns:
+        text = re.sub(r_pat, _repl_room_asr, text, flags=re.IGNORECASE)
+
+    # Chuyển vần ây / ay sau số phòng thành A và dọn dẹp số 0 thừa
+    text = re.sub(r'\b(X03\.\d{2})\s*(?:ây|ay)\b', r'\1A', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bX03\.0+(\d{2})([a-zA-Z])?\b', r'X03.\1\2', text)
+    text = re.sub(r'\bX03\.(\d+)\.0\s*(\d)\s*([a-zA-Z])?\b', r'X03.\1\3', text)
+
+    text = re.sub(r"\s+", " ", text)
     return text.strip()
 
 def clean_voice_input(text: str) -> str:
     """Xử lý dữ liệu thô: lọc nhiễu, chuẩn hóa từ ngữ ghi âm sai lệch."""
     if not text:
         return ""
+    
+    # Chuẩn hóa tiền xử lý ASR thực thể trước khi bóc tách từ
+    text = normalize_asr_text(text)
     
     fillers = {
         "à", "ờ", "ừm", "dạ", "ơ", "ơ kìa", 
