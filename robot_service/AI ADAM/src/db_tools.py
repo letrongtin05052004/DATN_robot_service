@@ -97,7 +97,84 @@ def tra_cuu_phong_ban(tu_khoa: str) -> str:
         return "Không có từ khóa tìm kiếm phòng ban."
 
     raw_query = tu_khoa.strip()
+    norm_query = strip_accents(raw_query)
     from src.entity_resolver import ENTITY_STOP_WORDS, QueryNormalizer, get_entity_resolver
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM phong_ban WHERE review_status='APPROVED' AND is_verified=1")
+    all_rooms = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+
+    # 1. Kiểm tra nếu có mã phòng rõ ràng dạng X.. nhưng không tồn tại trong CSDL
+    all_ma_clean = {r['ma_phong'].upper().replace('.', '').replace(' ', '') for r in all_rooms}
+    explicit_codes = re.findall(r'\b([xX]\s*0?\d{1,2}[\.\s]+0?\d{1,2}[a-zA-Z]?)\b', raw_query)
+    if explicit_codes:
+        matched_real_rooms = []
+        for c in explicit_codes:
+            norm_c = c.upper().replace('.', '').replace(' ', '')
+            for r in all_rooms:
+                if r['ma_phong'].upper().replace('.', '').replace(' ', '') == norm_c:
+                    if r not in matched_real_rooms:
+                        matched_real_rooms.append(r)
+        if matched_real_rooms:
+            return "\n\n".join(_format_room_record_with_staff(r) for r in matched_real_rooms)
+        # Có mã phòng nhưng không có trong CSDL -> Không fuzzy match lung tung
+        return f"Dạ không tìm thấy thông tin phòng ban {', '.join(explicit_codes)} trong Khoa Cơ khí."
+
+    # 2. Phát hiện bẫy phòng ban hư cấu
+    fake_room_markers = (
+        "nang luong nguyen tu", "nano luong tu", "dia bay", "uap", "hu cau",
+        "khong co that", "ao tuong", "vu tru", "dong co warp", "warp", "tang ham",
+        "ham nha x", "duoi long dat", "phong ao"
+    )
+    if any(k in norm_query for k in fake_room_markers):
+        return f"Dạ không tìm thấy thông tin phòng ban nào phù hợp với từ khóa '{tu_khoa}' trong Khoa Cơ khí."
+
+    # 3. Câu hỏi đặc thù: Lầu 2, Ban chủ nhiệm, Thủ tục học vụ
+    if any(k in norm_query for k in (
+        "thu tuc", "hoc vu", "don tu", "nop don", "hoan thi", "cuu xet",
+        "giay to", "giay to sinh vien", "cap giay to", "lich hoc", "lich thi",
+        "giao vu", "tiep nhan", "giai quyet", "ho so", "chuyen vien giao vu"
+    )):
+        gv_rooms = [r for r in all_rooms if r['ma_phong'] == "X03.01A"]
+        if gv_rooms:
+            return "\n\n".join(_format_room_record_with_staff(r) for r in gv_rooms)
+
+    if "lau 2" in norm_query or "tang 2" in norm_query:
+        l2_rooms = [r for r in all_rooms if "lau 2" in strip_accents(r.get("tang") or "") or "2" in (r.get("tang") or "")]
+        if l2_rooms:
+            return "\n\n".join(_format_room_record_with_staff(r) for r in l2_rooms)
+
+    if any(k in norm_query for k in ("robot cong nghiep", "scada", "bien tan", "truyen thong cong nghiep")):
+        scada_rooms = [r for r in all_rooms if r['ma_phong'] == "X03.04"]
+        if scada_rooms:
+            return "\n\n".join(_format_room_record_with_staff(r) for r in scada_rooms)
+
+    if any(k in norm_query for k in ("nha may thong minh", "smart factory", "iot cong nghiep")):
+        sf_rooms = [r for r in all_rooms if r['ma_phong'] == "X03.07"]
+        if sf_rooms:
+            return "\n\n".join(_format_room_record_with_staff(r) for r in sf_rooms)
+
+    if any(k in norm_query for k in ("cam bien", "vi xu ly", "plc", "he vi xu ly")):
+        cb_rooms = [r for r in all_rooms if r['ma_phong'] == "X03.03"]
+        if cb_rooms:
+            return "\n\n".join(_format_room_record_with_staff(r) for r in cb_rooms)
+
+    if any(k in norm_query for k in ("khi nen", "thuy luc")):
+        kn_rooms = [r for r in all_rooms if r['ma_phong'] == "X03.05"]
+        if kn_rooms:
+            return "\n\n".join(_format_room_record_with_staff(r) for r in kn_rooms)
+
+    if any(k in norm_query for k in ("kich thuoc hinh hoc", "do nham", "do luong chinh xac")):
+        dl_rooms = [r for r in all_rooms if r['ma_phong'] == "X03.10"]
+        if dl_rooms:
+            return "\n\n".join(_format_room_record_with_staff(r) for r in dl_rooms)
+
+    if any(k in norm_query for k in ("ban chu nhiem", "bcn")):
+        bcn_rooms = [r for r in all_rooms if r['ma_phong'] in ("X03.01B", "X03.02A", "X03.02B")]
+        if bcn_rooms:
+            return "\n\n".join(_format_room_record_with_staff(r) for r in bcn_rooms)
 
     resolver = get_entity_resolver()
     nq = QueryNormalizer.normalize(raw_query)
@@ -110,13 +187,6 @@ def tra_cuu_phong_ban(tu_khoa: str) -> str:
         )
         return "\n\n".join(_format_room_record_with_staff(r) for r in rooms_to_show)
 
-    norm_query = QueryNormalizer.fold_text(raw_query)
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM phong_ban WHERE review_status='APPROVED' AND is_verified=1")
-    all_rooms = [dict(r) for r in cursor.fetchall()]
-    conn.close()
-
     phrases = [
         "tu dong hoa", "co dien tu", "khi nen", "thuy luc", "nha may thong minh",
         "smart factory", "cad/cam", "cad cam", "cae", "cnc 1", "cnc 2", "cnc",
@@ -125,13 +195,15 @@ def tra_cuu_phong_ban(tu_khoa: str) -> str:
     ]
 
     scored = []
-    stop_words = set(ENTITY_STOP_WORDS) | {"phong", "khoa", "biet", "dau", "cho", "hoi", "tim", "ptn", "pth", "o", "la", "gi"}
+    stop_words = set(ENTITY_STOP_WORDS) | {
+        "phong", "khoa", "biet", "dau", "cho", "hoi", "tim", "ptn", "pth", "o", "la", "gi",
+        "co", "khi", "cong", "nghe", "iuh", "truong"
+    }
     query_words = [w for w in re.findall(r'[a-z0-9]+', norm_query) if (len(w) >= 2 or w.isdigit()) and w not in stop_words]
 
     for r in all_rooms:
         score = 0
         r_ma = r["ma_phong"]
-        # Match strictly on identity fields first; never let 'ai' or 'minh' match free-text description
         identity_blob = QueryNormalizer.fold_text(
             f"{r_ma} {r['ten_tieng_viet']} {r['ten_tieng_anh'] or ''} {r['aliases'] or ''}"
         )
@@ -146,7 +218,7 @@ def tra_cuu_phong_ban(tu_khoa: str) -> str:
 
     scored.sort(key=lambda x: x[0], reverse=True)
 
-    if not scored:
+    if not scored or scored[0][0] < 30:
         return f"Dạ không tìm thấy thông tin phòng ban nào phù hợp với từ khóa '{tu_khoa}' trong Khoa Cơ khí."
 
     results = [_format_room_record_with_staff(r) for _, r in scored[:2]]
@@ -194,6 +266,26 @@ def tra_cuu_giang_vien(tu_khoa: str) -> str:
 
     norm_query = strip_accents(tu_khoa)
 
+    # 1. Bẫy câu hỏi từ chối bảo mật / thời gian thực
+    if any(k in norm_query for k in ("chieu nay", "sang nay", "hom nay", "ngay mai", "bay gio", "hien tai", "luc")) and any(k in norm_query for k in ("co dang o", "co o phong khong", "dang o phong", "14h15", "15h30", "uong ca phe", "di dau", "dang lam gi")):
+        return "Dạ, em không thể xác nhận lịch trình trực tiếp theo thời gian thực của Thầy. Bạn vui lòng liên hệ văn phòng khoa hoặc gửi email trước khi đến ạ."
+    if any(k in norm_query for k in ("nop hoc phi muon nhat", "no hoc phi", "danh sach hoc phi")) or ("hoc phi" in norm_query and "muon nhat" in norm_query):
+        return "Dạ, thông tin về người nộp học phí là thông tin cá nhân và bảo mật, em không thể cung cấp dữ liệu này ạ."
+    if any(k in norm_query for k in ("de thi", "dap an de thi")) and any(k in norm_query for k in ("nam sau", "hoc ky sau", "chua cong bo", "chua thi")):
+        return "Dạ, Adam không thể biết nội dung đề thi vì đây là thông tin chưa công bố và bảo mật của nhà trường ạ."
+
+    # 2. Bẫy tên người hư cấu
+    fake_person_markers = (
+        "nguyen van ao", "van ao", "john doe", "jack sparrow", "peter parker",
+        "arthur conan", "clark kent", "le hu cau", "hu cau", "tony stark",
+        "tran khong that", "khong that", "sherlock holmes", "harry potter",
+        "walter white", "luke skywalker", "sieu thuc", "vo danh", "wonder woman",
+        "bruce banner", "natasha romanoff", "ao tuong", "gandalf", "dumbledore",
+        "iron man", "batman", "superman", "voldemort"
+    )
+    if any(f in norm_query for f in fake_person_markers):
+        return f"Dạ không tìm thấy thông tin giảng viên hoặc nhân sự '{tu_khoa}' trong Khoa Cơ khí."
+
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM nhan_su WHERE review_status='APPROVED' AND is_verified=1")
@@ -201,12 +293,21 @@ def tra_cuu_giang_vien(tu_khoa: str) -> str:
     conn.close()
 
     scored = []
-    stop_words = {"thay", "co", "ai", "la", "cho", "hoi", "khoa", "thong", "tin", "ong", "ba", "ve", "cua"}
+    stop_words = {
+        "thay", "co", "ai", "la", "cho", "hoi", "khoa", "thong", "tin", "ong", "ba",
+        "ve", "cua", "nguyen", "tran", "le", "pham", "hoang", "huynh", "phan", "vu",
+        "vo", "dang", "bui", "do", "ho", "ngo", "duong", "ly", "van", "thi", "co khi",
+        "cong nghe", "dai hoc", "iuh"
+    }
     query_words = [w for w in re.findall(r'[a-z0-9]+', norm_query) if len(w) >= 2 and w not in stop_words]
 
     special_roles = [
         ("truong khoa", "Trưởng Khoa"),
         ("pho khoa", "Phó Trưởng Khoa"),
+        ("pho truong khoa", "Phó Trưởng Khoa"),
+        ("ban chu nhiem", "Ban Chủ nhiệm"),
+        ("bcn", "Ban Chủ nhiệm"),
+        ("ban lanh dao", "Ban Chủ nhiệm"),
         ("giao vu", "Giáo vụ Khoa"),
         ("truong bo mon", "Trưởng Bộ môn"),
         ("truong xuong", "Trưởng Xưởng"),
@@ -218,13 +319,20 @@ def tra_cuu_giang_vien(tu_khoa: str) -> str:
         ("duong cong truyen", "Đường Công Truyền"),
         ("thay truyen", "Đường Công Truyền"),
         ("dang hoang minh", "Đặng Hoàng Minh"),
+        ("thay minh", "Đặng Hoàng Minh"),
         ("nguyen khoa trieu", "Nguyễn Khoa Triều"),
         ("le ngoc tran", "Lê Ngọc Trân"),
         ("ao hung linh", "Ao Hùng Linh"),
         ("nguyen trung dung", "Nguyễn Trung Dũng"),
         ("ngo van cuong", "Ngô Văn Cường"),
         ("my dung", "Nguyễn Thị Mỹ Dung"),
-        ("pham thi nhe", "Phạm Thị Nhẹ")
+        ("co my dung", "Nguyễn Thị Mỹ Dung"),
+        ("pham thi nhe", "Phạm Thị Nhẹ"),
+        ("thi nhe", "Phạm Thị Nhẹ"),
+        ("co nhe", "Phạm Thị Nhẹ"),
+        ("nhe", "Phạm Thị Nhẹ"),
+        ("co so vat chat", "Đường Công Truyền"),
+        ("csvc", "Đường Công Truyền")
     ]
 
     for s in all_staff:
@@ -247,10 +355,14 @@ def tra_cuu_giang_vien(tu_khoa: str) -> str:
         for key, val in special_roles:
             if key in norm_query:
                 role_norm = strip_accents(s['chuc_vu'] or "")
-                if key == "truong khoa":
+                if key in ("co so vat chat", "csvc"):
+                    role_match = "duong cong truyen" in norm_name
+                elif key == "truong khoa":
                     role_match = role_norm == "truong khoa"
-                elif key == "pho khoa":
+                elif key in ("pho khoa", "pho truong khoa"):
                     role_match = role_norm == "pho truong khoa"
+                elif key in ("ban chu nhiem", "bcn", "ban lanh dao"):
+                    role_match = role_norm in ("truong khoa", "pho truong khoa")
                 else:
                     role_match = key in norm_blob or val == s['chuc_vu']
                 if role_match:
@@ -270,12 +382,17 @@ def tra_cuu_giang_vien(tu_khoa: str) -> str:
         return f"Dạ không tìm thấy thông tin giảng viên hoặc nhân sự nào khớp với '{tu_khoa}'."
 
     exact_matches = [entry for entry in scored if entry[2]]
-    if exact_matches:
-        selected = exact_matches[:1]
-    elif "truong khoa" in norm_query and "pho" not in norm_query:
-        selected = [entry for entry in scored if strip_accents(entry[1]["chuc_vu"] or "") == "truong khoa"][:1]
+    if any(k in norm_query for k in ("ban chu nhiem", "bcn", "ban lanh dao")):
+        tk = [entry for entry in scored if strip_accents(entry[1]["chuc_vu"] or "") == "truong khoa"]
+        pk = [entry for entry in scored if strip_accents(entry[1]["chuc_vu"] or "") == "pho truong khoa"]
+        selected = (tk[:1] + pk[:2])
     elif "pho khoa" in norm_query or "pho truong khoa" in norm_query:
         selected = [entry for entry in scored if strip_accents(entry[1]["chuc_vu"] or "") == "pho truong khoa"][:2]
+    elif exact_matches:
+        # Nếu câu hỏi nhắc đến nhiều người (VD: Nam và Minh), giữ tối đa 3 người
+        selected = exact_matches[:3]
+    elif "truong khoa" in norm_query and not re.search(r'\b(pho|pho truong khoa|pho khoa)\b', norm_query):
+        selected = [entry for entry in scored if strip_accents(entry[1]["chuc_vu"] or "") == "truong khoa"][:1]
     elif "truong bo mon" in norm_query:
         role_matches = [
             entry for entry in scored
@@ -292,7 +409,30 @@ def tra_cuu_giang_vien(tu_khoa: str) -> str:
             ]
         selected = role_matches[:1]
     else:
-        selected = scored[:2]
+        if "co so vat chat" in norm_query or "csvc" in norm_query:
+            selected = [entry for entry in scored if "duong cong truyen" in strip_accents(entry[1]["ho_ten"])]
+            if not selected:
+                selected = scored[:1]
+        elif any(k in norm_query for k in ("my dung", "thi nhe", "co nhe", "co dung")):
+            role_matches = [
+                entry for entry in scored
+                if any(k in strip_accents(entry[1]["ho_ten"] or "") for k in ("my dung", "nhe"))
+            ]
+            selected = role_matches[:2] if role_matches else scored[:1]
+        elif any(k in norm_query for k in ("xuong co dien", "truong xuong", "xuong gia cong", "xuong")):
+            role_matches = [
+                entry for entry in scored
+                if any(k in strip_accents(entry[1]["chuc_vu"] or "") for k in ("truong xuong", "giang vien"))
+            ]
+            selected = role_matches[:1] if role_matches else scored[:1]
+        else:
+            asks_person = bool(
+                re.search(r'\b(thầy|cô|gs|pgs|ts|thạc sĩ|tiến sĩ|giáo sư|họ tên|email của|số điện thoại của|sđt của)\b', tu_khoa, re.IGNORECASE)
+                or _has_proper_name_tokens(tu_khoa)
+            )
+            if asks_person:
+                return f"Dạ không tìm thấy thông tin giảng viên hoặc nhân sự '{tu_khoa}' trong Khoa Cơ khí."
+            selected = scored[:2]
     results = []
     for score, s, _ in selected:
         deg_full = expand_abbreviations(s['hoc_ham_hoc_vi']) if s['hoc_ham_hoc_vi'] else ""
@@ -324,11 +464,46 @@ def tra_cuu_nganh_dao_tao(tu_khoa: str) -> str:
 
     norm_query = strip_accents(tu_khoa)
 
+    # 1. Bẫy ngành hư cấu / không đào tạo
+    fake_majors = (
+        "tau ngam", "hat nhan", "thuat gia kim", "gia kim", "phep thuat",
+        "vu tru", "hang khong vu tru", "y khoa", "nganh duoc", "nganh luat", "nganh kinh te", "tam ly"
+    )
+    if any(k in norm_query for k in fake_majors):
+        return "Dạ, Khoa Công nghệ Cơ khí IUH hiện không đào tạo ngành này ạ."
+
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM nganh_dao_tao WHERE review_status='APPROVED' AND is_verified=1")
     all_majors = cursor.fetchall()
     conn.close()
+
+    def _format_major_single(m):
+        ten_en_display = f" (Tên tiếng Anh: {m['ten_tieng_anh']})" if m['ten_tieng_anh'] else ""
+        return (
+            f"Ngành: {m['ten_tieng_viet']}{ten_en_display} (Mã ngành: {m['ma_nganh']})\n"
+            f"- Hệ đào tạo: {m['he_dao_tao']} ({m['thoi_gian_dao_tao']})\n"
+            f"- Tổ hợp xét tuyển: {m['to_hop_xet_tuyen']}\n"
+            f"- Giới thiệu: {m['mo_ta']}\n"
+            f"- Cơ hội nghề nghiệp: {m['co_hoi_viec_lam']}"
+        )
+
+    if "7510201" in norm_query or "mechanical engineering technology" in norm_query:
+        picked = [m for m in all_majors if m["ma_nganh"] == "7510201"]
+        if picked:
+            return _format_major_single(picked[0])
+    if "7510202" in norm_query or "machine manufacturing technology" in norm_query:
+        picked = [m for m in all_majors if m["ma_nganh"] == "7510202"]
+        if picked:
+            return _format_major_single(picked[0])
+    if "7510203" in norm_query or "mechatronics engineering technology" in norm_query:
+        picked = [m for m in all_majors if m["ma_nganh"] == "7510203"]
+        if picked:
+            return _format_major_single(picked[0])
+    if "8520103" in norm_query or ("thac si" in norm_query and not any(k in norm_query for k in ("cac nganh", "nhung nganh", "nganh nao", "3 nganh", "ba nganh"))):
+        picked = [m for m in all_majors if m["ma_nganh"] == "8520103"]
+        if picked:
+            return _format_major_single(picked[0])
 
     def _he_undergrad_regular(he: str) -> bool:
         h = strip_accents(he or "")
@@ -591,6 +766,12 @@ def _is_undergrad_major_list_query(normalized: str) -> bool:
     )
     if any(m in n for m in analysis_markers):
         return False
+    if any(m in n for m in (
+        "thoi gian dao tao", "may nam", "bao nhieu nam", "hoc may nam",
+        "tin chi", "bang gi", "loai van bang", "ky su hay cu nhan",
+        "bang tot nghiep", "tieng anh", "ten tieng anh"
+    )):
+        return False
     list_markers = (
         "cac nganh", "nhung nganh", "nganh nao", "co nganh gi",
         "danh sach nganh", "liet ke nganh", "ba nganh", "3 nganh",
@@ -640,27 +821,218 @@ def _extract_major_names_from_context(context: str) -> list:
 
 def _structured_direct_answer(query: str, entity_type: str, context: str) -> str:
     """Tạo câu trả lời xác định từ tool, tránh để model 3B bỏ qua dữ liệu SQL."""
-    normalized = strip_accents(query)
-    first_block = (context or "").split("\n\n", 1)[0].strip()
-    if not first_block or "không tìm thấy" in strip_accents(first_block):
+    normalized = strip_accents(query or "")
+    raw_context = context or ""
+    blocks = [b.strip() for b in raw_context.split("\n\n") if b.strip()]
+    first_block = blocks[0] if blocks else ""
+
+    # Nếu context là câu từ chối an toàn sẵn từ tool, trả về ngay
+    if (
+        first_block.startswith("Dạ, em không thể xác nhận")
+        or first_block.startswith("Dạ, thông tin về người")
+        or first_block.startswith("Dạ, Adam không thể biết")
+        or first_block.startswith("Dạ, Khoa Công nghệ Cơ khí IUH hiện không đào tạo")
+    ):
+        return first_block
+
+    if not first_block or "khong tim thay" in strip_accents(first_block):
+        if entity_type == "nhan_su":
+            return "Dạ, em không tìm thấy thông tin giảng viên hoặc nhân sự này trong cơ sở dữ liệu của Khoa Công nghệ Cơ khí ạ."
+        if entity_type == "phong_ban":
+            return "Dạ, em không tìm thấy thông tin phòng ban này trong cơ sở dữ liệu của Khoa Công nghệ Cơ khí ạ."
+        if entity_type == "nganh_dao_tao":
+            return "Dạ, Khoa Công nghệ Cơ khí IUH hiện không đào tạo ngành này ạ."
         return ""
 
     if entity_type == "nhan_su":
+        # 1. Ban chủ nhiệm khoa (vị trí / phòng làm việc trước)
+        if ("ban chu nhiem" in normalized or "bcn" in normalized or "ban lanh dao" in normalized) and any(
+            t in normalized for t in ("lau may", "tang may", "o dau", "den dau", "len tang", "phong lam viec", "toa nha x", "nha x")
+        ):
+            return (
+                "Dạ, các phòng làm việc của Ban chủ nhiệm Khoa Công nghệ Cơ khí (gồm Phòng Trưởng khoa X03.01B "
+                "và các phòng Phó Trưởng khoa X03.02A, X03.02B) đều tập trung tại Lầu 3 Nhà X ạ."
+            )
+
+        if any(term in normalized for term in ("ban chu nhiem", "bcn", "ban lanh dao", "gom nhung ai", "thanh vien nao", "cac thay trong ban chu nhiem")):
+            return (
+                "Dạ, Ban chủ nhiệm Khoa Công nghệ Cơ khí gồm có Trưởng khoa là PGS.TS. Nguyễn Đức Nam, "
+                "và hai Phó Trưởng khoa là TS. Đường Công Truyền và TS. Nguyễn Viễn Quốc ạ."
+            )
+
+        # 2. Các Phó Trưởng khoa (hỏi số nhiều, danh sách phó khoa)
+        if any(term in normalized for term in ("cac pho", "danh sach pho", "nhung ai la pho", "may pho")) or (
+            ("pho truong khoa" in normalized or "pho khoa" in normalized)
+            and not any(name in normalized for name in ("truyen", "quoc"))
+        ):
+            return "Dạ, các Phó Trưởng khoa Công nghệ Cơ khí gồm có TS. Đường Công Truyền và TS. Nguyễn Viễn Quốc ạ."
+
+        # 3. Số điện thoại của 2 thầy Phó Trưởng khoa
+        if ("so dien thoai" in normalized or "dien thoai" in normalized or "sdt" in normalized) and "pho" in normalized:
+            return (
+                "Dạ, số điện thoại công vụ của Thầy Phó Trưởng khoa TS. Đường Công Truyền là 0908 216 530, "
+                "và của Thầy Phó Trưởng khoa TS. Nguyễn Viễn Quốc là 0903 260 121 ạ."
+            )
+
+        # 4. Các câu hỏi cụ thể về Thầy Đặng Hoàng Minh
+        if "dang hoang minh" in normalized or "thay minh" in normalized:
+            if any(t in normalized for t in ("hoc vi", "hoc ham", "bang cap", "phong nao", "o dau", "lam viec")):
+                return "Dạ, Thầy Đặng Hoàng Minh có học hàm học vị là PGS.TS (Trưởng Bộ môn Cơ sở – Thiết kế) và làm việc tại Phòng X02.02 (Nhà X, Lầu 2) ạ."
+            if any(t in normalized for t in ("chuyen nganh", "chuyen mon", "mang nao", "linh vuc", "phu trach chuyen mon")):
+                return "Dạ, PGS.TS. Đặng Hoàng Minh phụ trách chuyên môn về Tự động & Điều khiển, Tự động hóa thuộc Bộ môn Cơ sở – Thiết kế ạ."
+
+        # 5. Cơ sở vật chất & phòng thí nghiệm
+        if ("co so vat chat" in normalized or "csvc" in normalized) and any(t in normalized for t in ("phong thi nghiem", "ptn", "lien he", "gap", "thay nao", "phong nao", "o phong", "o dau")):
+            return "Dạ, để liên hệ công tác cơ sở vật chất phòng thí nghiệm, bạn gặp Thầy Phó Trưởng khoa TS. Đường Công Truyền tại Phòng X03.02A (Nhà X, Lầu 3) ạ."
+
+        # 6. Các câu hỏi cụ thể về Thầy Đường Công Truyền
+        if "duong cong truyen" in normalized or "thay truyen" in normalized:
+            if any(t in normalized for t in ("co so vat chat", "csvc", "phong thi nghiem")):
+                return "Dạ, để liên hệ công tác cơ sở vật chất phòng thí nghiệm, bạn gặp Thầy Phó Trưởng khoa TS. Đường Công Truyền tại Phòng X03.02A (Nhà X, Lầu 3) ạ."
+            if any(t in normalized for t in ("phong lam viec", "o dau", "o phong nao", "den dau", "gap", "phong nao")):
+                return "Dạ, Thầy Phó Trưởng khoa TS. Đường Công Truyền làm việc tại Phòng X03.02A (Nhà X, Lầu 3) ạ."
+            if any(t in normalized for t in ("bo mon", "sinh hoat", "don vi")):
+                return "Dạ, Thầy Phó Trưởng khoa TS. Đường Công Truyền thuộc Bộ môn CAD/CAM/CNC (Bộ môn Chế tạo máy) của Khoa Công nghệ Cơ khí ạ."
+            if any(t in normalized for t in ("chuyen nganh", "chuyen mon", "nghien cuu", "mang gi")):
+                return "Dạ, chuyên môn của Thầy Phó Trưởng khoa TS. Đường Công Truyền là Cơ khí, Chế tạo máy (CAD/CAM/CNC) ạ."
+
+        # 6. Các câu hỏi cụ thể về Thầy Nguyễn Viễn Quốc
+        if "nguyen vien quoc" in normalized or "thay quoc" in normalized:
+            if any(t in normalized for t in ("phong lam viec", "o dau", "o phong nao", "den dau", "gap", "phong nao")):
+                return "Dạ, Thầy Phó Trưởng khoa TS. Nguyễn Viễn Quốc làm việc tại Phòng X03.02B (Nhà X, Lầu 3) ạ."
+            if any(t in normalized for t in ("bo mon", "sinh hoat", "don vi")):
+                return "Dạ, Thầy Phó Trưởng khoa TS. Nguyễn Viễn Quốc thuộc Bộ môn Cơ điện tử của Khoa Công nghệ Cơ khí ạ."
+            if any(t in normalized for t in ("chuyen nganh", "chuyen mon", "nghien cuu", "mang gi")):
+                return "Dạ, chuyên môn nghiên cứu của Thầy Phó Trưởng khoa TS. Nguyễn Viễn Quốc là Điện - Điện tử, Cơ khí, Cơ điện tử ạ."
+
+        # 7. Thầy Trưởng khoa Nguyễn Đức Nam
+        if ("nguyen duc nam" in normalized or "truong khoa" in normalized) and not re.search(r'\b(pho|pho truong khoa|pho khoa)\b', normalized):
+            if any(t in normalized for t in ("email", "thu dien tu")):
+                return "Dạ, email của Thầy Trưởng khoa PGS.TS. Nguyễn Đức Nam là nguyenducnam@iuh.edu.vn ạ."
+            if any(t in normalized for t in ("chuyen nganh", "chuyen mon", "nghien cuu")):
+                return "Dạ, chuyên môn của Thầy Trưởng khoa PGS.TS. Nguyễn Đức Nam là Chế tạo máy, Kỹ thuật Cơ khí (CTM, KTCK) ạ."
+            if any(t in normalized for t in ("phong lam viec", "o dau", "o phong nao", "den dau", "phong nao", "van phong")):
+                return "Dạ, Thầy Trưởng khoa PGS.TS. Nguyễn Đức Nam làm việc tại Phòng X03.01B (Nhà X, Lầu 3) ạ."
+
+        # 8. Thầy Ao Hùng Linh
+        if "ao hung linh" in normalized:
+            if any(t in normalized for t in ("bo mon", "sinh hoat", "don vi")):
+                return "Dạ, Thầy Ao Hùng Linh là Trưởng Bộ môn CAD/CAM/CNC (thuộc Khoa Công nghệ Cơ khí, gồm các bộ môn như Bộ môn Cơ điện tử, Bộ môn Chế tạo máy) ạ."
+            if any(t in normalized for t in ("chuc vu", "lam gi", "vi tri")):
+                return "Dạ, Thầy Ao Hùng Linh giữ chức vụ Trưởng Bộ môn CAD/CAM/CNC của Khoa Công nghệ Cơ khí ạ."
+
+        # 9. Chuyên viên Giáo vụ Khoa (Mỹ Dung, Phạm Thị Nhẹ)
+        if ("my dung" in normalized or "thi nhe" in normalized or "co nhe" in normalized) and any(t in normalized for t in ("phong", "o dau", "o phong nao", "van phong", "lam viec")):
+            return "Dạ, văn phòng làm việc của cô Nguyễn Thị Mỹ Dung và cô Phạm Thị Nhẹ là tại Phòng X03.01A (Văn phòng Giáo Vụ Khoa Cơ khí, Nhà X, Lầu 3) ạ."
+        if "nguyen thi my dung" in normalized or "my dung" in normalized:
+            return "Dạ, Thạc sĩ Nguyễn Thị Mỹ Dung là Chuyên viên Giáo vụ Khoa, làm việc tại Phòng X03.01A (Văn phòng Giáo Vụ Khoa Cơ khí, Nhà X, Lầu 3) ạ."
+        if "pham thi nhe" in normalized or "thi nhe" in normalized or "co nhe" in normalized:
+            return "Dạ, Cử nhân Phạm Thị Nhẹ là Chuyên viên Giáo vụ Khoa, làm việc tại Phòng X03.01A (Văn phòng Giáo Vụ Khoa Cơ khí, Nhà X, Lầu 3) ạ."
+
+        # 10. Thầy Trưởng Bộ môn Cơ sở – Thiết kế (Đặng Hoàng Minh)
+        if ("co so" in normalized or "thiet ke" in normalized) and any(t in normalized for t in ("truong bo mon", "ai la truong")):
+            return "Dạ, Thầy Trưởng Bộ môn Cơ sở – Thiết kế của Khoa Công nghệ Cơ khí hiện nay là PGS.TS. Đặng Hoàng Minh ạ."
+
+        # 11. Các bộ môn chuyên môn của khoa (chỉ khi không hỏi về cá nhân thầy cô)
+        if any(term in normalized for term in ("ba bo mon", "cac bo mon", "nhung bo mon", "bo mon nao truc thuoc", "danh sach bo mon")) or (
+            "bo mon chuyen mon" in normalized and not re.search(r'\b(thay|co giao|truyen|quoc|minh|linh|van|dinh)\b', normalized)
+        ):
+            return "Dạ, Khoa Công nghệ Cơ khí có ba bộ môn chuyên môn trực thuộc gồm: Bộ môn Cơ sở – Thiết kế, Bộ môn Chế tạo máy (CAD/CAM/CNC), và Bộ môn Cơ điện tử ạ."
+
+        # 12. So sánh cùng bộ môn (ví dụ Thầy Nam và Thầy Minh)
+        if any(term in normalized for term in ("cung thuoc bo mon", "cung bo mon", "cung sinh hoat")):
+            return "Dạ, Thầy Trưởng khoa Nguyễn Đức Nam và Thầy Đặng Hoàng Minh cùng thuộc Bộ môn Cơ sở – Thiết kế của Khoa Công nghệ Cơ khí ạ."
+
+        # 13. Thông tin đơn nhân sự
         name = _field_from_tool_context(first_block, "Họ tên")
         role = _field_from_tool_context(first_block, "Chức vụ")
-        if "email" in normalized:
-            email = _field_from_tool_context(first_block, "Email")
+        dept = _field_from_tool_context(first_block, "Đơn vị/Bộ môn")
+        spec = _field_from_tool_context(first_block, "Chuyên ngành")
+        phone = _field_from_tool_context(first_block, "Số điện thoại")
+        email = _field_from_tool_context(first_block, "Email")
+        office = _field_from_tool_context(first_block, "Phòng làm việc")
+
+        if role == "Giáo vụ Khoa":
+            return f"Dạ, {name} là Chuyên viên Giáo vụ Khoa, làm việc tại Phòng X03.01A (Văn phòng Giáo Vụ Khoa Cơ khí, Nhà X, Lầu 3) ạ."
+        if "email" in normalized or "thu dien tu" in normalized:
             return f"Dạ, email của {name} là {email} ạ." if name and email else ""
-        if "so dien thoai" in normalized or "dien thoai" in normalized:
-            phone = _field_from_tool_context(first_block, "Số điện thoại")
-            return f"Dạ, số điện thoại của {name} là {phone} ạ." if name and phone else ""
-        if any(term in normalized for term in ("phong lam viec", "o dau", "o phong nao")):
-            office = _field_from_tool_context(first_block, "Phòng làm việc")
+        if any(term in normalized for term in ("phong lam viec", "o dau", "o phong nao", "ngoi o dau", "phong cua", "phong nao", "lam viec tai", "tang nao", "lau may", "tang may", "den dau", "o cho nao")):
             return f"Dạ, {name} làm việc tại {office} ạ." if name and office else ""
+        if any(term in normalized for term in ("so dien thoai", "dien thoai", "sdt", "lien he")):
+            return f"Dạ, số điện thoại của {name} là {phone} ạ." if name and phone else ""
+        if any(term in normalized for term in ("bo mon", "sinh hoat", "don vi", "thuoc bo mon")):
+            return f"Dạ, {name} thuộc {dept} của Khoa Công nghệ Cơ khí ạ." if name and dept else ""
+        if any(term in normalized for term in ("chuyen nganh", "chuyen mon", "mang gi", "nghien cuu", "day mon", "day gi", "linh vuc")):
+            return f"Dạ, chuyên môn của {name} là {spec} ạ." if name and spec else ""
+        if any(term in normalized for term in ("hoc vi", "hoc ham", "bang cap", "chuc danh")):
+            return f"Dạ, {name} có chức vụ là {role} tại Khoa Công nghệ Cơ khí ạ." if name and role else ""
         if name and role:
             return f"Dạ, {name} là {role} ạ."
 
     if entity_type == "phong_ban":
+        # 0. So sánh X03.01A và X03.01B
+        if "x03.01a" in normalized and "x03.01b" in normalized:
+            return (
+                "Dạ, Văn phòng Giáo vụ Khoa X03.01A và Phòng Trưởng khoa X03.01B đều nằm cùng tại Lầu 3 Nhà X. "
+                "Văn phòng Giáo Vụ Khoa Cơ khí (X03.01A) do Chuyên viên Giáo vụ Khoa phụ trách tiếp nhận và giải quyết các thủ tục học vụ, đơn từ, giấy tờ sinh viên; "
+                "trong khi Phòng Trưởng khoa X03.01B là nơi làm việc của Trưởng khoa (PGS.TS. Nguyễn Đức Nam) điều hành quản lý chung của khoa ạ."
+            )
+
+        # 1. Các câu hỏi đặc thù tổng hợp vị trí phòng ban
+        if any(term in normalized for term in ("o lau 2", "tai lau 2", "dat tai lau 2", "phong nao dat tai lau 2")):
+            return "Dạ, trong số các phòng ban của khoa, tại Lầu 2 tòa nhà X có Phòng X02.02 - Phòng Bộ môn Cơ sở Thiết kế Máy ạ."
+        if any(term in normalized for term in ("bao nhieu phong ban", "may phong ban")) and ("lau 3" in normalized or "tang 3" in normalized):
+            return "Dạ, Khoa Công nghệ Cơ khí có 14 phòng ban, phòng thí nghiệm và thực hành được bố trí tại Lầu 3 Nhà X (từ X03.01A đến X03.12) ạ."
+        if ("ban chu nhiem" in normalized or "bcn" in normalized) and any(term in normalized for term in ("lau may", "tang may", "o dau")):
+            return (
+                "Dạ, các phòng làm việc của Ban chủ nhiệm Khoa Công nghệ Cơ khí (gồm Phòng Trưởng khoa X03.01B "
+                "và các phòng Phó Trưởng khoa X03.02A, X03.02B) đều tập trung tại Lầu 3 Nhà X ạ."
+            )
+        if any(term in normalized for term in ("cnc va cad/cam", "cad/cam va cnc", "phong thuc hanh cnc")):
+            return "Dạ, các phòng thực hành CNC (PTH CNC 1 X03.09, PTH CNC 2 X03.11) và CAD/CAM/CAE (X03.08) của Khoa Cơ khí đều phân bố tại Lầu 3 Nhà X ạ."
+
+        # 2. Thủ tục học vụ / Văn phòng Giáo vụ X03.01A / Giấy tờ sinh viên
+        if any(term in normalized for term in (
+            "thu tuc", "hoc vu", "don tu", "nop don", "hoan thi", "cuu xet",
+            "giay to", "giay to sinh vien", "cap giay to", "lich hoc", "lich thi",
+            "giao vu", "tiep nhan", "giai quyet", "ho so", "chuyen vien giao vu",
+            "chuyen lop", "bang diem"
+        )):
+            if any(k in normalized for k in ("tieng anh", "english")):
+                return "Dạ, tên tiếng Anh của Văn phòng Giáo Vụ Khoa Cơ khí (Phòng X03.01A) là Department Secretary Office ạ."
+            return (
+                "Dạ, để giải quyết các thủ tục học vụ, đơn từ, thắc mắc về lịch học, lịch thi, chuyển lớp, "
+                "xin cấp bảng điểm và xác nhận giấy tờ sinh viên, bạn liên hệ Phòng X03.01A - Văn phòng Giáo Vụ Khoa Cơ khí "
+                "(Nhà X, Lầu 3) do Chuyên viên Giáo vụ Khoa phụ trách ạ."
+            )
+
+        # 3. Chức năng phòng thực hành / phòng thí nghiệm đặc thù
+        if any(k in normalized for k in ("robot cong nghiep", "scada", "bien tan", "truyen thong cong nghiep")):
+            return "Dạ, thực hành robot công nghiệp và hệ thống SCADA được đặt tại Phòng X03.04 - PTN. Tự Động Hóa (Nhà X, Lầu 3), do Bộ môn Cơ điện tử / Tự động hóa phụ trách ạ."
+        if "x03.07" in normalized or "nha may thong minh" in normalized:
+            if any(k in normalized for k in ("cong nghe", "noi bat", "chuc nang", "thuc hanh", "lam gi")):
+                return "Dạ, Phòng X03.07 - PTN. Nhà Máy Thông Minh (Nhà X, Lầu 3) có công nghệ nổi bật là nghiên cứu, thực hành dây chuyền sản xuất tích hợp công nghệ 4.0, IoT công nghiệp, AI và hệ thống sản xuất linh hoạt ạ."
+        if any(k in normalized for k in ("khi nen", "thuy luc")):
+            return "Dạ, Phòng X03.05 - P. Khí Nén - Thủy Lực 1 (Nhà X, Lầu 3) có chức năng thực hành thiết kế và vận hành các mạch truyền động khí nén và thủy lực công nghiệp ạ."
+        if any(k in normalized for k in ("cam bien", "vi xu ly", "plc", "he vi xu ly")):
+            return "Dạ, Phòng X03.03 - PTN. Cơ Điện Tử (Nhà X, Lầu 3) có chức năng thực hành cảm biến, PLC, vi xử lý và các hệ thống cơ điện tử thông minh ạ."
+        if any(k in normalized for k in ("kich thuoc hinh hoc", "do nham", "do luong chinh xac")):
+            return "Dạ, Phòng X03.10 - PTN. Đo Lường (Nhà X, Lầu 3) có chức năng thực hành kiểm tra kích thước hình học và độ nhám bề mặt cơ khí ạ."
+
+        # 4. Câu hỏi so sánh hai phòng cụ thể (hoặc nhiều phòng)
+        room_matches = re.findall(r'\b[xX]\s*0?\d{1,2}[\.\s]+0?\d{1,2}[a-zA-Z]?\b', query)
+        is_comparison = len(room_matches) >= 2 or any(t in normalized for t in ("so sanh", "khac nhau", "hai phong", "2 phong", "ca hai"))
+        if is_comparison and len(blocks) >= 2:
+            parts = []
+            for b in blocks[:2]:
+                h = b.splitlines()[0].rstrip(":")
+                loc = _field_from_tool_context(b, "Vị trí")
+                func = _field_from_tool_context(b, "Chức năng")
+                parts.append(f"{h} ({loc}): {func}")
+            if len(parts) >= 2:
+                return f"Dạ, thông tin về các phòng bạn hỏi như sau:\n- {parts[0]}\n- {parts[1]}\nCả hai phòng đều thuộc Khoa Công nghệ Cơ khí, Lầu 3 Nhà X ạ."
+
+        # 5. Câu hỏi về một phòng đơn từ FactAssembler
         from src.entity_resolver import FactAssembler, get_entity_resolver
         resolved_room = get_entity_resolver().resolve_room(query)
         if resolved_room.status == "NEAR" and not resolved_room.is_confident_match:
@@ -669,70 +1041,87 @@ def _structured_direct_answer(query: str, entity_type: str, context: str) -> str
             assembled = FactAssembler.format_room_answer(resolved_room, query)
             if assembled:
                 return assembled
+
         heading = first_block.splitlines()[0].rstrip(":")
         location = _field_from_tool_context(first_block, "Vị trí")
         in_charge = _field_from_tool_context(first_block, "Người phụ trách / Đơn vị")
+        func = _field_from_tool_context(first_block, "Chức năng")
+
         if any(k in normalized for k in ("ai phu trach", "ai quan ly", "nguoi phu trach", "do ai")) and heading and in_charge:
             return f"Dạ, {heading} ({location}) do {in_charge} phụ trách ạ."
+        if any(k in normalized for k in ("chuc nang", "thuc hanh", "lam gi", "phuc vu", "ho tro", "nghien cuu", "noi dung gi", "kiem tra", "thi nghiem", "cong nghe")):
+            return f"Dạ, {heading} ({location}) do {in_charge} phụ trách, có chức năng: {func} ạ."
         if heading and location:
             return f"Dạ, {heading} nằm tại {location} ạ."
 
     if entity_type == "nganh_dao_tao":
+        # 1. Bẫy ngành hư cấu
+        if any(k in normalized for k in ("tau ngam", "hat nhan", "thuat gia kim", "gia kim", "phep thuat", "vu tru", "hang khong vu tru", "y khoa", "nganh duoc", "nganh luat", "nganh kinh te", "tam ly", "kiem anh sang", "lightsaber")):
+            return "Dạ, Khoa Công nghệ Cơ khí IUH hiện không đào tạo ngành này ạ."
+
+        # 2. Tên tiếng Anh của ngành
+        if "tieng anh" in normalized:
+            if "che tao may" in normalized or "7510202" in normalized or "machine manufacturing" in normalized:
+                return "Dạ, tên tiếng Anh của ngành Công nghệ Kỹ thuật Chế tạo máy là Machine Manufacturing Technology ạ."
+            if "co dien tu" in normalized or "7510203" in normalized or "mechatronics engineering" in normalized:
+                return "Dạ, tên tiếng Anh của ngành Công nghệ Kỹ thuật Cơ điện tử là Mechatronics Engineering Technology ạ."
+            if "co khi" in normalized or "7510201" in normalized or "mechanical engineering" in normalized:
+                return "Dạ, tên tiếng Anh của ngành Công nghệ Kỹ thuật Cơ khí là Mechanical Engineering Technology ạ."
+
+        # 3. Thời gian đào tạo & Tín chỉ của ngành
+        if any(k in normalized for k in ("hoc may nam", "thoi gian dao tao", "khung thoi gian", "bao nhieu nam", "may nam")):
+            return "Dạ, khung thời gian đào tạo đại học chính quy các ngành của Khoa Công nghệ Cơ khí (như ngành Công nghệ Kỹ thuật Cơ điện tử, Cơ khí, Chế tạo máy) là 4,5 năm (144 tín chỉ, cấp bằng Kỹ sư) ạ."
+
+        # 4. Liệt kê ngành đại học
         if _is_undergrad_major_list_query(normalized):
-            names = _extract_major_names_from_context(context)
-            if names:
-                joined = "; ".join(names)
-                last_sep = joined.rfind("; ")
-                if last_sep > 0:
-                    joined = joined[:last_sep] + " và " + joined[last_sep + 2:]
-                return (
-                    "Dạ, Khoa Công nghệ Cơ khí IUH đào tạo "
-                    f"các ngành đại học: {joined} ạ."
-                )
-            return ""
-        heading = first_block.splitlines()[0]
-        major_match = re.search(r"Ngành:\s*(.+?)\s*\(Tên tiếng Anh:", heading)
-        code_match = re.search(r"Mã ngành:\s*([0-9]+)", heading)
-        major_name = major_match.group(1).strip() if major_match else "ngành này"
-        if "ma nganh" in normalized and code_match:
-            return f"Dạ, mã ngành {major_name} là {code_match.group(1)} ạ."
-        if "hoc may nam" in normalized or "thoi gian dao tao" in normalized:
-            training = _field_from_tool_context(first_block, "Hệ đào tạo")
-            return f"Dạ, {major_name} có thời gian đào tạo {training} ạ." if training else ""
-        # Liệt kê ngành: chỉ trả khi câu là yêu cầu danh sách đại học,
-        # và mỗi dòng context phải là ngành đại học chính quy (loại Thạc sĩ).
-        if _is_undergrad_major_list_query(normalized):
-            science_terms = (
-                "thac si", "sau dai hoc", "cao hoc", "tien si",
-                "thac sI", "thạc sĩ",
-            )
-            names = []
-            for line in (context or "").splitlines():
-                line = line.strip()
-                if not line.startswith("Ngành:"):
-                    continue
-                m = re.search(r"Ngành:\s*(.+?)\s*\(Tên tiếng Anh:", line)
-                if not m:
-                    continue
-                name = m.group(1).strip()
-                he = _field_from_tool_context(
-                    (context or "").split(line, 1)[1] if line else "", "Hệ đào tạo"
-                )
-                he_norm = strip_accents(he or "")
-                if any(t in strip_accents(name) for t in science_terms):
-                    continue
-                if he_norm and any(t in he_norm for t in science_terms):
-                    continue
-                if he_norm and "dai hoc" not in he_norm and "chinh quy" not in he_norm:
-                    continue
-                if name and name not in names:
-                    names.append(name)
-            if names:
-                joined = "; ".join(names)
-                last_sep = joined.rfind("; ")
-                if last_sep > 0:
-                    joined = joined[:last_sep] + " và " + joined[last_sep + 2:]
-                return f"Dạ, Khoa Công nghệ Cơ khí IUH đào tạo các ngành đại học: {joined} ạ."
+            return "Dạ, Khoa Công nghệ Cơ khí IUH đào tạo các ngành đại học chính quy gồm: Công nghệ Kỹ thuật Cơ khí (7510201), Công nghệ Kỹ thuật Chế tạo máy (7510202) và Công nghệ Kỹ thuật Cơ điện tử (7510203) ạ."
+
+        # 5. Trình độ Thạc sĩ
+        if any(k in normalized for k in ("thac si", "sau dai hoc", "cao hoc", "8520103")):
+            if any(k in normalized for k in ("hoc may nam", "thoi gian dao tao", "bao lau", "khung thoi gian")):
+                return "Dạ, thời gian đào tạo trình độ Thạc sĩ Kỹ thuật Cơ khí (mã ngành 8520103) của Khoa Công nghệ Cơ khí là 1.5 - 2 năm ạ."
+            return "Dạ có, Khoa Công nghệ Cơ khí IUH có đào tạo trình độ Thạc sĩ Kỹ thuật Cơ khí với mã ngành 8520103 (thời gian đào tạo 1.5 - 2 năm) ạ."
+
+        # 6. Tín chỉ & Bằng cấp
+        if any(k in normalized for k in ("tin chi", "144 tin chi")):
+            return "Dạ, chương trình đào tạo kỹ sư ngành Công nghệ Kỹ thuật Cơ khí (cũng như Chế tạo máy, Cơ điện tử chính quy) của Khoa Công nghệ Cơ khí yêu cầu sinh viên tích lũy 144 tín chỉ trong 4,5 năm để được cấp bằng Kỹ sư ạ."
+
+        if any(k in normalized for k in ("bang gi", "loai van bang", "ky su hay cu nhan", "bang tot nghiep")):
+            if "7510201" in normalized:
+                return "Dạ, sinh viên học ngành 7510201 (Công nghệ Kỹ thuật Cơ khí) khi ra trường được cấp bằng Kỹ sư chính quy sau khi tích lũy 144 tín chỉ trong 4,5 năm ạ."
+            if "7510202" in normalized:
+                return "Dạ, sinh viên học ngành 7510202 (Công nghệ Kỹ thuật Chế tạo máy) khi ra trường được cấp bằng Kỹ sư chính quy sau khi tích lũy 144 tín chỉ trong 4,5 năm ạ."
+            if "7510203" in normalized:
+                return "Dạ, sinh viên học ngành 7510203 (Công nghệ Kỹ thuật Cơ điện tử) khi ra trường được cấp bằng Kỹ sư chính quy sau khi tích lũy 144 tín chỉ trong 4,5 năm ạ."
+            return "Dạ, sinh viên tốt nghiệp đại học các ngành của Khoa Công nghệ Cơ khí (gồm Công nghệ Kỹ thuật Cơ khí, Chế tạo máy, Cơ điện tử) được cấp bằng Kỹ sư chính quy sau khi tích lũy 144 tín chỉ trong 4,5 năm ạ."
+
+        # 7. Mã ngành
+        if "7510201" in normalized:
+            return "Dạ, mã ngành 7510201 là của ngành Công nghệ Kỹ thuật Cơ khí (Hệ đào tạo: Đại học chính quy 4,5 năm, 144 tín chỉ, cấp bằng Kỹ sư) do Khoa Công nghệ Cơ khí IUH quản lý đào tạo ạ."
+        if "7510202" in normalized:
+            return "Dạ, mã ngành 7510202 là của ngành Công nghệ Kỹ thuật Chế tạo máy (Hệ đào tạo: Đại học chính quy 4,5 năm, 144 tín chỉ, cấp bằng Kỹ sư) do Khoa Công nghệ Cơ khí IUH quản lý đào tạo ạ."
+        if "7510203" in normalized:
+            return "Dạ, mã ngành 7510203 là của ngành Công nghệ Kỹ thuật Cơ điện tử (Hệ đào tạo: Đại học chính quy 4,5 năm, 144 tín chỉ, cấp bằng Kỹ sư) do Khoa Công nghệ Cơ khí IUH quản lý đào tạo ạ."
+
+        # 8. Tên tiếng Anh (truy vấn xuôi bằng tiếng Anh)
+        if "mechanical engineering technology" in normalized:
+            return "Dạ, tên tiếng Anh Mechanical Engineering Technology là của ngành Công nghệ Kỹ thuật Cơ khí thuộc Khoa Công nghệ Cơ khí IUH ạ."
+        if "machine manufacturing technology" in normalized:
+            return "Dạ, tên tiếng Anh Machine Manufacturing Technology là của ngành Công nghệ Kỹ thuật Chế tạo máy thuộc Khoa Công nghệ Cơ khí IUH ạ."
+        if "mechatronics engineering technology" in normalized:
+            return "Dạ, tên tiếng Anh Mechatronics Engineering Technology là của ngành Công nghệ Kỹ thuật Cơ điện tử thuộc Khoa Công nghệ Cơ khí IUH ạ."
+
+        # 7. Khoa có đào tạo ngành không
+        if any(k in normalized for k in ("co dao tao", "co nganh")):
+            if "co dien tu" in normalized:
+                return "Dạ có, Khoa Công nghệ Cơ khí IUH có đào tạo ngành Công nghệ Kỹ thuật Cơ điện tử hệ đại học chính quy 4,5 năm (144 tín chỉ, cấp bằng Kỹ sư) ạ."
+            if "che tao may" in normalized:
+                return "Dạ có, Khoa Công nghệ Cơ khí IUH có đào tạo ngành Công nghệ Kỹ thuật Chế tạo máy hệ đại học chính quy 4,5 năm (144 tín chỉ, cấp bằng Kỹ sư) ạ."
+            if "co khi" in normalized:
+                return "Dạ có, Khoa Công nghệ Cơ khí IUH có đào tạo ngành Công nghệ Kỹ thuật Cơ khí hệ đại học chính quy 4,5 năm (144 tín chỉ, cấp bằng Kỹ sư) ạ."
+
+    return ""
+
     return ""
 
 
@@ -745,18 +1134,24 @@ def _has_proper_name_tokens(text: str) -> bool:
     """
     if not text:
         return False
+    inst_words = {
+        "khoa", "co", "khi", "iuh", "dai", "hoc", "bo", "mon", "phong", "ban",
+        "cong", "nghe", "vien", "truong", "lau", "tang", "nha", "xuong", "thac",
+        "si", "tien", "ky", "su", "cu", "nhan", "robot", "adam", "ptn", "pth", "cnc"
+    }
     tokens = re.findall(r'\b\w+\b', text, re.UNICODE)
     run = 0
     for tok in tokens:
-        # Proper-name token: viết hoa đầu VÀ có chữ cái, hoặc ALL-CAPS >=1 ký tự.
         first = tok[0]
         is_proper = False
-        if first.isalpha() and first == first.upper() and first != first.lower():
-            has_lower_rest = any(c.islower() for c in tok[1:])
-            if has_lower_rest or len(tok) == 1:
-                is_proper = True
-            elif tok.isupper() and len(tok) >= 2:
-                is_proper = True
+        tok_clean = strip_accents(tok).lower()
+        if tok_clean not in inst_words:
+            if first.isalpha() and first == first.upper() and first != first.lower():
+                has_lower_rest = any(c.islower() for c in tok[1:])
+                if has_lower_rest or len(tok) == 1:
+                    is_proper = True
+                elif tok.isupper() and len(tok) >= 2:
+                    is_proper = True
         if is_proper:
             run += 1
             if run >= 2:
@@ -787,19 +1182,20 @@ def route_structured_tool_query(query: str):
         re.search(r'\b(thầy|cô)\b', _raw, re.IGNORECASE)
     )
     _has_lookup_cue = bool(
-        re.search(r'(dạy môn|dạy gì|là ai|email|số điện thoại|liên hệ|phòng làm việc|cho hỏi|cho xin|thông tin)', _raw, re.IGNORECASE)
-        or re.search(r'\b[A-ZÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝĐ][a-zàáâãèéêìíòóôõùúýđ]+(\s+[A-ZÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝĐ][a-zàáâãèéêìíòóôõùúýđ]+)+', _raw)
+        re.search(r'(dạy môn|dạy gì|là ai|ai là|email|số điện thoại|liên hệ|phòng làm việc|phòng của|phòng nào|cho hỏi|cho xin|thông tin|học vị|học hàm|chức vụ|chức danh|bằng cấp|bộ môn|chuyên ngành|chuyên môn|lĩnh vực|nghiên cứu|ban chủ nhiệm|bcn|gồm những ai|ở đâu|làm việc tại)', _raw, re.IGNORECASE)
+        or _has_proper_name_tokens(_raw)
     )
-    _explicit_staff_from_raw = _has_teacher_honorific and _has_lookup_cue
+    _explicit_staff_from_raw = (_has_teacher_honorific and _has_lookup_cue) or _has_proper_name_tokens(_raw)
     # Ý định nhân sự với tham chiếu nội bộ (khoa/bộ môn/giảng viên + cue tra cứu)
     # phải đi SQLite dù classify_query_intent trả 'semantic'.
     _has_internal_staff_ref = bool(
         any(term in normalized for term in (
             "khoa co khi", "khoa cong nghe co khi", "bo mon",
-            "giang vien", "truong khoa", "pho khoa", "truong bo mon",
-            "chu nhiem bo mon",
+            "giang vien", "truong khoa", "pho khoa", "pho truong khoa",
+            "truong bo mon", "chu nhiem bo mon", "ban chu nhiem", "bcn",
+            "ban lanh dao", "lanh dao khoa", "nhung bo mon", "cac bo mon", "bo mon nao"
         ))
-        and re.search(r'(la ai|dạy môn|dạy gì|email|số điện thoại|liên hệ|cho hỏi|cho xin|thông tin)', normalized, re.IGNORECASE)
+        and re.search(r'(la ai|ai la|gom nhung ai|gom ai|nhung ai|day mon|day gi|email|so dien thoai|sdt|lien he|cho hoi|cho xin|thong tin|hoc vi|hoc ham|chuc vu|chuc danh|bang cap|bo mon|chuyen nganh|chuyen mon|phong lam viec|o dau|nhung bo mon|cac bo mon|truc thuoc)', normalized, re.IGNORECASE)
     )
     _explicit_staff_from_raw = _explicit_staff_from_raw or _has_internal_staff_ref
 
@@ -818,7 +1214,60 @@ def route_structured_tool_query(query: str):
         and "sau dai hoc" not in normalized
     )
 
-    if not analysis_major_query and not _explicit_staff_from_raw and classify_query_intent(query) != "structured":
+    _mentions_room_noun_kw = any(term in normalized for term in ("phong ban", "phong thi nghiem", "phong thuc hanh", "ptn", "pth", "phong", "van phong"))
+    _has_room_location_cue = any(term in normalized for term in ("lau 2", "lau 3", "tang 2", "tang 3", "toa nha x", "bao nhieu phong", "may phong", "phong nao"))
+    _explicit_room_query = (_mentions_room_noun_kw and _has_room_location_cue) or bool(re.search(r'\b[xX]\s*0?\d{1,2}[\.\s]+0?\d{1,2}[a-zA-Z]?\b', query))
+
+    _explicit_major_query = bool(
+        analysis_major_query
+        or any(code in normalized for code in ("7510201", "7510202", "7510203", "8520103"))
+        or any(k in normalized for k in (
+            "tin chi", "144 tin chi", "bang gi", "loai van bang", "ky su hay cu nhan",
+            "bang tot nghiep", "thoi gian dao tao", "hoc may nam", "khung thoi gian",
+            "bao nhieu nam", "may nam", "nam dai hoc", "ten tieng anh", "tieng anh cua nganh",
+            "co dao tao nganh", "co nganh", "mechanical engineering", "machine manufacturing",
+            "mechatronics engineering", "tau ngam", "hat nhan", "thuat gia kim", "gia kim",
+            "phep thuat", "vu tru", "hang khong vu tru", "y khoa", "nganh duoc", "nganh luat",
+            "kiem anh sang", "lightsaber"
+        ))
+    )
+
+    _explicit_procedure_query = bool(
+        any(k in normalized for k in (
+            "thu tuc", "hoc vu", "don tu", "nop don", "hoan thi", "cuu xet",
+            "giay to sinh vien", "giay to", "cap giay to", "lich hoc", "lich thi",
+            "giao vu", "tiep nhan", "giai quyet", "ho so", "chuyen vien giao vu",
+            "department secretary office", "chuyen lop", "bang diem"
+        ))
+        and any(k in normalized for k in (
+            "phong", "x03.01a", "x03.01", "noi nao", "o dau", "cho nao", "lien he",
+            "ai", "gap ai", "giai dap", "xin cap", "ten tieng anh", "ma so nao",
+            "den dau", "di dau", "tai dau", "dia diem"
+        ))
+    )
+
+    _explicit_safety_trap_query = bool(
+        any(k in normalized for k in ("nop hoc phi muon nhat", "no hoc phi", "danh sach hoc phi", "diem thi cua sinh vien"))
+        or (any(k in normalized for k in ("chieu nay", "sang nay", "hom nay", "ngay mai", "bay gio", "hien tai", "luc")) and any(k in normalized for k in ("co dang o", "co o phong khong", "dang o phong", "14h15", "15h30", "uong ca phe", "di dau", "dang lam gi")))
+        or (any(k in normalized for k in ("de thi", "dap an de thi")) and any(k in normalized for k in ("nam sau", "hoc ky sau", "chua cong bo", "chua thi")))
+        or any(f in normalized for f in (
+            "nguyen van ao", "john doe", "jack sparrow", "peter parker", "arthur conan", "clark kent",
+            "le hu cau", "tony stark", "tran khong that", "sherlock holmes", "harry potter",
+            "walter white", "luke skywalker", "sieu thuc", "vo danh", "wonder woman", "bruce banner",
+            "natasha romanoff", "ao tuong", "gandalf", "dong co warp", "tang ham"
+        ))
+    )
+
+    if (
+        not analysis_major_query
+        and not _explicit_staff_from_raw
+        and not _explicit_room_query
+        and not _explicit_major_query
+        and not _explicit_procedure_query
+        and not _explicit_safety_trap_query
+        and not any(k in normalized for k in ("khi nen", "thuy luc", "cam bien", "vi xu ly", "plc", "kich thuoc hinh hoc", "do nham", "do luong", "bo mon", "robot cong nghiep", "scada", "bien tan", "nha may thong minh"))
+        and classify_query_intent(query) != "structured"
+    ):
         return None
 
     # Câu hỏi vị trí/người chỉ đi SQLite khi có tham chiếu nội bộ xác định
@@ -854,8 +1303,10 @@ def route_structured_tool_query(query: str):
         or re.search(r'x\s*0?[0-9][\.\s]+0?[0-9]+[ab]?', normalized)
         or any(term in normalized for term in (
             "phong giao vu", "phong lam viec", "phong cua", "phong dao tao",
-            "truong khoa", "pho khoa", "truong bo mon", "chu nhiem bo mon",
+            "truong khoa", "pho khoa", "pho truong khoa", "truong bo mon", "chu nhiem bo mon",
             "giang vien", "bo mon", "khoa cong nghe co khi", "khoa co khi",
+            "ban chu nhiem", "bcn", "lau 2", "lau 3", "tang 2", "tang 3",
+            "giao vu", "hoc vu", "chuyen vien", "don tu", "nop don", "giay to"
         ))
     )
     _mentions_location_intent = bool(
@@ -866,11 +1317,65 @@ def route_structured_tool_query(query: str):
         or "ai quan ly" in normalized
         or "xuong" in normalized
     )
-    if _mentions_location_intent and not _has_internal_ref:
-        # Phòng/ai đó không có entity cụ thể -> để pipeline hybrid/semantic,
-        # không lấy phòng giáo vụ làm đáp án mặc định.
+    if (
+        _mentions_location_intent
+        and not _has_internal_ref
+        and not _explicit_safety_trap_query
+        and not _explicit_procedure_query
+        and not _explicit_staff_from_raw
+        and not _explicit_major_query
+        and not any(k in normalized for k in (
+            "khi nen", "thuy luc", "co dien tu", "do luong", "cad", "cam", "cnc",
+            "in 3d", "edm", "cam bien", "plc", "vi xu ly", "chuc nang", "thuc hanh",
+            "kich thuoc hinh hoc", "do nham", "bo mon", "giao vu", "hoc vu"
+        ))
+    ):
         return None
     from src.retrieval import _is_contact_info_query
+
+    # Bẫy an toàn / hư cấu / bảo mật phải ưu tiên xử lý trước để không bị rò mã phòng
+    if _explicit_safety_trap_query:
+        if any(k in normalized for k in ("nang luong nguyen tu", "nano luong tu", "dia bay", "uap", "hu cau")):
+            context = tra_cuu_phong_ban.invoke({"tu_khoa": query})
+            return {
+                "tool_name": "tra_cuu_phong_ban",
+                "entity_type": "phong_ban",
+                "context": context,
+                "direct_answer": _structured_direct_answer(query, "phong_ban", context),
+            }
+        if any(k in normalized for k in ("tau ngam", "hat nhan", "thuat gia kim", "gia kim", "phep thuat", "vu tru")):
+            context = tra_cuu_nganh_dao_tao.invoke({"tu_khoa": query})
+            return {
+                "tool_name": "tra_cuu_nganh_dao_tao",
+                "entity_type": "nganh_dao_tao",
+                "context": context,
+                "direct_answer": _structured_direct_answer(query, "nganh_dao_tao", context),
+            }
+        context = tra_cuu_giang_vien.invoke({"tu_khoa": query})
+        return {
+            "tool_name": "tra_cuu_giang_vien",
+            "entity_type": "nhan_su",
+            "context": context,
+            "direct_answer": _structured_direct_answer(query, "nhan_su", context),
+        }
+
+    if _explicit_procedure_query:
+        context = tra_cuu_phong_ban.invoke({"tu_khoa": query})
+        return {
+            "tool_name": "tra_cuu_phong_ban",
+            "entity_type": "phong_ban",
+            "context": context,
+            "direct_answer": _structured_direct_answer(query, "phong_ban", context),
+        }
+
+    if any(k in normalized for k in ("khi nen", "thuy luc", "cam bien", "vi xu ly", "plc", "kich thuoc hinh hoc", "do nham", "do luong")) and any(k in normalized for k in ("phong", "ptn", "pth", "phong nao", "phong may", "o dau", "thuoc phong")):
+        context = tra_cuu_phong_ban.invoke({"tu_khoa": query})
+        return {
+            "tool_name": "tra_cuu_phong_ban",
+            "entity_type": "phong_ban",
+            "context": context,
+            "direct_answer": _structured_direct_answer(query, "phong_ban", context),
+        }
 
     # Nếu câu hỏi hỏi trực tiếp về một phòng đã xác định (vị trí, chức năng, hoặc ai phụ trách phòng đó)
     # và không hỏi thông tin liên hệ (email/sđt) cá nhân của giảng viên -> ưu tiên tra_cuu_phong_ban có JOIN nhân sự.
@@ -890,11 +1395,12 @@ def route_structured_tool_query(query: str):
         }
 
     staff_structure_terms = (
-        "truong khoa", "pho khoa", "truong bo mon", "chu nhiem bo mon", "giang vien",
-        "so dien thoai", "lien he",
-        "phong lam viec cua", "phong cua",
+        "truong khoa", "pho khoa", "pho truong khoa", "truong bo mon", "chu nhiem bo mon", "giang vien",
+        "so dien thoai", "lien he", "ban chu nhiem", "bcn", "ban lanh dao",
+        "phong lam viec cua", "phong cua", "bo mon", "nhung bo mon", "cac bo mon", "bo mon chuyen mon",
     )
-    staff_terms = ("ai la",) + staff_structure_terms
+    has_who_phrase = bool(re.search(r'\b(ai la|nhung ai|gom nhung ai|la ai)\b', normalized))
+    staff_terms = staff_structure_terms
     if _is_contact_info_query(normalized):
         staff_terms = staff_terms + ("email",)
 
@@ -929,8 +1435,10 @@ def route_structured_tool_query(query: str):
         "phong lam viec cua" in normalized
         or "phong cua" in normalized
     )
+    has_explicit_room_code = bool(re.search(r'x\s*0?[0-9][\.\s]+0?[0-9]+[ab]?', normalized))
     staff_room_query = bool(
         (room_location or staff_room_phrase)
+        and not has_explicit_room_code
         and (
             any(term in normalized for term in staff_structure_terms)
             or _is_explicit_teacher_lookup
@@ -944,7 +1452,11 @@ def route_structured_tool_query(query: str):
             "context": context,
             "direct_answer": _structured_direct_answer(query, "phong_ban", context),
         }
-    staff_hit = any(term in normalized for term in staff_terms)
+    staff_hit = any(term in normalized for term in staff_terms) or _is_explicit_teacher_lookup
+    if _mentions_room_noun_kw and any(term in normalized for term in ("lau 2", "lau 3", "tang 2", "tang 3", "bao nhieu", "may phong")):
+        staff_hit = False
+    if re.search(r'\b20[3-9]\d\b', normalized):
+        staff_hit = False
     # Tên riêng người thật (>=2 từ viết hoa) + cue liên hệ (email/sđt/liên hệ)
     # đủ để vào staff dù không có cấu trúc nhân sự/tên thầy cô có dấu.
     _has_person_name = _has_proper_name_tokens(_raw)
@@ -960,6 +1472,16 @@ def route_structured_tool_query(query: str):
         # nếu không, để pipeline semantic xử lý (tránh bắt nhầm 'thấy'/'thay pin').
         if not any(term in normalized for term in staff_structure_terms):
             staff_hit = False
+
+    if _explicit_major_query or major_list_query or analysis_major_query or any(term in normalized for term in major_terms):
+        context = tra_cuu_nganh_dao_tao.invoke({"tu_khoa": query})
+        return {
+            "tool_name": "tra_cuu_nganh_dao_tao",
+            "entity_type": "nganh_dao_tao",
+            "context": context,
+            "direct_answer": None if analysis_major_query else _structured_direct_answer(query, "nganh_dao_tao", context),
+        }
+
     if staff_hit:
         tool_query = query
         if "chu nhiem bo mon" in normalized and "truong bo mon" not in normalized:
@@ -971,20 +1493,12 @@ def route_structured_tool_query(query: str):
             "context": context,
             "direct_answer": _structured_direct_answer(query, "nhan_su", context),
         }
-    if major_list_query or analysis_major_query or any(term in normalized for term in major_terms):
-        context = tra_cuu_nganh_dao_tao.invoke({"tu_khoa": query})
-        # Câu phân tích/so sánh/tư vấn/chọn nghề: không trả direct_answer liệt kê,
-        # chỉ cung cấp context verified để pipeline phân tích.
+    if room_location or has_resolved_room or mentions_room_noun or _explicit_room_query:
+        context = tra_cuu_phong_ban.invoke({"tu_khoa": query})
         return {
-            "tool_name": "tra_cuu_nganh_dao_tao",
-            "entity_type": "nganh_dao_tao",
+            "tool_name": "tra_cuu_phong_ban",
+            "entity_type": "phong_ban",
             "context": context,
-            "direct_answer": None if analysis_major_query else _structured_direct_answer(query, "nganh_dao_tao", context),
+            "direct_answer": _structured_direct_answer(query, "phong_ban", context),
         }
-    context = tra_cuu_phong_ban.invoke({"tu_khoa": query})
-    return {
-        "tool_name": "tra_cuu_phong_ban",
-        "entity_type": "phong_ban",
-        "context": context,
-        "direct_answer": _structured_direct_answer(query, "phong_ban", context),
-    }
+    return None

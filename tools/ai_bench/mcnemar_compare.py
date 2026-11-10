@@ -29,10 +29,27 @@ def chi2_sf_1df(x: float) -> float:
     return math.erfc(z / math.sqrt(2.0))
 
 
+def _get_record_key(r: dict) -> str:
+    for k in ("query_id", "id", "turn_idx", "idx", "query_text"):
+        v = r.get(k)
+        if v is not None and str(v).strip():
+            return str(v)
+    return ""
+
+
 def calculate_mcnemar(before_records: list, after_records: list) -> dict:
-    # So khớp theo index hoặc id
-    b_map = {r.get("id", r.get("idx")): r for r in before_records}
-    a_map = {r.get("id", r.get("idx")): r for r in after_records}
+    # So khớp theo query_id, id, turn_idx hoặc query_text
+    b_map = {}
+    for r in before_records:
+        k = _get_record_key(r)
+        if k:
+            b_map[k] = r
+
+    a_map = {}
+    for r in after_records:
+        k = _get_record_key(r)
+        if k:
+            a_map[k] = r
 
     common_keys = [k for k in b_map if k in a_map]
     if not common_keys:
@@ -157,10 +174,13 @@ def main():
     with open(args.after, "r", encoding="utf-8") as f:
         a_data = json.load(f)
 
-    b_records = b_data.get("query_records", [])
-    a_records = a_data.get("query_records", [])
+    b_records = b_data.get("results") or b_data.get("query_records", [])
+    a_records = a_data.get("results") or a_data.get("query_records", [])
 
     analysis = calculate_mcnemar(b_records, a_records)
+    if "error" in analysis:
+        print(f"❌ Lỗi: {analysis['error']}")
+        return
     print_mcnemar_report(analysis, args.before, args.after)
 
     if args.output:

@@ -247,14 +247,20 @@ class QueryNormalizer:
             " truong phong ",
             " truong khoa ",
             " pho truong khoa ",
+            " don vi nao ",
+            " don vi quan ly ",
+            " thuoc su quan ly ",
         )
-        if any(p in padded for p in who_patterns[:11]) or (
+        if any(p in padded for p in who_patterns) or (
             (" ai " in padded or " thay nao " in padded or " co nao " in padded)
             and any(k in padded for k in (" phu trach ", " quan ly ", " dung dau ", " truong "))
         ):
             return "ask_who"
         if " la ai" in padded or "ai la " in padded:
             return "ask_who"
+
+        if _GUIDE_VERB_RE.search(folded):
+            return "guide"
 
         contact_patterns = (" email ", " thu dien tu ", " so dien thoai ", " sdt ", " lien he ")
         if any(p in padded for p in contact_patterns):
@@ -266,9 +272,30 @@ class QueryNormalizer:
             " lam gi ",
             " hoc mon gi ",
             " thuc hanh gi ",
+            " thuc hanh ",
+            " noi dung gi ",
+            " phuc vu ",
+            " ho tro ",
+            " gia cong ",
+            " do luong ",
+            " kiem tra ",
+            " thi nghiem ",
             " co thiet bi gi ",
             " thiet bi nao ",
             " nghien cuu gi ",
+            " tiep nhan ",
+            " giai quyet ",
+            " don tu ",
+            " hoc vu ",
+            " nop don ",
+            " hoan thi ",
+            " cuu xet ",
+            " giay to ",
+            " cap giay to ",
+            " lich hoc ",
+            " lich thi ",
+            " giai dap ",
+            " xu ly ",
         )
         if any(p in padded for p in func_patterns):
             return "ask_func"
@@ -287,9 +314,6 @@ class QueryNormalizer:
         )
         if any(p in padded for p in where_patterns):
             return "ask_where"
-
-        if _GUIDE_VERB_RE.search(folded):
-            return "guide"
 
         return "free_qa"
 
@@ -830,35 +854,51 @@ class FactAssembler:
         if head_staff:
             staff_str = ", ".join(cls.format_person_display(s) for s in head_staff[:2])
 
-        # Slot 1: Asking WHO is in charge ("ai phụ trách...", "do ai quản lý...")
-        if nq.slot == "ask_who":
-            if staff_str:
+        # Slot 0: Asking ENGLISH NAME
+        en_name = room.get("ten_tieng_anh") or ""
+        if en_name and any(k in nq.folded for k in ("tieng anh", "english")):
+            return f"Dạ, tên tiếng Anh của Phòng {code} - {name} ({building}, {floor}) là {en_name} ạ."
+
+        # Slot 1: Asking WHO is in charge ("ai phụ trách...", "do ai quản lý...", "gặp ai", "liên hệ ai")
+        if nq.slot == "ask_who" or any(k in nq.folded for k in ("gap ai", "lien he ai", "nguoi phu trach", "chuyen vien giao vu")):
+            who_display = (
+                f"{unit_in_charge} ({staff_str})"
+                if (unit_in_charge and staff_str and unit_in_charge.lower() not in staff_str.lower())
+                else (staff_str or unit_in_charge)
+            )
+            if who_display:
                 if resolution.status == "NEAR" and resolution.near_reason == "dept_office_to_head_office":
                     return (
                         f"Dạ, phòng làm việc của bộ môn là {name} tại phòng {code} ({building}, {floor}), "
-                        f"do {staff_str} phụ trách ạ."
+                        f"do {who_display} phụ trách ạ."
                     )
                 return (
                     f"Dạ, Phòng {code} - {name} ({building}, {floor}) "
-                    f"do {staff_str} phụ trách ạ."
-                )
-            if unit_in_charge:
-                return (
-                    f"Dạ, Phòng {code} - {name} ({building}, {floor}) "
-                    f"do {unit_in_charge} quản lý và phụ trách ạ."
+                    f"do {who_display} phụ trách ạ."
                 )
 
-        # Slot 2: Asking FUNCTION / EQUIPMENT ("chức năng...", "thực hành gì...")
-        if nq.slot == "ask_func" and func:
-            in_charge_tail = f" Phòng do {staff_str or unit_in_charge} phụ trách ạ." if (staff_str or unit_in_charge) else " ạ."
+        # Slot 2: Asking FUNCTION / EQUIPMENT / PROCEDURES ("chức năng...", "thực hành gì...", "tiếp nhận...", "thủ tục...")
+        if (nq.slot == "ask_func" or any(k in nq.folded for k in (
+            "chuc nang", "tiep nhan", "giai quyet", "don tu", "hoc vu", "giay to",
+            "lich hoc", "lich thi", "ho so", "nop don", "cuu xet", "hoan thi"
+        ))) and func:
+            in_charge_display = (
+                f"{unit_in_charge} ({staff_str})"
+                if (unit_in_charge and staff_str and unit_in_charge.lower() not in staff_str.lower())
+                else (staff_str or unit_in_charge)
+            )
+            in_charge_tail = f" Phòng do {in_charge_display} phụ trách ạ." if in_charge_display else " ạ."
             return f"Dạ, Phòng {code} - {name} ({building}, {floor}) có chức năng: {func}.{in_charge_tail}"
 
         # Slot 3: Default / Asking WHERE ("ở đâu...", general room lookup)
         details = f"Dạ, Phòng {code} - {name} nằm tại {building}, {floor}"
-        if staff_str:
-            details += f", do {staff_str} phụ trách"
-        elif unit_in_charge:
-            details += f", thuộc sự quản lý của {unit_in_charge}"
+        who_display = (
+            f"{unit_in_charge} ({staff_str})"
+            if (unit_in_charge and staff_str and unit_in_charge.lower() not in staff_str.lower())
+            else (staff_str or unit_in_charge)
+        )
+        if who_display:
+            details += f", do {who_display} phụ trách"
         return details + " ạ."
 
 

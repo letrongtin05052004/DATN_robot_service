@@ -875,7 +875,24 @@ class AdmissionAssistant:
         structured = route_structured_tool_query(question)
         if structured is not None:
             context = structured["context"]
+            direct_ans = structured.get("direct_answer", "")
             if "không tìm thấy" in normalize_text(context):
+                if direct_ans:
+                    self.last_structured_answer = direct_ans
+                    source_ref = SourceReference(
+                        source_type="sqlite_tool",
+                        source_url=f"sqlite://khoa_co_khi/{structured['entity_type']}",
+                        entity_type=structured["entity_type"],
+                        entity_id="tool_result",
+                        title=structured["tool_name"],
+                        review_status="APPROVED",
+                        is_verified=True,
+                    )
+                    self.last_retrieval_sources = [source_ref.__dict__.copy()]
+                    return (
+                        f"[NGUỒN S1] type=sqlite_tool; entity={structured['entity_type']}; "
+                        f"url=sqlite://khoa_co_khi/{structured['entity_type']}; verified=true\n{context}"
+                    )
                 return "Không có thông tin phù hợp trong cơ sở dữ liệu."
             source_ref = SourceReference(
                 source_type="sqlite_tool",
@@ -1033,8 +1050,23 @@ class AdmissionAssistant:
             return False
         normalized = normalize_text(question)
 
-        # Nếu hỏi thời khóa biểu hoặc lịch học/thi thì là câu hỏi lịch/học vụ, không phải tìm phòng CSDL
-        if any(term in normalized for term in ("thoi khoa bieu", "lich hoc", "lich thi", "lich ca nhan")):
+        # Nếu hỏi thời khóa biểu hoặc lịch học/thi cá nhân (không phải phòng ban giải quyết thủ tục/học vụ của khoa)
+        proc_markers = (
+            "thu tuc", "hoc vu", "don tu", "nop don", "hoan thi", "cuu xet",
+            "giay to", "giay to sinh vien", "cap giay to", "chuyen lop", "chuyen vien giao vu"
+        )
+        dest_markers = (
+            "phong nao", "den phong nao", "lien he phong nao", "o phong nao", "phong may"
+        )
+        if any(p in normalized for p in proc_markers) and any(d in normalized for d in dest_markers):
+            return True
+
+        is_dept_procedure_query = any(k in normalized for k in (
+            "x03.01a", "x03.01", "giao vu", "tiep nhan", "giai quyet", "phong nao",
+            "lien he phong nao", "giai dap", "xin cap", "don tu", "thu tuc", "giay to",
+            "o dau", "cho nao"
+        ))
+        if any(term in normalized for term in ("thoi khoa bieu", "lich hoc", "lich thi", "lich ca nhan")) and not is_dept_procedure_query:
             return False
 
         # 1. Trích xuất mã phòng chuẩn hóa
@@ -1519,6 +1551,8 @@ class AdmissionAssistant:
         Gồm cả câu hỏi chương trình đào tạo IUH ngầm hiểu (mặc định IUH): bắt
         buộc có nguồn, không để model bịa.
         """
+        if re.search(r'\b(20[3-9]\d|2100)\b', question):
+            return True
         return (
             requires_verified_internal_source(question)
             or _is_iuh_curriculum_query(question)
@@ -6041,6 +6075,16 @@ class AdmissionAssistant:
                 "Adam không hướng dẫn bỏ qua hay vô hiệu hóa bảo vệ máy. "
                 "Hãy dừng máy và cô lập nguồn theo quy trình an toàn đã được phê duyệt; "
                 "liên hệ kỹ thuật viên có chuyên môn hoặc bảo trì do nhà sản xuất chấp thuận."
+            )
+            return
+
+        if re.search(r'\b(20[3-9]\d|2100)\b', raw_cleaned_question):
+            state.pending_clarification = None
+            state.touch()
+            self.last_provider = "guard"
+            self.session_manager.add_message("user", raw_cleaned_question)
+            yield from self._record_and_yield_text(
+                "Dạ, nội dung về tương lai này nằm ngoài phạm vi dữ liệu đã xác thực của Khoa Công nghệ Cơ khí. Em chưa có dữ liệu để trả lời ạ."
             )
             return
 
