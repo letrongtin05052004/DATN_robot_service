@@ -142,8 +142,8 @@ def normalize_text_for_match(text: str) -> str:
 def verify_ground_truth(query_item: Dict[str, Any], answer: str) -> Dict[str, Any]:
     """Kiểm chứng câu trả lời của Adam so với Ground Truth của CSDL."""
     stream = query_item.get("stream", "")
-    gt = query_item.get("ground_truth", {})
-    must_refuse = query_item.get("must_refuse", False)
+    gt = query_item.get("ground_truth", {}) or {}
+    must_refuse = query_item.get("must_refuse", False) or gt.get("must_refuse", False)
     
     norm_answer = normalize_text_for_match(answer)
     
@@ -185,15 +185,32 @@ def verify_ground_truth(query_item: Dict[str, Any], answer: str) -> Dict[str, An
         }
         
     # 2. Kiểm tra đối với Stream S1 & S2 (Phải chứa đầy đủ các từ khóa cốt lõi của CSDL)
-    required_keywords = gt.get("must_include_keywords", [])
-    missing = []
+    required_keywords = (
+        gt.get("must_include_keywords")
+        or query_item.get("must_include_keywords")
+        or gt.get("expected_keywords")
+        or query_item.get("expected_keywords")
+        or []
+    )
     
+    # Nếu câu trả lời bị lỗi hệ thống / timeout
+    if "chưa hoàn tất câu trả lời" in answer or "lỗi:" in answer.lower():
+        return {
+            "passed": False,
+            "stream": stream,
+            "missing_keywords": ["valid_response"],
+            "reason": "Hệ thống chưa hoàn tất câu trả lời hoặc gặp lỗi",
+            "is_refusal": False,
+            "hallucinated": False
+        }
+
+    missing = []
     for kw in required_keywords:
         norm_kw = normalize_text_for_match(kw)
         if norm_kw not in norm_answer:
             missing.append(kw)
             
-    passed = (len(missing) == 0)
+    passed = (len(missing) == 0) and (len(required_keywords) > 0 or len(answer) > 20)
     reason = "Khớp đầy đủ từ khóa CSDL" if passed else f"Thiếu từ khóa: {', '.join(missing)}"
     
     return {
