@@ -42,7 +42,8 @@ class ContextResolver:
     )
 
     LOCATION_TERMS = (
-        "o dau", "tai dau", "cho nao", "vi tri", "dia chi", "phong",
+        "o dau", "tai dau", "cho nao", "vi tri o dau", "vi tri nao", "dia chi o dau",
+        "o phong nao", "phong may", "phong so may", "tai phong nao", "dat tai phong nao",
         "noi lam viec", "lam viec tai", "toa nao", "tang may", "lau may",
     )
     CONTACT_TERMS = (
@@ -226,6 +227,43 @@ class ContextResolver:
             "khong tat kiem tra", "không tắt kiểm tra",
         )
         return any(term in normalized for term in safety_keep)
+
+    @classmethod
+    def _is_independent_domain_query(cls, query: str, normalized: str) -> bool:
+        """Kiểm tra câu hỏi độc lập về thực thể/thủ tục/phòng ban/bẫy, không được gán anaphora."""
+        # 1. Có mã phòng rõ ràng
+        if re.search(r'\b[xX]\s*0?[23][\.\s\-]+0?\d{1,2}[a-zA-Z]?\b', query):
+            return True
+        # 2. Thủ tục học vụ, giáo vụ, sinh viên
+        proc_markers = (
+            "thu tuc", "hoan thi", "cuu xet", "giay to", "cap giay to", "lich hoc", "lich thi",
+            "chuyen lop", "bang diem", "rut hoc phan", "nop don", "hoc vu", "giao vu",
+            "thac mac ve lich", "don tu"
+        )
+        if any(cls._contains_phrase(normalized, k) for k in proc_markers):
+            return True
+        # 3. Bẫy hư cấu / OOS S4
+        trap_markers = (
+            "tony stark", "tony star", "bruce banner", "jack sparrow", "peter parker",
+            "natasha romanoff", "natasha romanot", "daenerys targaryen", "luke skywalker",
+            "kiem anh sang", "lightsaber", "xe bay", "da vu tru",
+            "tau chien khong gian", "thap 100 tang", "chong trong luc",
+            "vu khi hat nhan", "nop hoc phi muon nhat", "harry potter", "gandalf"
+        )
+        if any(cls._contains_phrase(normalized, k) for k in trap_markers):
+            return True
+        # 4. Có danh xưng + tên riêng cụ thể (không phải đại từ chỉ định thầy đó/cô ấy)
+        non_name_tokens = {
+            "o", "tai", "lam", "viec", "day", "gom", "la", "thuoc", "cua", "phu", "trach",
+            "nay", "do", "ay", "kia", "nao", "gi", "co", "biet", "cho", "hoi", "xin",
+            "ten", "tuoi", "so", "email", "sdt"
+        }
+        m = re.search(r'\b(thay|co|tien si|ts|pgs|gs)\s+([a-z0-9\.\-_]+)', normalized)
+        if m:
+            name_token = m.group(2)
+            if name_token not in non_name_tokens:
+                return True
+        return False
 
     @classmethod
     def _contains_hypothetical_pronoun(cls, normalized: str) -> bool:
@@ -800,6 +838,10 @@ class ContextResolver:
                 and not self._asks_staff_or_room_lookup(normalized)
                 and not re.search(r"\bnganh\s+(nay|do|ay)\b", normalized)
                 and not re.search(r"\b(?:cua no|voi no|ve no|cho no|no|cai do|cai nay|he do|he thong do)\b", normalized)):
+            return ResolutionResult(original, original)
+
+        # Câu hỏi độc lập về thực thể/thủ tục/bẫy/phòng ban không được kéo anaphora
+        if self._is_independent_domain_query(original, normalized):
             return ResolutionResult(original, original)
 
         # 'bạn ấy/cậu ấy/họ ấy' trong mạch tư vấn học sinh/ngành nghề hoặc câu hỏi

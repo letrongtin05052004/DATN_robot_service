@@ -126,6 +126,19 @@ def _resolve_speech_config():
 def _soft_hints():
     hints = list(_BASE_HINTS)
     try:
+        from src.domain_phrases import get_dynamic_domain_phrases
+        for p in get_dynamic_domain_phrases():
+            if p and p not in hints:
+                hints.append(p)
+    except Exception:
+        try:
+            from domain_phrases import get_dynamic_domain_phrases
+            for p in get_dynamic_domain_phrases():
+                if p and p not in hints:
+                    hints.append(p)
+        except Exception:
+            pass
+    try:
         from src.speech_terms import ENGLISH_TERMS
     except Exception:
         try:

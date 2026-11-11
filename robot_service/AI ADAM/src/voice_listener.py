@@ -358,9 +358,9 @@ def normalize_wake_word(text: str) -> str:
     
     # Thay thế các từ đồng âm hoặc nghe nhầm phổ biến của "Adam" / "Alex" sang từ khóa chuẩn
     corrections = [
-        (r"\b(a đam mê|a đam mê ơi|an nam ơi|saddam ơi|hắc đam ơi|a đam ơi|adame ơi|hadam ơi|ha đam ơi|ơi adam|oi adam|chào adam|chao adam|xin chào adam|xin chao adam|vào adam|vao adam|vào a đam|vào a đàm)\b", "adam ơi"),
-        (r"\b(tam ơi|tam|a đam|a đàm|a dam|a đâm|á đam|á đâm|à đam|à đàm|à dam|à đâm|anh đam|an nam|saddam|hắc đam|adame|hadam|ha đam|ai tham|ai dam|ai đam)\b", "adam"),
-        (r"\b(chào anh em ơi|chào anh em|chào bạn ơi|chào bạn|chào robot)\b", "chào adam"),
+        (r"\b(ai\s*làm\s*nghề\s*(?:ơi|oi)?|ai\s*làm\s*(?:ơi|oi)?|ai\s*làm\s*nghề|aam\s*(?:ơi|oi)?|a\s+am\s*(?:ơi|oi)?|á\s*am\s*(?:ơi|oi)?|à\s*am\s*(?:ơi|oi)?|a\s*đam\s*mê\s*ơi|a\s*đam\s*mê|an\s*nam\s*ơi|saddam\s*ơi|hắc\s*đam\s*ơi|a\s*đam\s*ơi|a\s*đàm\s*ơi|adame\s*ơi|hadam\s*ơi|ha\s*đam\s*ơi|ơi\s*adam|oi\s*adam|chào\s*adam|chao\s*adam|xin\s*chào\s*adam|xin\s*chao\s*adam|vào\s*adam|vao\s*adam|vào\s*a\s*đam|vào\s*a\s*đàm)\b", "adam ơi"),
+        (r"\b(aam|a\s*am|á\s*am|à\s*am|tam\s*ơi|tam|a\s*đam|a\s*đàm|a\s*dam|a\s*đâm|á\s*đam|á\s*đâm|à\s*đam|à\s*đàm|à\s*dam|à\s*đâm|anh\s*đam|an\s*nam|saddam|hắc\s*đam|adame|hadam|ha\s*đam|ai\s*tham|ai\s*dam|ai\s*đam)\b", "adam"),
+        (r"\b(chào\s*anh\s*em\s*ơi|chào\s*anh\s*em|chào\s*bạn\s*ơi|chào\s*bạn|chào\s*robot)\b", "chào adam"),
     ]
     
     for pattern, replacement in corrections:
@@ -1050,6 +1050,21 @@ _TECH_CANON = [
     # Khóa luận tốt nghiệp misheard forms ("phó luận", "khối luận", "khó luận", "khối khối luận", "khối lượng tốt nghiệp")
     (re.compile(r"(?<![\wÀ-ỹ])(?:phó|khối|khó|khối\s+khối)\s+luận(?:\s+tốt\s+nghiệp)?(?![\wÀ-ỹ])", re.IGNORECASE | re.UNICODE), "khóa luận tốt nghiệp"),
     (re.compile(r"(?<![\wÀ-ỹ])khối\s+lượng\s+tốt\s+nghiệp(?![\wÀ-ỹ])", re.IGNORECASE | re.UNICODE), "khóa luận tốt nghiệp"),
+    # CAD/CAM/CAE spoken mishear ("phát tam CAE", "cát cam", "cát com")
+    (re.compile(r"(?<![\wÀ-ỹ])(?:phát\s+tam|cát\s+cam|cát\s+com)(?:\s+cae)?(?![\wÀ-ỹ])", re.IGNORECASE | re.UNICODE), "CAD/CAM/CAE"),
+    # Đo Lường spoken mishear ("có đường cơ khí", "phòng có đường")
+    (re.compile(r"(?<![\wÀ-ỹ])(?:phòng\s+)?có\s+đường(?=\s+(?:cơ\s+khí|chính\s+xác|của\s+khoa)\b)", re.IGNORECASE | re.UNICODE), "phòng Đo Lường"),
+    # Spoken Room code corrections: "mục đích không 3", "kích không 3", "kích 03", "tính nhiệt kích 03", "ít không 3", "viết không 3", "biết không 3"
+    (re.compile(r"(?<![\wÀ-ỹ])(?:phòng\s+)?(?:tính\s+nhiệt\s+)?(?:mục\s+đích|kích|ích|ít|ếch|xích|viết|vết|biết)\s*(?:không\s*|hơn\s*|hon\s*|0\s*)?([0-9]{1,2})(?=[\.\s0-9])", re.IGNORECASE | re.UNICODE), r"phòng X0\1"),
+    (re.compile(r"(?<![\wÀ-ỹ])(?:còn|con|hòn|toàn)\s+làm\s+việc\b", re.IGNORECASE | re.UNICODE), "phòng làm việc"),
+    (re.compile(r"(?<![\wÀ-ỹ])phần\s+(?=X0[1-9]|X[1-9][0-9]|phòng\b)", re.IGNORECASE | re.UNICODE), "phòng "),
+    (re.compile(r"(?<![\wÀ-ỹ])nhà\s+(?:ít|ích|ếch|viết|vết|biết|s)\b", re.IGNORECASE | re.UNICODE), "nhà X"),
+    (re.compile(r"(?<![\wÀ-ỹ])tầm\s+mấy(?=\s+nhà\b)", re.IGNORECASE | re.UNICODE), "tầng mấy"),
+    (re.compile(r"(?<![\wÀ-ỹ])X\s*0?\s*3[\.\s]+0?13\b", re.IGNORECASE | re.UNICODE), "X03.01A"),
+    (re.compile(r"(?<![\wÀ-ỹ])X\s+0?\s*3\s*\.\s*", re.IGNORECASE | re.UNICODE), "X03."),
+    (re.compile(r"\bphòng\s+(?:làm\s+việc\s+)?phòng\b", re.IGNORECASE | re.UNICODE), "phòng làm việc "),
+    # Nguyễn Viễn Quốc spoken mishear ("Nguyễn Tiến Quốc", "Phó Quang Nguyễn Tiến Quốc")
+    (re.compile(r"(?<![\wÀ-ỹ])(?:phó\s+quang\s+)?nguyễn\s+tiến\s+quốc(?![\wÀ-ỹ])", re.IGNORECASE | re.UNICODE), "Nguyễn Viễn Quốc"),
 ]
 _URL_EMAIL_RE = re.compile(r"(?:[\w.+-]+@[\w-]+\.[\w.-]+|https?://[^\s]+|www\.[^\s]+)", re.IGNORECASE | re.UNICODE)
 
@@ -1073,7 +1088,12 @@ def _canonicalize_technical_terms(text: str) -> str:
         out.append(part)
         if i < len(protected):
             out.append(protected[i])
-    return "".join(out)
+    out_text = "".join(out)
+    try:
+        from src.assistant import normalize_asr_text
+        return normalize_asr_text(out_text)
+    except Exception:
+        return out_text
 
 
 # Narrow bilingual product-confirmation helpers.
@@ -1923,15 +1943,15 @@ class WakeWordListener:
     def get_last_audio_calibration(self):
         return getattr(self, "last_audio_calibration", None)
 
-    def _publish_voice_query(self, camera_server, query, **kwargs) -> bool:
+    def _publish_voice_query(self, camera_server, query, is_wake: bool = False, **kwargs) -> bool:
         """Publish a voice query via camera_server API. Returns True if accepted.
 
         Supports plain string or QueryEnvelope.
         Must be called WITHOUT holding camera_server.STATE_LOCK.
         """
         # Guard gói cũ ở điểm publish trung tâm: token chụp trước STT phải khớp phiên hiện tại.
-        # getattr default -> instance __new__/legacy không có snapshot vẫn chạy như trước.
-        if not self._session_packet_current():
+        # Với gói wake-up từ trạng thái chờ, is_wake=True cho phép kích hoạt phiên mới.
+        if not is_wake and not self._session_packet_current():
             log(f"Stale session packet -> bỏ qua voice_query: '{query}'")
             safe_print("[Voice STT] Bỏ qua voice_query của gói audio phiên cũ.")
             return False
@@ -2617,7 +2637,7 @@ class WakeWordListener:
                                 if is_homing_stop:
                                     log(f"[Voice STT] Emergency stop during HOMING -> forwarding '{text}'")
                                     safe_print(f"[Voice STT] Emergency stop during HOMING -> forwarding '{text}'")
-                                    self._publish_voice_query(camera_server, text)
+                                    self._publish_voice_query(camera_server, text, is_wake=True)
                                 else:
                                     safe_print(f"[Voice STT] IGNORED '{text}': Wake Word chua khop (Can noi 'Adam', 'Adam oi', 'Chao Adam', 'Xin chao'...)")
                             elif require_face and not face_detected:
@@ -2691,7 +2711,7 @@ class WakeWordListener:
                                 log(f"Activated conversation via Wake Word '{matched_wake}' (Face: {face_detected})")
                                 with camera_server.STATE_LOCK:
                                     camera_server.STATE["conversation_active"] = True
-                                self._publish_voice_query(camera_server, payload)
+                                self._publish_voice_query(camera_server, payload, is_wake=True)
 
                     safe_print(f"--------------------------------------------------\n")
             except Exception as e:

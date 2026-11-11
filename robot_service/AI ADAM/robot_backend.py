@@ -372,15 +372,38 @@ class RobotBackendService:
                 reacquire_window_s=float(getattr(config, "NAV_REACQUIRE_TIMEOUT", 45.0)),
                 ack_tts_cooldown_s=float(getattr(config, "NAV_ACK_TTS_COOLDOWN", 3.0)),
             )
+            def _speak_nav(txt: str):
+                log(f"🤖 [ROBOT ANSWER]: {txt}")
+                safe_print(f"🤖 [ROBOT ANSWER]: {txt}")
+                last_q = getattr(self, "_last_handled_query", None)
+                raw_stt = getattr(last_q, "raw_stt", getattr(last_q, "text", str(last_q))) if last_q else ""
+                log(f"💬 [ANSWER EVIDENCE] provider=navigation raw_stt={raw_stt!r} answer_len={len(txt)}")
+                try:
+                    client_to_use = getattr(self.camera_server, "_MQTT_CLIENT", None) or getattr(self.wake_listener, "mqtt_client", None)
+                    if client_to_use is not None:
+                        tel_packet = {
+                            "last_provider": "navigation",
+                            "raw_stt": raw_stt,
+                            "cleaned_question": raw_stt,
+                            "answer": txt,
+                            "timestamp": time.time(),
+                        }
+                        client_to_use.publish(
+                            "robot/ai/turn_telemetry",
+                            json.dumps(tel_packet, ensure_ascii=False),
+                            qos=1
+                        )
+                except Exception:
+                    pass
+                self.speak_text(txt, emotion_before=AdamEmotion.ATTENTIVE, color="#00F3FF")
+
             return NavigationCoordinator(
                 registry=registry,
                 mqtt_client=mqtt_nav,
                 session_manager=self.assistant.session_manager,
                 camera_server_mod=self.camera_server,
                 ws_server=self.ws_server,
-                speak_fn=lambda txt: self.speak_text(
-                    txt, emotion_before=AdamEmotion.ATTENTIVE, color="#00F3FF"
-                ),
+                speak_fn=_speak_nav,
                 execute_qa_fn=self.process_question,
                 end_session_fn=self._end_session_from_navigation,
                 policy=policy,
@@ -3052,6 +3075,7 @@ class RobotBackendService:
             else:
                 self._clarify_streak = 0
                 self._clarify_unresolved = False
+                self._last_handled_query = query
                 if nav_coord is not None and nav_coord.handle_utterance(query):
                     self.camera_server.set_thinking(False)
                     if self.assistant.session_manager.has_active_session():

@@ -411,10 +411,14 @@ def normalize_asr_text(raw_text: str) -> str:
     text = raw_text.strip()
     asr_corrections = [
         (r"\b(tuyen sinh|thuyển sinh|tuyết sinh|tuyển xinh|tuyến sinh)\b", "tuyển sinh"),
+        (r"\b(?:mảng|mạng|mả)\s+ngành\b", "mã ngành"),
         (r"\b(hoc ba|học vừa|học bà|học bã)\b", "học bạ"),
         (r"\b(co dien tu|co điện tử|cơ điện tự|cơ điện tư)\b", "Cơ điện tử"),
         (r"\b(che tao may|chế tạo má)\b", "Chế tạo máy"),
         (r"\b(cad cam cnc|cac cam cnc|cad căm xnê)\b", "CAD/CAM/CNC"),
+        (r"\b(?:cad|cac|các|cát)[\s/]*(?:camcae|cam[\s/]*(?:cae|ce|xe|xê|kê))\b", "CAD/CAM/CAE"),
+        (r"\b(?:cad|cac|các|cát)[\s/]+(?:cam|căm)\b", "CAD/CAM"),
+        (r"\b(?:bê\s*tê\s*en|p\s*t\s*n|ptn)\b", "PTN"),
         (r"\b(i u h|i u hát|y u h|i uh|iuh)\b", "IUH"),
         (r"\b(dai hoc cong nghiep|đại học công nghiệp thành phố|đh công nghiệp)\b", "IUH"),
         (r"\b(phong truong khoa|phòng trưởng khoa|phòng trưởng co)\b", "phòng trưởng khoa"),
@@ -425,16 +429,93 @@ def normalize_asr_text(raw_text: str) -> str:
         (r"\b(thay huan|thầy huân|châu vĩnh huân)\b", "thầy Châu Vĩnh Huân"),
         (r"\b(thay quoc|thầy quốc|nguyễn viễn quốc)\b", "thầy Nguyễn Viễn Quốc"),
         (r"\b(thay truyen|thầy truyền|dương công truyền)\b", "thầy Dương Công Truyền"),
+        (r"\b([xX]0?3\.0?1[aA])\s+(?:và|voi|với)\s+(?:phòng\s+)?\1\b", r"\1 và phòng X03.01B"),
     ]
     for pattern, replacement in asr_corrections:
         text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
 
     # 1. Chuẩn hóa âm đọc chữ cái đầu 'ích', 'ex' -> 'X' và các biến thể ASR 's03', 'x0 3', 'x không 3'
-    text = re.sub(r'\b(?:ích|ich|it|ex)\b', 'X', text, flags=re.IGNORECASE)
-    text = re.sub(r'\b[sS]0?3\b', 'X03', text, flags=re.IGNORECASE)
-    text = re.sub(r'\b[xX]\s*không\s*0?3\b', 'X03', text, flags=re.IGNORECASE)
+    text = re.sub(r'\b(?:còn|con|hòn|toàn|phần|phỏng|phóng)\s+(?=(?:biết|viết|vết|ích|ich|it|ít|ex|ếch|xích|X0[1-9]|X[1-9][0-9]|phòng\b|thí\s+nghiệm|làm\s+việc))', 'phòng ', text, flags=re.IGNORECASE)
+    text = re.sub(r'\b(?:còn|con|hòn|toàn)\s+làm\s+việc\b', 'phòng làm việc', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bnhà\s+(?:ít|ích|ếch|viết|vết|biết|s)\b', 'nhà X', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bphần\s+(?=X0[1-9]|X[1-9][0-9]|phòng\b)', 'phòng ', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bphòng\s+làm\s+việc\s+phòng\b', 'phòng làm việc ', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bphòng\s+phòng\b', 'phòng ', text, flags=re.IGNORECASE)
+
+    # Chuẩn hóa biến thể âm học của X đứng trước số phòng hoặc chữ số (biết không 3, viết không 3, ít không 3, ít hơn 3, ...)
+    _phonetic_digits = {
+        'không': 0, 'khong': 0, 'hơn': 0, 'hon': 0, 'một': 1, 'mot': 1, 'hai': 2, 'ba': 3,
+        'bốn': 4, 'bon': 4, 'tư': 4, 'tu': 4, 'năm': 5, 'nam': 5,
+        'sáu': 6, 'sau': 6, 'bảy': 7, 'bay': 7, 'tám': 8, 'tam': 8,
+        'chín': 9, 'chin': 9, 'mười': 10
+    }
+    _phonetic_pat = '|'.join(_phonetic_digits.keys())
+    def _repl_phonetic_x(m):
+        val = m.group(1)
+        num = int(val) if val.isdigit() else _phonetic_digits.get(val.lower(), 0)
+        return f'X{num:02d}'
+
+    text = re.sub(
+        rf'\b(?:biết|viết|vết|ích|ich|it|ít|ex|ếch|xích)\s*(?:không\s*|khong\s*|hơn\s*|hon\s*|0\s*)?([0-9]{{1,2}}|{_phonetic_pat})\b',
+        _repl_phonetic_x,
+        text,
+        flags=re.IGNORECASE
+    )
+    # Tách số dính với chữ X phòng (ví dụ 2x03.11 -> 2 X03.11)
+    text = re.sub(r'(\d+)\s*([xX](?:0[1-9]|[1-9][0-9]))', r'\1 \2', text)
+    text = re.sub(r'\b(?:viết|vết|ích|ich|it|ít|ex|ếch|xích)\b', 'X', text, flags=re.IGNORECASE)
+    text = re.sub(r'\b[sS]0?([0-9]{1,2})\b', r'X0\1', text, flags=re.IGNORECASE)
+    text = re.sub(r'\b[xX]\s*(?:0\s*|không\s*)?([1-9])\b', r'X0\1', text, flags=re.IGNORECASE)
+    text = re.sub(r'\b[xX]\s*(?:0\s*|không\s*)?([1-9][0-9])\b', r'X\1', text, flags=re.IGNORECASE)
     text = re.sub(r'\b[xX]0\s*3', 'X03', text, flags=re.IGNORECASE)
     text = re.sub(r'\b[xX]\s+03', 'X03', text, flags=re.IGNORECASE)
+
+    # 1b. Chuẩn hóa hậu tố phòng phân cách bằng dấu phẩy / khoảng trắng (A, B, C, Đ/D, ba, ây, bê)
+    def _repl_sep_suffix(m):
+        pref = m.group(1).upper()
+        num = int(m.group(2))
+        suf_raw = m.group(3).strip().lower()
+        if suf_raw in ('3', 'a', 'ba', 'ây', 'ay'):
+            suf = 'A'
+        elif suf_raw in ('b', 'be', 'bê', 'd', 'đ', 'de', 'đê'):
+            suf = 'B'
+        elif suf_raw in ('c', 'ce', 'xê'):
+            suf = 'C'
+        else:
+            suf = suf_raw.upper()
+        return f'{pref}.{num:02d}{suf}'
+
+    text = re.sub(
+        r'\b(X0[1-9]|X[1-9][0-9])[\.\s]+(?:chấm\s*)?((?:0\s*)?[0-9]{1,2})\s*[,;\s]+\b([a-cA-C3dđDĐ]|ba|ây|ay|bê|be|xê|ce)\b',
+        _repl_sep_suffix,
+        text,
+        flags=re.IGNORECASE
+    )
+
+    # 1c. Chuẩn hóa dạng phòng liền hoặc đã có hậu tố gắn liền (không nuốt khoảng trắng từ sau)
+    def _repl_room_standard(m):
+        pref = m.group(1).upper()
+        num_str = re.sub(r'\s+', '', m.group(2))
+        num = int(num_str)
+        raw_suf = (m.group(3) or '').strip().lower()
+        if not raw_suf:
+            return f'{pref}.{num:02d}'
+        if raw_suf in ('3', 'a', 'ba', 'ây', 'ay'):
+            suf = 'A'
+        elif raw_suf in ('b', 'be', 'bê', 'd', 'đ', 'de', 'đê'):
+            suf = 'B'
+        elif raw_suf in ('c', 'ce', 'xê'):
+            suf = 'C'
+        else:
+            suf = raw_suf.upper()
+        return f'{pref}.{num:02d}{suf}'
+
+    text = re.sub(
+        r'\b(X0[1-9]|X[1-9][0-9])[\.\s]+(?:chấm\s*)?((?:0\s*)?[0-9]{1,2})([a-cA-C3dđDĐ])?\b',
+        _repl_room_standard,
+        text,
+        flags=re.IGNORECASE
+    )
 
     # 2. Chuyển đổi từ số dạng chữ 'X không ba (chấm) không một (a)' sang số
     word_map = {
@@ -456,7 +537,7 @@ def normalize_asr_text(raw_text: str) -> str:
         suf = (m.group(5) or '').strip()
         if suf.lower() in ('3', 'a', 'ba', 'ây', 'ay'):
             suf = 'A'
-        elif suf.lower() in ('b', 'bê', 'be'):
+        elif suf.lower() in ('b', 'bê', 'be', 'd', 'đ', 'de', 'đê'):
             suf = 'B'
         elif suf.lower() in ('c', 'xê', 'ce'):
             suf = 'C'
@@ -475,7 +556,7 @@ def normalize_asr_text(raw_text: str) -> str:
         suf = (m.group(2) or '').strip()
         if suf.lower() in ('3', 'a', 'ba', 'ây', 'ay'):
             suf = 'A'
-        elif suf.lower() in ('b', 'be', 'bê'):
+        elif suf.lower() in ('b', 'be', 'bê', 'd', 'đ', 'de', 'đê'):
             suf = 'B'
         elif suf.lower() in ('c', 'ce', 'xê'):
             suf = 'C'
@@ -490,14 +571,17 @@ def normalize_asr_text(raw_text: str) -> str:
         prefix = "X03"
         room_num = int(m.group(1))
         suf = (m.group(2) or "").strip()
-        if suf.lower() in ("3", "a", "A", "ba", "Ba", "ây", "ay"):
+        if suf.lower() in ("3", "a", "ba", "ây", "ay"):
             suf = "A"
-        elif suf.lower() in ("b", "B", "be", "bê"):
+        elif suf.lower() in ("b", "be", "bê", "d", "đ", "de", "đê"):
             suf = "B"
-        elif suf.lower() in ("c", "C", "ce", "xê"):
+        elif suf.lower() in ("c", "ce", "xê"):
             suf = "C"
-        elif suf:
+        elif len(suf) == 1 and suf.isalpha():
             suf = suf.upper()
+        else:
+            trail = f" {suf}" if suf else ""
+            return f"{prefix}.{room_num:02d}{trail} "
         return f"{prefix}.{room_num:02d}{suf} "
 
     # Xử lý các dạng ASR 3 chữ số dính liền (X03.013 -> X03.01A)
@@ -533,7 +617,7 @@ def clean_voice_input(text: str) -> str:
         "à", "ờ", "ừm", "dạ", "ơ", "ơ kìa", 
         "ừ", "hả", "đấy", "nhỉ", "nhé", "nha", "ạ", "ơi", 
         "ơi alex", "alex ơi", "adam ơi", "ơi adam", "alex", "adam", 
-        "adame", "saddam", "an nam"
+        "adame", "saddam", "an nam", "đàm", "à đàm", "a đàm", "a-đàm", "ơi đàm"
     }
     words = text.strip().split()
     cleaned_words = [w for w in words if w.lower().strip(".,?!;") not in fillers]
@@ -6233,7 +6317,7 @@ class AdmissionAssistant:
 
             sem_normalized = sem_repair.get("normalized_query")
             if sem_normalized and sem_normalized != raw_cleaned_question and not raw_is_blocked:
-                cleaned_question = sem_normalized
+                cleaned_question = clean_voice_input(sem_normalized)
                 # Keep raw_cleaned_question immutable for audit; pass normalized cleaned_question separately
 
             if not raw_is_allowed_social:

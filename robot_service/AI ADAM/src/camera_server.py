@@ -175,6 +175,11 @@ def pop_audio_input():
     return None
 
 
+def flush_audio_input():
+    with AUDIO_INPUT_LOCK:
+        AUDIO_INPUT_QUEUE.clear()
+
+
 def has_pending_audio_input(min_bytes: int = 0) -> bool:
     with AUDIO_INPUT_LOCK:
         return any(len(packet) >= min_bytes for packet in AUDIO_INPUT_QUEUE)
@@ -804,7 +809,8 @@ def run_camera():
             client.subscribe(audio_in_topic)
             ack_topic = getattr(config, 'MQTT_AUDIO_ACK_TOPIC', 'robot/audio/ack')
             client.subscribe(ack_topic, qos=1)
-            print(f"[Avatar MQTT] Subscribed to topics: {config.MQTT_TOPIC}, {audio_in_topic}, {ack_topic}")
+            client.subscribe("robot/session/reset", qos=1)
+            print(f"[Avatar MQTT] Subscribed to topics: {config.MQTT_TOPIC}, {audio_in_topic}, {ack_topic}, robot/session/reset")
             with STATE_LOCK:
                 STATE["error"] = ""
                 is_speaking = STATE.get("speaking", False)
@@ -826,6 +832,17 @@ def run_camera():
         try:
             audio_in_topic = getattr(config, 'MQTT_AUDIO_INPUT_TOPIC', 'robot/audio/input')
             ack_topic = getattr(config, 'MQTT_AUDIO_ACK_TOPIC', 'robot/audio/ack')
+
+            if msg.topic == "robot/session/reset":
+                flush_audio_input()
+                with STATE_LOCK:
+                    STATE["conversation_active"] = False
+                    STATE["thinking"] = False
+                    STATE["speaking"] = False
+                    STATE["pending_clarification"] = False
+                    STATE["voice_query"] = ""
+                print("[Avatar MQTT] Reset session signal received: audio input flushed.")
+                return
 
             if msg.topic == ack_topic:
                 ack_recv_mono = time.monotonic()

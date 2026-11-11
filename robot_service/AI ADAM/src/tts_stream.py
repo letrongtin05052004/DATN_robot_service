@@ -61,8 +61,8 @@ def _xml_escape(value) -> str:
     return _xml_text_escape(str(value)).replace('"', "&quot;").replace("'", "&apos;")
 
 
-def _build_azure_ssml(clean_text: str, voice_style=None) -> str | None:
-    """Build SSML for Azure with NamMinh voice, prosody settings, and IPA rendering.
+def _build_azure_ssml(clean_text: str, voice_style=None, voice_name: str | None = None) -> str | None:
+    """Build SSML for Azure with NamMinh/HoaiMy voice, prosody settings, and IPA rendering.
     Returns SSML string or None if IPA rendering fails."""
     style = clamp_voice_style(
         getattr(voice_style, "rate", "+0%"),
@@ -75,9 +75,10 @@ def _build_azure_ssml(clean_text: str, voice_style=None) -> str | None:
     inner = render_ipa_text(clean_text)
     if inner is None:
         return None
+    selected_voice = voice_name or AZURE_TTS_VOICE
     ssml = (
         '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="vi-VN">'
-        f'<voice name="{AZURE_TTS_VOICE}">'
+        f'<voice name="{selected_voice}">'
         f'<prosody rate="{rate_attr}" pitch="{pitch_attr}" volume="{volume_attr}">'
         f'{inner}'
         '</prosody></voice></speak>'
@@ -85,15 +86,15 @@ def _build_azure_ssml(clean_text: str, voice_style=None) -> str | None:
     return ssml
 
 
-def _synthesize_azure_speech(clean_text: str, voice_style=None) -> bytes | None:
-    """Fallback Azure Speech REST, cùng voice vi-VN-NamMinhNeural và cùng rate/pitch/volume.
+def _synthesize_azure_speech(clean_text: str, voice_style=None, voice_name: str | None = None) -> bytes | None:
+    """Fallback Azure Speech REST, cùng voice vi-VN-NamMinhNeural (hoặc custom voice_name) và cùng rate/pitch/volume.
     Chỉ gọi khi có AZURE_SPEECH_KEY + AZURE_SPEECH_REGION. Không log key/SSML/body/exception thô."""
     cfg = _azure_speech_config()
     if cfg is None:
         return None
     key, region = cfg
 
-    ssml = _build_azure_ssml(clean_text, voice_style)
+    ssml = _build_azure_ssml(clean_text, voice_style, voice_name=voice_name)
     if ssml is None:
         return None
 

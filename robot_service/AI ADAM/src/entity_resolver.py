@@ -24,7 +24,7 @@ MatchStatus = Literal["EXACT", "NEAR", "AMBIGUOUS", "NONE"]
 
 _ROOM_CODE_RE = re.compile(r"\b([XV]\d{2}\.\d{2}[A-Z]?)\b", re.IGNORECASE)
 _SPOKEN_ROOM_CODE_RE = re.compile(
-    r"\b(?:x|ich|it)\s*0?([23])\s*(?:[\.\-\s]|cham\s*)?0?(\d{1,2})\s*([ab])?\b",
+    r"\b(?:x|ich|it|kich|muc dich)\s*(?:khong\s*|0)?([23])\s*(?:[\.\-\s]|cham\s*)?0?(\d{1,2})\s*([ab])?\b",
     re.IGNORECASE,
 )
 
@@ -208,6 +208,19 @@ class QueryNormalizer:
             if code not in codes:
                 codes.append(code)
         folded = cls.fold_text(raw)
+        # Chuẩn hóa các số đọc rời rạc thường gặp trong mã phòng
+        folded = re.sub(r'\bkhong\s+ba\b', '03', folded)
+        folded = re.sub(r'\bkhong\s+hai\b', '02', folded)
+        folded = re.sub(r'\bcham\s+mot\b', '.01', folded)
+        folded = re.sub(r'\bcham\s+hai\b', '.02', folded)
+        folded = re.sub(r'\bcham\s+ba\b', '.03', folded)
+        folded = re.sub(r'\bcham\s+bon\b', '.04', folded)
+        folded = re.sub(r'\bcham\s+nam\b', '.05', folded)
+        folded = re.sub(r'\bcham\s+sau\b', '.06', folded)
+        folded = re.sub(r'\bcham\s+bay\b', '.07', folded)
+        folded = re.sub(r'\bcham\s+tam\b', '.08', folded)
+        folded = re.sub(r'\bcham\s+chin\b', '.09', folded)
+        folded = re.sub(r'\bcham\s+muoi\b', '.10', folded)
         for m in _SPOKEN_ROOM_CODE_RE.finditer(folded):
             floor_d = int(m.group(1))
             room_d = int(m.group(2))

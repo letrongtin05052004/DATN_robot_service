@@ -173,7 +173,7 @@ _FOREIGN_MARKERS = {
     "vous", "ils", "elles", "etre", "avoir", "faire", "tout", "tres",
     "qui", "quoi", "qu", "ce", "cette", "ces", "mon", "ma", "mes",
     "ton", "ta", "tes", "son", "sa", "ses", "notre", "votre", "leur",
-    "au", "aux", "du", "par", "chez", "vers", "sans", "sous",
+    "au", "aux", "par", "chez", "vers", "sans", "sous",
     "entre", "aussi", "bien", "toujours", "jamais", "rien", "alors", "ainsi",
     "que", "mecatronique", "mecatroniques", "bonsoir", "madame", "monsieur",
     "securite", "controle", "mecanique", "avancee", "et", "deja", "vu",

@@ -1768,6 +1768,24 @@ class InputScopeGuard:
                 matched_domain="mechanical_engineering",
             )
 
+        # Truy vấn thực thể cơ sở vật chất / phòng ban / nhân sự Khoa Công nghệ Cơ khí
+        has_faculty_room = bool(re.search(r'\b[xX]\s*0?[23]\.\d{2}[a-zA-Z]?\b', normalized_question))
+        has_faculty_staff = any(
+            name in normalized_question
+            for name in (
+                "nguyen duc nam", "duong cong truyen", "nguyen vien quoc",
+                "dang hoang minh", "le ngoc tran", "ao hung linh",
+                "nguyen thi my dung", "pham thi nhe", "my dung", "thi nhe",
+                "truong khoa", "pho khoa", "pho truong khoa", "giao vu khoa"
+            )
+        )
+        if has_faculty_room or has_faculty_staff:
+            return ScopeDecision(
+                True,
+                "Truy vấn thực thể cơ sở vật chất hoặc nhân sự Khoa Công nghệ Cơ khí.",
+                matched_domain="mechanical_engineering",
+            )
+
         return ScopeDecision(
             False,
             "Không khớp taxonomy Cơ khí, Chế tạo máy hoặc Cơ điện tử.",

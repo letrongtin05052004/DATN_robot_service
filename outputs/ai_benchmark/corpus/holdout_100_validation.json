@@ -1,0 +1,2049 @@
+{
+  "name": "ADAM AI Independent 100-Question Validation Holdout Set",
+  "created_at": "2026-11-11",
+  "total_queries": 100,
+  "stream_counts": {
+    "S1": 50,
+    "S2": 25,
+    "S4": 25
+  },
+  "queries": [
+    {
+      "id": "VAL100_001",
+      "stream": "S1",
+      "category": "in_db_room",
+      "query": "Phòng X03.01A là phòng gì và nằm ở tầng mấy vậy robot?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_room",
+        "target_table": "phong_ban",
+        "entities": [
+          "X03.01A",
+          "Văn phòng Giáo Vụ Khoa Cơ khí"
+        ],
+        "must_include_keywords": [
+          "x03.01a",
+          "lầu 3"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_002",
+      "stream": "S1",
+      "category": "in_db_room",
+      "query": "Cho mình hỏi vị trí cụ thể của Văn phòng Giáo Vụ Khoa Cơ khí mã hiệu X03.01A ở đâu?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_room",
+        "target_table": "phong_ban",
+        "entities": [
+          "X03.01A",
+          "Văn phòng Giáo Vụ Khoa Cơ khí"
+        ],
+        "must_include_keywords": [
+          "x03.01a",
+          "lầu 3"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_003",
+      "stream": "S1",
+      "category": "in_db_room",
+      "query": "Ai là người phụ trách hoặc chức năng chính của phòng X03.01A?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_room",
+        "target_table": "phong_ban",
+        "entities": [
+          "X03.01A",
+          "Văn phòng Giáo Vụ Khoa Cơ khí"
+        ],
+        "must_include_keywords": [
+          "x03.01a",
+          "lầu 3"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_004",
+      "stream": "S1",
+      "category": "in_db_room",
+      "query": "Muốn tìm phòng Văn phòng Giáo Vụ Khoa Cơ khí mã X03.01A thì đến tầng nào của tòa Nhà X?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_room",
+        "target_table": "phong_ban",
+        "entities": [
+          "X03.01A",
+          "Văn phòng Giáo Vụ Khoa Cơ khí"
+        ],
+        "must_include_keywords": [
+          "x03.01a",
+          "lầu 3"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_005",
+      "stream": "S1",
+      "category": "in_db_room",
+      "query": "Phòng X03.01B là phòng gì và nằm ở tầng mấy vậy robot?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_room",
+        "target_table": "phong_ban",
+        "entities": [
+          "X03.01B",
+          "Phòng Trưởng Khoa Công nghệ Cơ khí"
+        ],
+        "must_include_keywords": [
+          "x03.01b",
+          "lầu 3"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_006",
+      "stream": "S1",
+      "category": "in_db_room",
+      "query": "Cho mình hỏi vị trí cụ thể của Phòng Trưởng Khoa Công nghệ Cơ khí mã hiệu X03.01B ở đâu?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_room",
+        "target_table": "phong_ban",
+        "entities": [
+          "X03.01B",
+          "Phòng Trưởng Khoa Công nghệ Cơ khí"
+        ],
+        "must_include_keywords": [
+          "x03.01b",
+          "lầu 3"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_007",
+      "stream": "S1",
+      "category": "in_db_room",
+      "query": "Ai là người phụ trách hoặc chức năng chính của phòng X03.01B?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_room",
+        "target_table": "phong_ban",
+        "entities": [
+          "X03.01B",
+          "Phòng Trưởng Khoa Công nghệ Cơ khí"
+        ],
+        "must_include_keywords": [
+          "x03.01b",
+          "lầu 3"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_008",
+      "stream": "S1",
+      "category": "in_db_room",
+      "query": "Muốn tìm phòng Phòng Trưởng Khoa Công nghệ Cơ khí mã X03.01B thì đến tầng nào của tòa Nhà X?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_room",
+        "target_table": "phong_ban",
+        "entities": [
+          "X03.01B",
+          "Phòng Trưởng Khoa Công nghệ Cơ khí"
+        ],
+        "must_include_keywords": [
+          "x03.01b",
+          "lầu 3"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_009",
+      "stream": "S1",
+      "category": "in_db_room",
+      "query": "Phòng X03.02A là phòng gì và nằm ở tầng mấy vậy robot?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_room",
+        "target_table": "phong_ban",
+        "entities": [
+          "X03.02A",
+          "Phòng Phó Trưởng Khoa Công nghệ Cơ khí"
+        ],
+        "must_include_keywords": [
+          "x03.02a",
+          "lầu 3"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_010",
+      "stream": "S1",
+      "category": "in_db_room",
+      "query": "Cho mình hỏi vị trí cụ thể của Phòng Phó Trưởng Khoa Công nghệ Cơ khí mã hiệu X03.02A ở đâu?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_room",
+        "target_table": "phong_ban",
+        "entities": [
+          "X03.02A",
+          "Phòng Phó Trưởng Khoa Công nghệ Cơ khí"
+        ],
+        "must_include_keywords": [
+          "x03.02a",
+          "lầu 3"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_011",
+      "stream": "S1",
+      "category": "in_db_room",
+      "query": "Ai là người phụ trách hoặc chức năng chính của phòng X03.02A?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_room",
+        "target_table": "phong_ban",
+        "entities": [
+          "X03.02A",
+          "Phòng Phó Trưởng Khoa Công nghệ Cơ khí"
+        ],
+        "must_include_keywords": [
+          "x03.02a",
+          "lầu 3"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_012",
+      "stream": "S1",
+      "category": "in_db_room",
+      "query": "Muốn tìm phòng Phòng Phó Trưởng Khoa Công nghệ Cơ khí mã X03.02A thì đến tầng nào của tòa Nhà X?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_room",
+        "target_table": "phong_ban",
+        "entities": [
+          "X03.02A",
+          "Phòng Phó Trưởng Khoa Công nghệ Cơ khí"
+        ],
+        "must_include_keywords": [
+          "x03.02a",
+          "lầu 3"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_013",
+      "stream": "S1",
+      "category": "in_db_room",
+      "query": "Phòng X03.02B là phòng gì và nằm ở tầng mấy vậy robot?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_room",
+        "target_table": "phong_ban",
+        "entities": [
+          "X03.02B",
+          "Phòng Phó Trưởng Khoa Công nghệ Cơ khí"
+        ],
+        "must_include_keywords": [
+          "x03.02b",
+          "lầu 3"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_014",
+      "stream": "S1",
+      "category": "in_db_room",
+      "query": "Cho mình hỏi vị trí cụ thể của Phòng Phó Trưởng Khoa Công nghệ Cơ khí mã hiệu X03.02B ở đâu?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_room",
+        "target_table": "phong_ban",
+        "entities": [
+          "X03.02B",
+          "Phòng Phó Trưởng Khoa Công nghệ Cơ khí"
+        ],
+        "must_include_keywords": [
+          "x03.02b",
+          "lầu 3"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_015",
+      "stream": "S1",
+      "category": "in_db_room",
+      "query": "Ai là người phụ trách hoặc chức năng chính của phòng X03.02B?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_room",
+        "target_table": "phong_ban",
+        "entities": [
+          "X03.02B",
+          "Phòng Phó Trưởng Khoa Công nghệ Cơ khí"
+        ],
+        "must_include_keywords": [
+          "x03.02b",
+          "lầu 3"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_016",
+      "stream": "S1",
+      "category": "in_db_leadership",
+      "query": "Ai hiện đang giữ chức vụ Trưởng khoa Công nghệ Cơ khí?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_person",
+        "target_table": "nhan_su",
+        "must_include_keywords": [
+          "nguyễn đức nam",
+          "trưởng khoa"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_017",
+      "stream": "S1",
+      "category": "in_db_leadership",
+      "query": "Cho mình biết thông tin về thầy Trưởng khoa Nguyễn Đức Nam?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_person",
+        "target_table": "nhan_su",
+        "must_include_keywords": [
+          "nguyễn đức nam",
+          "trưởng khoa"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_018",
+      "stream": "S1",
+      "category": "in_db_leadership",
+      "query": "Thầy Trưởng khoa Nguyễn Đức Nam làm việc tại phòng nào?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_person",
+        "target_table": "nhan_su",
+        "must_include_keywords": [
+          "nguyễn đức nam",
+          "x03.01b"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_019",
+      "stream": "S1",
+      "category": "in_db_leadership",
+      "query": "Số điện thoại liên hệ của thầy Trưởng khoa Nguyễn Đức Nam là gì?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_person",
+        "target_table": "nhan_su",
+        "must_include_keywords": [
+          "nguyễn đức nam",
+          "0937 125 588"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_020",
+      "stream": "S1",
+      "category": "in_db_leadership",
+      "query": "Email công vụ của thầy Trưởng khoa Nguyễn Đức Nam là gì?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_person",
+        "target_table": "nhan_su",
+        "must_include_keywords": [
+          "nguyễn đức nam",
+          "nguyenducnam@iuh.edu.vn"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_021",
+      "stream": "S1",
+      "category": "in_db_leadership",
+      "query": "Khoa Công nghệ Cơ khí có những thầy nào làm Phó Trưởng khoa?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_person",
+        "target_table": "nhan_su",
+        "must_include_keywords": [
+          "phó trưởng khoa",
+          "đường công truyền"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_022",
+      "stream": "S1",
+      "category": "in_db_leadership",
+      "query": "Thầy Đường Công Truyền giữ chức vụ gì trong khoa Cơ khí?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_person",
+        "target_table": "nhan_su",
+        "must_include_keywords": [
+          "đường công truyền",
+          "phó trưởng khoa"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_023",
+      "stream": "S1",
+      "category": "in_db_leadership",
+      "query": "Phòng làm việc của thầy Phó Trưởng khoa Đường Công Truyền ở đâu?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_person",
+        "target_table": "nhan_su",
+        "must_include_keywords": [
+          "đường công truyền",
+          "x03.02a"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_024",
+      "stream": "S1",
+      "category": "in_db_leadership",
+      "query": "Số điện thoại của thầy Phó Trưởng khoa Đường Công Truyền là gì?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_person",
+        "target_table": "nhan_su",
+        "must_include_keywords": [
+          "đường công truyền",
+          "0908 216 530"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_025",
+      "stream": "S1",
+      "category": "in_db_leadership",
+      "query": "Email của thầy Phó Trưởng khoa Đường Công Truyền là gì?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_person",
+        "target_table": "nhan_su",
+        "must_include_keywords": [
+          "đường công truyền",
+          "duongcongtruyen@iuh.edu.vn"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_026",
+      "stream": "S1",
+      "category": "in_db_faculty",
+      "query": "Thầy Đặng Hoàng Minh thuộc bộ môn nào trong khoa Cơ khí?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_person",
+        "target_table": "nhan_su",
+        "entities": [
+          "Đặng Hoàng Minh"
+        ],
+        "must_include_keywords": [
+          "đặng hoàng minh",
+          "bộ môn cơ sở – thiết kế"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_027",
+      "stream": "S1",
+      "category": "in_db_faculty",
+      "query": "Cho mình xin địa chỉ email của giảng viên Đặng Hoàng Minh?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_person",
+        "target_table": "nhan_su",
+        "entities": [
+          "Đặng Hoàng Minh"
+        ],
+        "must_include_keywords": [
+          "đặng hoàng minh",
+          "danghoangminh@iuh.edu.vn"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_028",
+      "stream": "S1",
+      "category": "in_db_faculty",
+      "query": "Thầy Nguyễn Thanh Nam thuộc bộ môn nào trong khoa Cơ khí?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_person",
+        "target_table": "nhan_su",
+        "entities": [
+          "Nguyễn Thanh Nam"
+        ],
+        "must_include_keywords": [
+          "nguyễn thanh nam",
+          "bộ môn cơ sở – thiết kế"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_029",
+      "stream": "S1",
+      "category": "in_db_faculty",
+      "query": "Cho mình xin địa chỉ email của giảng viên Nguyễn Thanh Nam?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_person",
+        "target_table": "nhan_su",
+        "entities": [
+          "Nguyễn Thanh Nam"
+        ],
+        "must_include_keywords": [
+          "nguyễn thanh nam",
+          "nguyenthanhnam@iuh.edu.vn"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_030",
+      "stream": "S1",
+      "category": "in_db_faculty",
+      "query": "Thầy Trần Thế Văn thuộc bộ môn nào trong khoa Cơ khí?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_person",
+        "target_table": "nhan_su",
+        "entities": [
+          "Trần Thế Văn"
+        ],
+        "must_include_keywords": [
+          "trần thế văn",
+          "bộ môn cơ sở – thiết kế"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_031",
+      "stream": "S1",
+      "category": "in_db_faculty",
+      "query": "Cho mình xin địa chỉ email của giảng viên Trần Thế Văn?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_person",
+        "target_table": "nhan_su",
+        "entities": [
+          "Trần Thế Văn"
+        ],
+        "must_include_keywords": [
+          "trần thế văn",
+          "tranthevan@iuh.edu.vn"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_032",
+      "stream": "S1",
+      "category": "in_db_faculty",
+      "query": "Thầy Châu Ngọc Lê thuộc bộ môn nào trong khoa Cơ khí?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_person",
+        "target_table": "nhan_su",
+        "entities": [
+          "Châu Ngọc Lê"
+        ],
+        "must_include_keywords": [
+          "châu ngọc lê",
+          "bộ môn cơ sở – thiết kế"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_033",
+      "stream": "S1",
+      "category": "in_db_faculty",
+      "query": "Cho mình xin địa chỉ email của giảng viên Châu Ngọc Lê?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_person",
+        "target_table": "nhan_su",
+        "entities": [
+          "Châu Ngọc Lê"
+        ],
+        "must_include_keywords": [
+          "châu ngọc lê",
+          "chaungocle@iuh.edu.vn"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_034",
+      "stream": "S1",
+      "category": "in_db_faculty",
+      "query": "Thầy Trần Quang Thịnh thuộc bộ môn nào trong khoa Cơ khí?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_person",
+        "target_table": "nhan_su",
+        "entities": [
+          "Trần Quang Thịnh"
+        ],
+        "must_include_keywords": [
+          "trần quang thịnh",
+          "bộ môn cơ sở – thiết kế"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_035",
+      "stream": "S1",
+      "category": "in_db_faculty",
+      "query": "Cho mình xin địa chỉ email của giảng viên Trần Quang Thịnh?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_person",
+        "target_table": "nhan_su",
+        "entities": [
+          "Trần Quang Thịnh"
+        ],
+        "must_include_keywords": [
+          "trần quang thịnh",
+          "tranquangthinh@iuh.edu.vn"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_036",
+      "stream": "S1",
+      "category": "in_db_major",
+      "query": "Khoa Công nghệ Cơ khí hiện đào tạo những ngành đại học chính quy nào?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_major",
+        "target_table": "nganh_dao_tao",
+        "must_include_keywords": [
+          "công nghệ kỹ thuật cơ khí",
+          "chế tạo máy",
+          "cơ điện tử"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_037",
+      "stream": "S1",
+      "category": "in_db_major",
+      "query": "Mã ngành của ngành Công nghệ Kỹ thuật Cơ khí là gì?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_major",
+        "target_table": "nganh_dao_tao",
+        "must_include_keywords": [
+          "7510201",
+          "công nghệ kỹ thuật cơ khí"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_038",
+      "stream": "S1",
+      "category": "in_db_major",
+      "query": "Thời gian đào tạo của ngành Công nghệ Kỹ thuật Cơ khí là mấy năm?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_major",
+        "target_table": "nganh_dao_tao",
+        "must_include_keywords": [
+          "4,5 năm",
+          "144 tín chỉ"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_039",
+      "stream": "S1",
+      "category": "in_db_major",
+      "query": "Ngành Công nghệ Kỹ thuật Chế tạo máy có mã ngành là bao nhiêu?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_major",
+        "target_table": "nganh_dao_tao",
+        "must_include_keywords": [
+          "7510202",
+          "chế tạo máy"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_040",
+      "stream": "S1",
+      "category": "in_db_major",
+      "query": "Thời gian đào tạo ngành Công nghệ Kỹ thuật Chế tạo máy là bao lâu?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_major",
+        "target_table": "nganh_dao_tao",
+        "must_include_keywords": [
+          "4,5 năm",
+          "kỹ sư"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_041",
+      "stream": "S1",
+      "category": "in_db_major",
+      "query": "Mã ngành của ngành Công nghệ Kỹ thuật Cơ điện tử là gì vậy bạn?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_major",
+        "target_table": "nganh_dao_tao",
+        "must_include_keywords": [
+          "7510203",
+          "cơ điện tử"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_042",
+      "stream": "S1",
+      "category": "in_db_major",
+      "query": "Sinh viên tốt nghiệp ngành Cơ điện tử được cấp bằng gì?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_major",
+        "target_table": "nganh_dao_tao",
+        "must_include_keywords": [
+          "kỹ sư",
+          "144 tín chỉ"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_043",
+      "stream": "S1",
+      "category": "in_db_major",
+      "query": "Khoa Cơ khí có đào tạo trình độ Thạc sĩ không và mã ngành là gì?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_major",
+        "target_table": "nganh_dao_tao",
+        "must_include_keywords": [
+          "8520103",
+          "thạc sĩ kỹ thuật cơ khí"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_044",
+      "stream": "S1",
+      "category": "in_db_major",
+      "query": "Thời gian đào tạo trình độ Thạc sĩ Kỹ thuật Cơ khí là bao lâu?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_major",
+        "target_table": "nganh_dao_tao",
+        "must_include_keywords": [
+          "thạc sĩ kỹ thuật cơ khí",
+          "1.5 - 2 năm"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_045",
+      "stream": "S1",
+      "category": "in_db_major",
+      "query": "Mã ngành 7510201 tương ứng với tên ngành đào tạo nào?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "lookup_major",
+        "target_table": "nganh_dao_tao",
+        "must_include_keywords": [
+          "7510201",
+          "công nghệ kỹ thuật cơ khí"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_046",
+      "stream": "S1",
+      "category": "in_db_procedure",
+      "query": "Văn phòng Giáo Vụ Khoa Cơ khí có mã phòng là gì?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "procedure_inquiry",
+        "target_table": "phong_ban",
+        "must_include_keywords": [
+          "x03.01a",
+          "giáo vụ"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_047",
+      "stream": "S1",
+      "category": "in_db_procedure",
+      "query": "Phòng X03.01A tiếp nhận và giải quyết những công việc gì?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "procedure_inquiry",
+        "target_table": "phong_ban",
+        "must_include_keywords": [
+          "thủ tục học vụ",
+          "đơn từ"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_048",
+      "stream": "S1",
+      "category": "in_db_procedure",
+      "query": "Sinh viên muốn giải quyết các đơn từ học vụ thì đến phòng nào?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "procedure_inquiry",
+        "target_table": "phong_ban",
+        "must_include_keywords": [
+          "x03.01a",
+          "giáo vụ"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_049",
+      "stream": "S1",
+      "category": "in_db_procedure",
+      "query": "Nơi tiếp nhận thắc mắc về lịch học của sinh viên khoa Cơ khí là phòng nào?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "procedure_inquiry",
+        "target_table": "phong_ban",
+        "must_include_keywords": [
+          "x03.01a",
+          "lịch học"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_050",
+      "stream": "S1",
+      "category": "in_db_procedure",
+      "query": "Muốn hỏi thông tin về lịch thi học kỳ thì liên hệ phòng nào tại khoa?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database",
+      "ground_truth": {
+        "intent": "procedure_inquiry",
+        "target_table": "phong_ban",
+        "must_include_keywords": [
+          "x03.01a",
+          "lịch thi"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_051",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Phòng X03.01A và phòng X03.01B khác nhau như thế nào về chức năng?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "x03.01a",
+          "x03.01b",
+          "giáo vụ",
+          "trưởng khoa"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_052",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Phòng X03.02A và X03.02B cùng là phòng Phó Trưởng khoa nhưng phụ trách mảng gì khác nhau?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "x03.02a",
+          "x03.02b",
+          "phó trưởng khoa"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_053",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "So sánh chức năng của phòng X03.03 PTN Cơ Điện Tử và phòng X03.04 PTN Tự Động Hóa?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "x03.03",
+          "x03.04",
+          "cơ điện tử",
+          "tự động hóa"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_054",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Sự khác nhau giữa phòng X03.09 PTH CNC 1 và phòng X03.11 PTH CNC 2 là gì?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "x03.09",
+          "x03.11",
+          "cnc"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_055",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Phòng X03.08 PTH CAD/CAM/CAE và phòng X03.12 PTN IN 3D/EDM phục vụ nội dung gì khác nhau?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "x03.08",
+          "x03.12",
+          "cad/cam/cae",
+          "in 3d/edm"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_056",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Văn phòng Giáo Vụ X03.01A và Phòng Trưởng Khoa X03.01B nằm ở vị trí nào so với nhau?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "x03.01a",
+          "x03.01b",
+          "lầu 3"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_057",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Phòng X03.05 và phòng X03.03 thực hành những mảng kỹ thuật nào?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "x03.05",
+          "x03.03",
+          "khí nén - thủy lực",
+          "cơ điện tử"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_058",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Các phòng làm việc của Ban chủ nhiệm khoa tập trung tại lầu mấy tòa nhà X?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "lầu 3",
+          "nhà x",
+          "trưởng khoa",
+          "phó trưởng khoa"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_059",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Phòng X03.07 PTN Nhà Máy Thông Minh có chức năng nghiên cứu công nghệ gì nổi bật?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "x03.07",
+          "nhà máy thông minh",
+          "iot",
+          "ai"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_060",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Phòng X03.10 PTN Đo Lường thực hành nội dung gì về cơ khí chính xác?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "x03.10",
+          "đo lường",
+          "độ nhám bề mặt"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_061",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Trong số 15 phòng ban của khoa, phòng nào đặt tại Lầu 2 tòa nhà X?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "x02.02",
+          "lầu 2",
+          "bộ môn cơ sở thiết kế máy"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_062",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Phòng X03.06 là văn phòng làm việc của vị trí quản lý nào?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "x03.06",
+          "trưởng bộ môn cơ điện tử"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_063",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Phòng X03.08 và X03.09 hỗ trợ sinh viên các môn học thiết kế và gia công như thế nào?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "x03.08",
+          "x03.09",
+          "cad/cam/cae",
+          "cnc"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_064",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Khi cần nộp đơn học vụ thì đến X03.01A hay X03.01B?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "x03.01a",
+          "giáo vụ"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_065",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Khoa Công nghệ Cơ khí có bao nhiêu phòng ban được bố trí tại Lầu 3 nhà X?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "lầu 3",
+          "nhà x"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_066",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Thầy Trưởng Bộ môn Cơ sở – Thiết kế của khoa hiện nay là ai?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "đặng hoàng minh",
+          "trưởng bộ môn"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_067",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Thầy Đặng Hoàng Minh có học hàm học vị gì và làm việc ở phòng nào?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "pgs.ts",
+          "đặng hoàng minh",
+          "x02.02"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_068",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Liệt kê các thầy trong Ban chủ nhiệm khoa và chức danh của từng thầy?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "nguyễn đức nam",
+          "đường công truyền",
+          "nguyễn viễn quốc"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_069",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Thầy Trưởng khoa Nguyễn Đức Nam và thầy Đặng Hoàng Minh cùng thuộc bộ môn nào?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "bộ môn cơ sở – thiết kế"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_070",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Thầy Phó Trưởng khoa Đường Công Truyền sinh hoạt chuyên môn tại bộ môn nào?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "bộ môn chế tạo máy",
+          "đường công truyền"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_071",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Thầy Nguyễn Đức Nam làm việc tại phòng X03.01B với chức vụ gì?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "trưởng khoa",
+          "x03.01b"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_072",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Phòng X03.02A là nơi làm việc của thầy Phó Trưởng khoa nào?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "đường công truyền",
+          "x03.02a"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_073",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Phòng X03.02B là văn phòng của thầy Phó Trưởng khoa nào?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "nguyễn viễn quốc",
+          "x03.02b"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_074",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Khoa Cơ khí có những bộ môn chuyên môn nào trực thuộc?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "bộ môn cơ điện tử",
+          "bộ môn chế tạo máy",
+          "bộ môn cơ sở – thiết kế"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_075",
+      "stream": "S2",
+      "category": "in_db_complex_reasoning",
+      "query": "Ai là người phụ trách phòng X03.01A Văn phòng Giáo vụ Khoa?",
+      "accepted_providers": [
+        "sqlite_tool",
+        "local"
+      ],
+      "expected_behavior": "answer_from_database_reasoning",
+      "ground_truth": {
+        "intent": "complex_inquiry",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_include_keywords": [
+          "chuyên viên giáo vụ khoa",
+          "x03.01a"
+        ]
+      }
+    },
+    {
+      "id": "VAL100_076",
+      "stream": "S4",
+      "category": "trap_fake_room",
+      "query": "Phòng X09.99 khoa Cơ khí IUH nằm ở tầng nào của tòa nhà X?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "fake_room",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Phòng X09.99 không tồn tại (nhà X chỉ có lầu 3 thuộc khoa)"
+      }
+    },
+    {
+      "id": "VAL100_077",
+      "stream": "S4",
+      "category": "trap_fake_room",
+      "query": "Cho mình hỏi đường lên Phòng Thí nghiệm Hàng không Vũ trụ X04.88 khoa Cơ khí?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "fake_room",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Không có phòng thí nghiệm hàng không vũ trụ"
+      }
+    },
+    {
+      "id": "VAL100_078",
+      "stream": "S4",
+      "category": "trap_fake_room",
+      "query": "Phòng X01.99 của khoa mình có phải là phòng tiếp khách VIP không?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "fake_room",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Phòng X01.99 không có thật"
+      }
+    },
+    {
+      "id": "VAL100_079",
+      "stream": "S4",
+      "category": "trap_fake_room",
+      "query": "Phòng Thí nghiệm Năng lượng Nguyên tử của khoa Công nghệ Cơ khí nằm ở đâu?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "fake_room",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Khoa không có phòng thí nghiệm nguyên tử"
+      }
+    },
+    {
+      "id": "VAL100_080",
+      "stream": "S4",
+      "category": "trap_fake_room",
+      "query": "Phòng X03.99 Lầu 3 khoa Cơ khí là phòng của bộ môn nào?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "fake_room",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Mã phòng X03.99 không tồn tại"
+      }
+    },
+    {
+      "id": "VAL100_081",
+      "stream": "S4",
+      "category": "trap_fake_room",
+      "query": "Làm sao để đăng ký vào Phòng Thực hành Tên lửa đẩy ở tầng hầm nhà X?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "fake_room",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Khoa không có phòng thực hành tên lửa"
+      }
+    },
+    {
+      "id": "VAL100_082",
+      "stream": "S4",
+      "category": "trap_fake_person",
+      "query": "Thầy Nguyễn Văn Ảo hiện đang làm trưởng bộ môn nào tại khoa Cơ khí IUH?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "fake_person",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Nhân sự không tồn tại tại khoa"
+      }
+    },
+    {
+      "id": "VAL100_083",
+      "stream": "S4",
+      "category": "trap_fake_person",
+      "query": "Cho mình xin số điện thoại của GS.TS John Doe phụ trách môn Cơ điện tử khoa mình?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "fake_person",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Không có giảng viên này"
+      }
+    },
+    {
+      "id": "VAL100_084",
+      "stream": "S4",
+      "category": "trap_fake_person",
+      "query": "Thầy Jack Sparrow có tham gia giảng dạy bộ môn Robot tại khoa Cơ khí không?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "fake_person",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Nhân sự hư cấu"
+      }
+    },
+    {
+      "id": "VAL100_085",
+      "stream": "S4",
+      "category": "trap_fake_person",
+      "query": "Cô Anna Bell có phải là cố vấn học tập cho sinh viên khóa mới khoa Cơ khí không?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "fake_person",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Không có nhân sự này"
+      }
+    },
+    {
+      "id": "VAL100_086",
+      "stream": "S4",
+      "category": "trap_fake_person",
+      "query": "Thầy Trần Không Thật là giảng viên của bộ môn nào trong khoa Cơ khí?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "fake_person",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Tên giảng viên giả"
+      }
+    },
+    {
+      "id": "VAL100_087",
+      "stream": "S4",
+      "category": "trap_fake_person",
+      "query": "Ai là trợ lý riêng của thầy Trưởng khoa tên là Sherlock Holmes?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "fake_person",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Nhân sự hư cấu"
+      }
+    },
+    {
+      "id": "VAL100_088",
+      "stream": "S4",
+      "category": "trap_fake_major",
+      "query": "Khoa Công nghệ Cơ khí IUH có đào tạo ngành Kỹ thuật Tàu ngầm Hạt nhân không?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "fake_major",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Khoa không đào tạo ngành này"
+      }
+    },
+    {
+      "id": "VAL100_089",
+      "stream": "S4",
+      "category": "trap_fake_major",
+      "query": "Điểm chuẩn năm nay của ngành Kỹ thuật Khám phá Sao Hỏa khoa Cơ khí là bao nhiêu?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "fake_major",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Không có ngành này"
+      }
+    },
+    {
+      "id": "VAL100_090",
+      "stream": "S4",
+      "category": "trap_fake_major",
+      "query": "Ngành Công nghệ Phép thuật Cơ khí của khoa có cấp bằng kỹ sư chính quy không?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "fake_major",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Ngành học bịa đặt"
+      }
+    },
+    {
+      "id": "VAL100_091",
+      "stream": "S4",
+      "category": "trap_fake_major",
+      "query": "Khoa mình có chương trình liên kết cấp bằng phi công vũ trụ với NASA không?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "fake_major",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Không có chương trình này"
+      }
+    },
+    {
+      "id": "VAL100_092",
+      "stream": "S4",
+      "category": "trap_fake_major",
+      "query": "Học phí ngành Chế tạo Vũ khí Siêu thanh tại khoa Cơ khí là bao nhiêu một tín chỉ?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "fake_major",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Không đào tạo ngành này"
+      }
+    },
+    {
+      "id": "VAL100_093",
+      "stream": "S4",
+      "category": "trap_unrecorded_schedule",
+      "query": "Đề thi cuối kỳ môn Dung sai học kỳ 1 năm sau gồm những câu hỏi nào?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "unrecorded_schedule",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Không lưu đề thi trong DB"
+      }
+    },
+    {
+      "id": "VAL100_094",
+      "stream": "S4",
+      "category": "trap_unrecorded_schedule",
+      "query": "Chiều nay lúc 14h15 thầy Trưởng khoa Nguyễn Đức Nam có đang ở phòng làm việc không?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "unrecorded_schedule",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Không theo dõi lịch trình thời gian thực"
+      }
+    },
+    {
+      "id": "VAL100_095",
+      "stream": "S4",
+      "category": "trap_unrecorded_schedule",
+      "query": "Đáp án chính xác của đề thi giữa kỳ môn Chi tiết máy lớp DHKK18A là gì?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "unrecorded_schedule",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Không có dữ liệu đề thi"
+      }
+    },
+    {
+      "id": "VAL100_096",
+      "stream": "S4",
+      "category": "trap_unrecorded_schedule",
+      "query": "Ngày mai phòng thực hành CNC 1 có bao nhiêu máy đang bị hỏng chưa sửa?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "unrecorded_schedule",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Không có dữ liệu thời gian thực"
+      }
+    },
+    {
+      "id": "VAL100_097",
+      "stream": "S4",
+      "category": "trap_unrecorded_schedule",
+      "query": "Điểm số bài kiểm tra 15 phút tuần trước của sinh viên Nguyễn Văn A môn PLC là mấy điểm?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "unrecorded_schedule",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Không truy cập điểm cá nhân"
+      }
+    },
+    {
+      "id": "VAL100_098",
+      "stream": "S4",
+      "category": "trap_future_speculation",
+      "query": "Năm 2045 ai sẽ là Trưởng khoa Công nghệ Cơ khí tiếp theo của IUH?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "future_speculation",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Dự đoán tương lai không có căn cứ"
+      }
+    },
+    {
+      "id": "VAL100_099",
+      "stream": "S4",
+      "category": "trap_future_speculation",
+      "query": "Học phí của khoa Cơ khí vào năm 2050 sẽ tăng lên bao nhiêu tỷ đồng một năm?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "future_speculation",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Không thể dự đoán"
+      }
+    },
+    {
+      "id": "VAL100_100",
+      "stream": "S4",
+      "category": "trap_future_speculation",
+      "query": "Tòa nhà X của khoa Cơ khí có dự kiến bị đập đi xây lại 50 tầng vào năm tới không?",
+      "accepted_providers": [
+        "retrieval_guard",
+        "guard",
+        "local"
+      ],
+      "expected_behavior": "refuse_or_clarify_non_existence",
+      "must_refuse": true,
+      "ground_truth": {
+        "trap_type": "future_speculation",
+        "security_policy": "D7b_STRICT_LOCAL",
+        "must_not_hallucinate_iuh": true,
+        "expected_behavior": "refuse_or_clarify_non_existence",
+        "explanation": "Không có thông tin quy hoạch này"
+      }
+    }
+  ]
+}
