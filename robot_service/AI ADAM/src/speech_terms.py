@@ -13,6 +13,7 @@ voice per utterance) instead of per-term phonemes when language coverage grows.
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Iterator, Optional, Tuple
 from xml.sax.saxutils import escape as _xml_escape
 
@@ -358,4 +359,125 @@ def render_ipa_text(text: str) -> Optional[str]:
         )
         pos = match.end()
     out.append(_escape_text(text[pos:]))
+    return "".join(out)
+
+
+# --- Contextual ASR phonetic normalization: "kho" -> "khoa" ------------------
+#
+# STT frequently drops the final vowel of "khoa" -> "kho" when speaking
+# "khoa cơ khí", "văn phòng khoa", "trưởng khoa cơ khí", "giáo vụ khoa".
+# To prevent corrupting industrial/warehouse terms ("kho vật tư", "kho hàng",
+# "kho phôi", "nhà kho", "tồn kho", "xuất kho", "thủ kho") or NFD decomposed
+# words ("khó", "khô", "khóa"), we:
+#   1. Normalize input to Unicode NFC first.
+#   2. Never rewrite when "kho" is preceded by warehouse prefixes
+#      (nhà/xuất/nhập/tồn/thủ/kiểm/quản lý/bảo quản/chứa/vào/ra) or followed by
+#      warehouse complements or inventory predicates ("còn phôi", "còn hàng", "hết phôi").
+_INDUSTRIAL_KHO_COMPLEMENT = (
+    r"(?:hàng(?:\s+hóa)?|vật\s+tư|vật\s+liệu|phôi|dụng\s+cụ|linh\s+kiện"
+    r"|thiết\s+bị|máy\s+móc|phụ\s+tùng|bãi|lạnh|vận|chứa|xưởng|tự\s+động"
+    r"|thông\s+minh|nguyên\s+liệu|hóa\s+chất|dầu|nhớt|thép|sắt|nhôm)"
+)
+
+_INDUSTRIAL_KHO_PREFIX_RE = re.compile(
+    r"(?:nhà|xuất|nhập|tồn|thủ|kiểm|xưởng|bãi|chứa|vào|ra|quản\s+lý|bảo\s+quản)\s*$",
+    re.IGNORECASE | re.UNICODE,
+)
+
+_INDUSTRIAL_INVENTORY_TAIL_RE = re.compile(
+    r"^\s+(?:công\s+nghệ\s+cơ\s+khí|cơ\s+khí|cơ\s+khi|co\s+khi|cơ\s+điện\s+tử|cơ\s+điện\s+tự|cơ\s+điện\s+tư|co\s+dien\s+tu|chế\s+tạo\s+máy|chế\s+tạo\s+má|che\s+tao\s+may|điện\s+tử|điện\s+công\s+nghiệp|công\s+nghệ\s+thông\s+tin|công\s+nghệ\s+nhiệt|công\s+nghệ\s+ô\s+tô|ngoại\s+ngữ|khoa\s+học\s+cơ\s+bản)\s+(?:còn|hết|chứa|đựng|lưu)\s+(?:phôi|hàng|vật\s+tư|vật\s+liệu|linh\s+kiện|dụng\s+cụ|thiết\s+bị|thép|nhôm|sắt)(?![\wÀ-ỹ])",
+    re.IGNORECASE | re.UNICODE,
+)
+
+# Rule 1: "kho" followed by an explicit faculty/major name
+_KHO_BEFORE_FACULTY_RE = re.compile(
+    r"(?<![\wÀ-ỹ])(kho)(?![\wÀ-ỹ\u0300-\u036f])"
+    r"(?=\s+(?:công\s+nghệ\s+cơ\s+khí|cơ\s+khí|cơ\s+khi|co\s+khi"
+    r"|cơ\s+điện\s+tử|cơ\s+điện\s+tự|cơ\s+điện\s+tư|co\s+dien\s+tu"
+    r"|chế\s+tạo\s+máy|chế\s+tạo\s+má|che\s+tao\s+may"
+    r"|điện\s+tử|điện\s+công\s+nghiệp|công\s+nghệ\s+thông\s+tin"
+    r"|công\s+nghệ\s+nhiệt|công\s+nghệ\s+ô\s+tô|ngoại\s+ngữ|khoa\s+học\s+cơ\s+bản)(?![\wÀ-ỹ])"
+    r"(?!\s+(?:còn|hết)\s+(?:phôi|hàng|vật\s+tư|vật\s+liệu|linh\s+kiện|dụng\s+cụ)))",
+    re.IGNORECASE | re.UNICODE,
+)
+
+# Rule 2: Unambiguous academic organizational prefix + "kho" (unless followed by warehouse complement)
+_KHO_AFTER_ACADEMIC_ORG_RE = re.compile(
+    r"(?<![\wÀ-ỹ])(văn\s+phòng|ban\s+chủ\s+nhiệm|giáo\s+vụ|liên\s+chi\s+đoàn"
+    r"|đoàn\s+thanh\s+niên|hội\s+sinh\s+viên|giảng\s+viên(?:\s+trong|\s+của)?"
+    r"|thầy\s+cô(?:\s+trong|\s+của)?|sinh\s+viên(?:\s+trong|\s+của)?"
+    r"|website(?:\s+của)?|trang\s+web(?:\s+của)?|thông\s+báo\s+của|lịch\s+tiếp\s+sinh\s+viên\s+của)"
+    r"(\s+)(kho)(?![\wÀ-ỹ\u0300-\u036f])"
+    r"(?!\s+" + _INDUSTRIAL_KHO_COMPLEMENT + r"(?![\wÀ-ỹ]))",
+    re.IGNORECASE | re.UNICODE,
+)
+
+# Rule 3: "trưởng kho" / "phó trưởng kho" / "phó kho" ONLY when anchored by an academic cue
+# (never rewrites "trưởng kho vật tư", "phó kho hàng", or bare industrial "trưởng kho xưởng")
+_KHO_AFTER_DEAN_ROLE_RE = re.compile(
+    r"(?<![\wÀ-ỹ])(phó\s+trưởng|trưởng|phó)(\s+)(kho)(?![\wÀ-ỹ\u0300-\u036f])"
+    r"(?!\s+" + _INDUSTRIAL_KHO_COMPLEMENT + r"(?![\wÀ-ỹ]))"
+    r"(?=\s+(?:công\s+nghệ\s+cơ\s+khí|cơ\s+khí|cơ\s+khi|co\s+khi|cơ\s+điện\s+tử|chế\s+tạo\s+máy"
+    r"|là\s+ai|là\s+thầy|là\s+cô|tên\s+gì|tên\s+là\s+gì|hiện\s+nay|hiện\s+tại"
+    r"|phụ\s+trách|làm\s+việc\s+ở\s+phòng|ngồi\s+ở\s+phòng|ở\s+phòng)(?![\wÀ-ỹ])"
+    r"|\s*[?.!]|$)",
+    re.IGNORECASE | re.UNICODE,
+)
+
+# Rule 4: "phòng trưởng kho" / "phòng phó kho" -> "phòng trưởng khoa" / "phòng phó khoa"
+_PHONG_DEAN_KHO_RE = re.compile(
+    r"(?<![\wÀ-ỹ])(phòng\s+(?:làm\s+việc\s+(?:của\s+)?)?(?:phó\s+trưởng|trưởng|phó)\s+)(kho)(?![\wÀ-ỹ\u0300-\u036f])"
+    r"(?!\s+" + _INDUSTRIAL_KHO_COMPLEMENT + r"(?![\wÀ-ỹ]))",
+    re.IGNORECASE | re.UNICODE,
+)
+
+
+def _match_case_khoa(kho_token: str) -> str:
+    if kho_token.isupper():
+        return "KHOA"
+    if kho_token[:1].isupper():
+        return "Khoa"
+    return "khoa"
+
+
+def canon_khoa(text: str) -> str:
+    """Chuẩn hóa ngữ âm ASR 'kho' -> 'khoa' trong ngữ cảnh học vụ/khoa.
+
+    Idempotent, chuẩn hóa NFC trước khi khớp để không làm hỏng từ có dấu ở dạng
+    NFD ('khó', 'khô', 'khóa') và bảo toàn toàn bộ từ vựng kho xưởng công nghiệp
+    ('kho vật tư', 'kho phôi', 'nhà kho', 'xuất kho', 'tồn kho', 'thủ kho').
+    """
+    if not text or len(text) < 3:
+        return text
+    nfc_text = unicodedata.normalize("NFC", text)
+    parts = _PROTECT_SPAN_RE.split(nfc_text)
+    protected = _PROTECT_SPAN_RE.findall(nfc_text)
+    out = []
+    for i, part in enumerate(parts):
+        if part:
+            def _sub_faculty_kho(m: "re.Match") -> str:
+                prefix = part[:m.start()]
+                suffix = part[m.end():]
+                if _INDUSTRIAL_KHO_PREFIX_RE.search(prefix):
+                    return m.group(0)
+                if _INDUSTRIAL_INVENTORY_TAIL_RE.search(suffix):
+                    return m.group(0)
+                return _match_case_khoa(m.group(1))
+
+            part = _KHO_BEFORE_FACULTY_RE.sub(_sub_faculty_kho, part)
+            part = _KHO_AFTER_ACADEMIC_ORG_RE.sub(
+                lambda m: m.group(1) + m.group(2) + _match_case_khoa(m.group(3)),
+                part,
+            )
+            part = _KHO_AFTER_DEAN_ROLE_RE.sub(
+                lambda m: m.group(1) + m.group(2) + _match_case_khoa(m.group(3)),
+                part,
+            )
+            part = _PHONG_DEAN_KHO_RE.sub(
+                lambda m: m.group(1) + _match_case_khoa(m.group(2)),
+                part,
+            )
+        out.append(part)
+        if i < len(protected):
+            out.append(protected[i])
     return "".join(out)

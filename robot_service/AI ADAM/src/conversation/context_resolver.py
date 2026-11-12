@@ -43,6 +43,7 @@ class ContextResolver:
 
     LOCATION_TERMS = (
         "o dau", "tai dau", "cho nao", "vi tri o dau", "vi tri nao", "dia chi o dau",
+        "dia chi phong lam viec", "dia chi phong", "phong lam viec",
         "o phong nao", "phong may", "phong so may", "tai phong nao", "dat tai phong nao",
         "noi lam viec", "lam viec tai", "toa nao", "tang may", "lau may",
     )
@@ -256,13 +257,27 @@ class ContextResolver:
         non_name_tokens = {
             "o", "tai", "lam", "viec", "day", "gom", "la", "thuoc", "cua", "phu", "trach",
             "nay", "do", "ay", "kia", "nao", "gi", "co", "biet", "cho", "hoi", "xin",
-            "ten", "tuoi", "so", "email", "sdt"
+            "ten", "tuoi", "so", "email", "sdt", "vua",
         }
-        m = re.search(r'\b(thay|co|tien si|ts|pgs|gs)\s+([a-z0-9\.\-_]+)', normalized)
-        if m:
-            name_token = m.group(2)
-            if name_token not in non_name_tokens:
+        m_accented = re.search(
+            r"(?i)\b(?:thầy|cô|tiến\s+sĩ|phó\s+giáo\s+sư|giáo\s+sư|thạc\s+sĩ|ts|pgs|gs|ths)\s+([a-zA-ZÀ-ỹ0-9\.\-_]+)",
+            query,
+        )
+        if m_accented:
+            name_token = _normalize(m_accented.group(1)).strip(".,;:!?\"'()-_")
+            if name_token and name_token not in non_name_tokens:
                 return True
+        # Nhánh không dấu cho trường hợp gõ không dấu (ví dụ "thay hoc day mon gi"),
+        # chỉ chạy khi chuỗi gốc thực sự không có dấu tiếng Việt (tránh khớp nhầm "có thiết bị" -> "cô thiết").
+        has_vietnamese_diacritics = any(ord(ch) > 127 for ch in (query or ""))
+        if not has_vietnamese_diacritics:
+            m_norm = re.search(r"\b(thay|co|tien si|ts|pgs|gs)\s+([a-z0-9\.\-_]+)", normalized)
+            if m_norm:
+                prefix_tok = m_norm.group(1)
+                name_token = m_norm.group(2).strip(".,;:!?\"'()-_")
+                if not (prefix_tok == "co" and name_token in {"xet", "tuyen", "dao", "hoc", "mo", "day", "lam", "thiet", "may"}):
+                    if name_token not in non_name_tokens:
+                        return True
         return False
 
     @classmethod
@@ -379,7 +394,12 @@ class ContextResolver:
         if not state:
             return ""
         cand = getattr(state, "last_topic", None) or getattr(state, "user_target_product", None)
-        if cand:
+        if cand and str(cand).strip() not in {
+            "kien_thuc",
+            "phong_ban",
+            "nhan_su",
+            "nganh_dao_tao",
+        }:
             return str(cand).strip()
         history = getattr(state, "message_history", None) or getattr(state, "domain_history", None) or []
         tech_terms = (
@@ -424,6 +444,24 @@ class ContextResolver:
             )
         )
 
+    UNACCENTED_ROOM_DEIXIS_RE = re.compile(
+        r"\bphong\s+(?:do|nay|ay|vua\s+roi|vua\s+neu)"
+        r"(?=\s+(?:co|la|o|nam|thuoc|cua|thi|khong|chua|thuc\s+hanh|lam\s+viec)\b|\s*[?.!,]?\s*$)"
+    )
+
+    @classmethod
+    def _matches_room_deixis(cls, original_text: str, normalized: str) -> bool:
+        nfc_text = unicodedata.normalize("NFC", original_text or "")
+        if re.search(
+            r"(?i)(?<![\wÀ-ỹ])phòng\s+(?:đó|đấy|ấy|vừa\s+rồi|vừa\s+nêu|này)(?![\wÀ-ỹ])",
+            nfc_text,
+        ):
+            return True
+        has_diacritics = any(ord(ch) > 127 for ch in nfc_text)
+        if not has_diacritics and cls.UNACCENTED_ROOM_DEIXIS_RE.search(normalized):
+            return True
+        return False
+
     @classmethod
     def is_follow_up(
         cls,
@@ -434,15 +472,22 @@ class ContextResolver:
         normalized = _normalize(query)
         if explicit_entity:
             return False
+        non_room_refs = tuple(
+            term for term in cls.REFERENCE_TERMS if term not in {"phong do", "phong nay"}
+        )
+        has_ref_term = (
+            any(cls._contains_phrase(normalized, term) for term in non_room_refs)
+            or cls._matches_room_deixis(query, normalized)
+        )
         if (
             any(self_reference in normalized for self_reference in (
                 "em vua noi", "em vua neu", "em bao", "loi em",
             ))
-            and not any(cls._contains_phrase(normalized, reference) for reference in cls.REFERENCE_TERMS)
+            and not has_ref_term
             and not any(cls._contains_phrase(normalized, term) for term in cls.CONTACT_TERMS)
         ):
             return False
-        if any(cls._contains_phrase(normalized, term) for term in cls.REFERENCE_TERMS):
+        if has_ref_term:
             return True
         if normalized in {
             "o dau", "phong o dau", "cho nao", "phong nao", "the con sao",
@@ -464,10 +509,15 @@ class ContextResolver:
                 "cai do", "cai nay", "cai ay", "he do", "he nay",
                 "he thong do", "he thong nay", "thiet bi do", "thiet bi nay",
             )
+        ) or cls._matches_room_deixis(query, normalized) or bool(
+            re.search(
+                r"(?i)(?<![\wÀ-ỹ])(?:ngành|bộ\s+môn|thầy|cô|anh|chị)\s+(?:đó|này|ấy|vừa\s+rồi|vừa\s+nêu)(?![\wÀ-ỹ])",
+                unicodedata.normalize("NFC", query or ""),
+            )
         )
         # Câu nối tiếp có chủ đề kỹ thuật mới (máy CNC, thiết bị, môn học...)
         # là câu độc lập, không kế thừa người/phòng đang active — kể cả khi
-        # có marker "còn", trừ khi câu mang đại từ hồi chỉ rõ ràng kết hợp ("nó", "của nó"...).
+        # có marker "còn", trừ khi câu mang đại từ hồi chỉ rõ ràng kết hợp ("nó", "của nó", "phòng đó"...).
         if cls._introduces_new_technical_topic(normalized) and not has_anaphora_pronoun:
             return False
         # Câu hỏi kỹ thuật servo/PLC rõ ràng (vd "đồng bộ theo vị trí...") là
@@ -600,7 +650,13 @@ class ContextResolver:
     @staticmethod
     def infer_intent_and_topic(query: str) -> tuple[str, str]:
         normalized = _normalize(query)
-        if any(ContextResolver._contains_phrase(normalized, term) for term in ("o dau", "phong", "cho nao", "vi tri")):
+        has_room_word = bool(
+            re.search(r"\bphong\b(?!\s+(?:dien|xa|to|nhanh|thich|van))", normalized)
+        )
+        if has_room_word or any(
+            ContextResolver._contains_phrase(normalized, term)
+            for term in ("o dau", "cho nao", "vi tri")
+        ):
             return "lookup_location", "phong_ban"
         # "ai" chỉ là đại từ hỏi nhân sự khi đứng độc lập; tránh khớp nhầm
         # bên trong "tại sao", "phải", "hai"...
@@ -629,6 +685,11 @@ class ContextResolver:
         "cơ điện tử", "co dien tu", "cong nghe ky thuat co dien tu",
         "cong nghe ky thuat co khi", "ky thuat co khi",
         "cnc", "may phay cnc", "may tien cnc", "cam", "cad", "solidworks",
+        "dong co", "dong co buoc", "dong co servo", "servo", "stepper",
+        "cam bien", "cam bien tiem can", "cam bien quang", "cam bien sieu am", "sensor",
+        "bien tan", "inverter", "vfd",
+        "plc", "scada", "robot", "pid", "vi dieu khien",
+        "khi nen", "thuy luc", "xy lanh", "xi lanh", "van khi nen", "van dieu khien", "van dien tu",
     )
 
     STAFF_OR_ROOM_LOOKUP_TERMS = (
@@ -650,7 +711,14 @@ class ContextResolver:
     def _asks_staff_or_room_lookup(cls, normalized: str) -> bool:
         """Guard: nếu câu thực sự hỏi lookup nhân sự/phòng (ai dạy, bộ môn nào,
         số phòng...) thì vẫn phải resolve theo active_person/department/room."""
-        return any(term in normalized for term in cls.STAFF_OR_ROOM_LOOKUP_TERMS)
+        for term in cls.STAFF_OR_ROOM_LOOKUP_TERMS:
+            if term == "co nao":
+                # Chặn nhận nhầm 'động cơ nào' (dong co nao) thành 'cô nào'
+                if re.search(r"(?<!\bdong\s)\bco\s+nao\b", normalized):
+                    return True
+            elif term in normalized:
+                return True
+        return False
 
     @classmethod
     def _find_recommended_major_in_history(cls, state: SessionState | None) -> str | None:
@@ -834,9 +902,15 @@ class ContextResolver:
         # Chặn TRƯỚC is_follow_up (và trước cả advisory reference) vì is_follow_up
         # có early return True cho marker "còn/..." khi active context tồn tại.
         # Vẫn nhường khi câu thực sự hỏi lookup nhân sự/phòng.
+        nfc_original = unicodedata.normalize("NFC", original)
         if (self._has_explicit_technical_topic(normalized)
                 and not self._asks_staff_or_room_lookup(normalized)
-                and not re.search(r"\bnganh\s+(nay|do|ay)\b", normalized)
+                and not self._matches_room_deixis(original, normalized)
+                and not re.search(
+                    r"(?i)(?<![\wÀ-ỹ])(?:ngành|bộ\s+môn|thầy|cô|anh|chị)\s+(?:này|đó|ấy|vừa\s+rồi|vừa\s+nêu)(?![\wÀ-ỹ])",
+                    nfc_original,
+                )
+                and not re.search(r"\bnganh\s+(?:nay|do|ay)\b", normalized)
                 and not re.search(r"\b(?:cua no|voi no|ve no|cho no|no|cai do|cai nay|he do|he thong do)\b", normalized)):
             return ResolutionResult(original, original)
 
@@ -1111,7 +1185,55 @@ class ContextResolver:
                     "ban ay", "cau ay", "ho ay", "co ay",
                 )
             )
-        if person and (person_continuation or references_person) and not hypothetical_subject_present:
+        explicit_room_deixis = self._matches_room_deixis(original, normalized)
+        explicit_major_deixis = bool(
+            re.search(
+                r"(?i)(?<![\wÀ-ỹ])(?:chuyên\s+)?ngành\s+(?:đó|đấy|ấy|vừa\s+rồi|vừa\s+nêu|này)(?![\wÀ-ỹ])",
+                nfc_original,
+            )
+            or re.search(r"\b(?:chuyen\s+)?nganh\s+(?:do|nay|ay|vua\s+roi|vua\s+neu)\b", normalized)
+        )
+        # Khi người dùng chỉ định rõ "phòng đó/này" và active_room đã có thực thể
+        # phòng riêng (không phải chỉ đang hỏi phòng của active_person chưa có active_room),
+        # ưu tiên giải tham chiếu vào active_room trước active_person.
+        if (
+            room
+            and explicit_room_deixis
+            and not references_person
+            and not (person and asks_location and not room.get("code"))
+            and not self._is_schedule_verification_query(normalized)
+            and not self._is_hypothetical_person_schedule_query(normalized)
+        ):
+            room_label = f"{room.get('name', 'Phòng')} mã {room.get('code', '')}".strip()
+            if asks_location and not person:
+                return ResolutionResult(
+                    original, f"{room_label} nằm ở đâu?", is_follow_up=True
+                )
+            if not asks_location:
+                rewritten_room = re.sub(
+                    r"(?i)(?<![\wÀ-ỹ])phòng\s+(?:đó|đấy|ấy|vừa\s+rồi|vừa\s+nêu|này)(?![\wÀ-ỹ])",
+                    room_label,
+                    original,
+                )
+                if rewritten_room == original and not any(ord(ch) > 127 for ch in nfc_original):
+                    rewritten_room = self.UNACCENTED_ROOM_DEIXIS_RE.sub(
+                        room_label,
+                        original,
+                    )
+                if rewritten_room != original:
+                    return ResolutionResult(
+                        original, rewritten_room, is_follow_up=True
+                    )
+                return ResolutionResult(
+                    original, f"Về {room_label}, {original}", is_follow_up=True
+                )
+
+        if (
+            person
+            and (person_continuation or references_person)
+            and not hypothetical_subject_present
+            and not (explicit_major_deixis and major and not references_person)
+        ):
             degree = person.get("degree", "").strip()
             display_name = " ".join(part for part in (degree, person.get("name", "")) if part).strip()
             role = person.get("role", "")
@@ -1135,8 +1257,12 @@ class ContextResolver:
 
         # Câu hỏi lịch học tương lai (cách xem) không được kế thừa active_room
         # kể cả khi có 'ở đâu'.
-        if room and asks_location and not self._is_schedule_verification_query(normalized) and not self._is_hypothetical_person_schedule_query(normalized):
-            resolved = f"{room.get('name', 'Phòng')} mã {room.get('code', '')} nằm ở đâu?"
+        if room and (asks_location or explicit_room_deixis) and not self._is_schedule_verification_query(normalized) and not self._is_hypothetical_person_schedule_query(normalized):
+            room_label = f"{room.get('name', 'Phòng')} mã {room.get('code', '')}".strip()
+            if asks_location:
+                resolved = f"{room.get('name', 'Phòng')} mã {room.get('code', '')} nằm ở đâu?"
+            else:
+                resolved = f"Về {room_label}, {original}"
             return ResolutionResult(original, resolved, is_follow_up=True)
 
         if department and ("bo mon" in normalized or asks_location):
@@ -1203,7 +1329,10 @@ class ContextResolver:
             return ResolutionResult(original, resolved, is_follow_up=True)
 
         # Phân giải đại từ hồi chỉ cho chủ đề kỹ thuật / hệ thống ('nó', 'của nó', 'với nó', 'về nó', 'hệ đó', 'cái đó'):
-        active_topic = getattr(state, "last_topic", None) or getattr(state, "user_target_product", None)
+        raw_last_topic = getattr(state, "last_topic", None)
+        if raw_last_topic in {"kien_thuc", "phong_ban", "nhan_su", "nganh_dao_tao"}:
+            raw_last_topic = None
+        active_topic = raw_last_topic or getattr(state, "user_target_product", None)
         if not active_topic and state and (getattr(state, "message_history", None) or getattr(state, "domain_history", None)):
             active_topic = self._extract_topic_from_history(state)
 

@@ -14,8 +14,8 @@ from langchain_core.messages import AIMessage, AIMessageChunk
 
 from src import assistant as assistant_module
 from src.assistant import CompleteLocalAnswerParser, LocalAnswerTruncatedError
-from src.llm_router import DeepSeekError
-from tests.test_scope_routing import FakeDeepSeek, make_assistant
+from src.llm_router import DeepSeekError, RouteDecision
+from tests.test_scope_routing import FakeDeepSeek, NO_CONTEXT, make_assistant
 
 PROJECT_ROOT = Path(assistant_module.__file__).resolve().parents[1]
 
@@ -98,6 +98,75 @@ class AssistantFallbackTests(unittest.TestCase):
         assistant.mechanical_generation_chain = ExplodingChain()
         with self.assertRaises(RuntimeError):
             assistant.ask(DOMAIN_QUESTION)
+
+    def test_truncation_rescue_calls_deepseek_when_cloud_allowed(self):
+        """Khi Qwen local bị cắt trên câu hỏi lý thuyết độc lập (cloud_permitted=True, không có RAG nội bộ), DeepSeek cứu hộ."""
+        fake_ds = FakeDeepSeek(
+            response="Bộ điều khiển PID gồm ba khâu tỉ lệ, tích phân và vi phân giúp ổn định sai số hệ thống."
+        )
+        assistant = make_assistant(fake_ds)
+        assistant.model_router.mode = "local_first"
+        assistant.mechanical_generation_chain = TruncatingChain()
+        with mock.patch.object(
+            assistant.model_router,
+            "decide",
+            return_value=RouteDecision("local", "Câu hỏi thông thường; ưu tiên Qwen local."),
+        ):
+            answer = assistant.ask("Nguyên lý hoạt động của bộ điều khiển PID trong tự động hóa là gì?")
+        self.assertEqual(len(fake_ds.calls), 1)
+        self.assertEqual(assistant.last_provider, "deepseek_truncation_rescue")
+        self.assertIn("PID", answer)
+        self.assertNotIn(PARTIAL_TEXT, answer)
+
+    def test_truncation_rescue_blocked_when_d7b_or_internal_rag_context(self):
+        """Khi câu hỏi có RAG context nội bộ hoặc thực thể CSDL (cloud_permitted=False), local bị cắt TUYỆT ĐỐI không gọi DeepSeek."""
+        fake_ds = FakeDeepSeek(
+            response="Câu trả lời giả định từ cloud."
+        )
+        assistant = make_assistant(fake_ds)
+        assistant.model_router.mode = "local_first"
+        assistant.entity_memory.update_state = lambda *a, **kw: None
+        assistant.local_generation_chain = TruncatingChain()
+        assistant.mechanical_generation_chain = TruncatingChain()
+        assistant.get_context_str = (
+            lambda q, structured_only=False, **kw: NO_CONTEXT
+            if structured_only
+            else (
+                "Chương trình đào tạo ngành Công nghệ Kỹ thuật Cơ điện tử gồm các môn: "
+                "PLC, vi điều khiển, robot công nghiệp, CAD/CAM, cảm biến và truyền động."
+            )
+        )
+        # Ca 1: Câu hỏi chương trình đào tạo của Khoa có RAG context nội bộ -> is_cloud_allowed = False -> calls == 0
+        answer_edu = assistant.ask("Ngành Cơ điện tử của Khoa học những môn chuyên ngành nào?")
+        self.assertEqual(len(fake_ds.calls), 0)
+        self.assertIn(TRUNCATED_HINT, answer_edu)
+
+        # Ca 2: Câu hỏi chứa tên giảng viên trong CSDL -> is_cloud_allowed = False -> calls == 0
+        answer_staff = assistant.ask("Thầy Nguyễn Đức Nam dạy những môn chuyên ngành nào?")
+        self.assertEqual(len(fake_ds.calls), 0)
+        self.assertIn(TRUNCATED_HINT, answer_staff)
+
+    def test_truncation_rescue_falls_back_to_standard_notice_when_guard_rejects(self):
+        """Nếu DeepSeek cứu hộ trả về nội dung bị OutputGuard chặn, trả lại đúng câu thông báo chuẩn."""
+        fake_ds = FakeDeepSeek(
+            response="Email riêng là secret@gmail.com và mã khóa sk-1234567890abcdef1234567890"
+        )
+        assistant = make_assistant(fake_ds)
+        assistant.model_router.mode = "local_first"
+        assistant.mechanical_generation_chain = TruncatingChain()
+        with mock.patch.object(
+            assistant.model_router,
+            "decide",
+            return_value=RouteDecision("local", "Câu hỏi thông thường; ưu tiên Qwen local."),
+        ), mock.patch.object(
+            assistant.output_guard,
+            "validate",
+            return_value=mock.MagicMock(allowed=False, reason="blocked_test"),
+        ):
+            answer = assistant.ask("Nguyên lý hoạt động của bộ điều khiển PID trong tự động hóa là gì?")
+        self.assertEqual(len(fake_ds.calls), 1)
+        self.assertIn(TRUNCATED_HINT, answer)
+        self.assertNotIn("secret@gmail.com", answer)
 
 
 if __name__ == "__main__":

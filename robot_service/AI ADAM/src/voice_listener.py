@@ -1014,7 +1014,10 @@ def _extract_name_from_alternatives(alts) -> str | None:
 # Chỉ dùng word-boundary regex, không dùng placeholder cho URL/email.
 # Spoken Vietnamese aliases are scoped to unambiguous spelled forms; bare
 # ambiguous brands (Titan/Poc/BOC) are never globally mapped.
-from src.speech_terms import canonicalize_display_terms as _canonicalize_display_terms_shared
+from src.speech_terms import (
+    canonicalize_display_terms as _canonicalize_display_terms_shared,
+    canon_khoa as _canon_khoa_shared,
+)
 
 _TECH_CANON = [
     (re.compile(r"(?<![\wÀ-ỹ])(?:raspberry\s*pi|raspberrypi|rasp\s*beri\s*pai|ráp\s*bê\s*ri\s*pai)(?![\wÀ-ỹ])", re.IGNORECASE | re.UNICODE), "Raspberry Pi"),
@@ -1084,6 +1087,7 @@ def _canonicalize_technical_terms(text: str) -> str:
     for i, part in enumerate(parts):
         for pat, repl in _TECH_CANON:
             part = pat.sub(repl, part)
+        part = _canon_khoa_shared(part)
         part = _canonicalize_display_terms_shared(part)
         out.append(part)
         if i < len(protected):

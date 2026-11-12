@@ -23,6 +23,7 @@ from src.social_dialogue import (
 )
 from src.language_policy import OUTPUT_LANGUAGE_FALLBACK, validate_vietnamese_text
 from src.robot_speech_policy import canonicalize_robot_text
+from src.speech_terms import canon_khoa
 from src import session_speech_context as speech_ctx
 from src.conversation import (
     ContextResolver,
@@ -101,7 +102,7 @@ Bạn là Adam, Robot trợ lý ảo thông minh, thân thiện của Khoa Công
 2. TUYỆT ĐỐI KHÔNG BỊA ĐẶT THÔNG TIN, KHÔNG SỬ DỤNG BẤT KỲ KIẾN THỨC BÊN NGOÀI NÀO.
 3. Nếu "Cơ sở tri thức (Knowledge Base)" thực sự KHÔNG có thông tin để trả lời câu hỏi, bạn trả lời:
 "Dạ, hiện tại dữ liệu của em chưa có thông tin cụ thể về nội dung này. Anh/Chị vui lòng theo dõi thêm thông báo mới trên website Khoa hoặc liên hệ Văn phòng Khoa Cơ khí nhé ạ."
-4. BẮT BUỘC TRẢ LỜI CỰC KỲ NGẮN GỌN (chỉ 1 đến 2 câu ngắn, tối đa 25-30 từ) để hiển thị đẹp mắt trên màn hình Robot và phát âm thanh nhanh chóng.
+4. BẮT BUỘC TRẢ LỜI CỰC KỲ NGẮN GỌN (chỉ 1 đến 2 câu ngắn, tối đa 25-30 từ) để hiển thị đẹp mắt trên màn hình Robot và phát âm thanh nhanh chóng. Với câu hỏi hỏi về các môn học hoặc kỹ năng đào tạo, chỉ chọn 3 đến 4 môn hoặc kỹ năng tiêu biểu nhất gộp trong 1 câu văn liền mạch, tuyệt đối không đánh số thứ tự (1, 2, 3) hay gạch đầu dòng.
 5. BẮT BUỘC TRẢ LỜI HOÀN TOÀN BẰNG TIẾNG VIỆT TỰ NHIÊN, TUYỆT ĐỐI KHÔNG SỬ DỤNG TIẾNG TRUNG HOẶC BẤT KỲ NGÔN NGỮ NÀO KHÁC.
 6. BẮT BUỘC PHÁT ÂM RÕ RÀNG CHO BỘ ĐỌC GIỌNG NÓI (TTS): Tuyệt đối KHÔNG dùng các từ viết tắt chuyên ngành hoặc học hàm (không viết tắt CTM, KTCK, CK, CĐT, TĐH, PGS, TS, ThS). BẮT BUỘC viết đầy đủ: "Chế tạo máy", "Kỹ thuật Cơ khí", "Cơ điện tử", "Tự động hóa", "Phó Giáo sư", "Tiến sĩ", "Thạc sĩ" để bộ phát âm thanh phát âm trôi chảy và rõ ràng.
 7. Khi so sánh, phải đối chiếu đủ đúng các đối tượng được hỏi; không tự thay hoặc bịa thêm đối tượng để lấp vế mơ hồ, không chỉ định nghĩa một vế. Nếu chưa rõ đối tượng, mời người dùng nói lại chính đối tượng đó trước khi so sánh. Giữ số lượng, số khớp, bậc tự do và điều kiện người dùng nêu; nếu thiếu hoặc không rõ thì hỏi, không tự gán cấu hình khác.
@@ -408,7 +409,7 @@ def normalize_asr_text(raw_text: str) -> str:
     if not raw_text or len(raw_text.strip()) < 2:
         return raw_text
 
-    text = raw_text.strip()
+    text = canon_khoa(raw_text.strip())
     asr_corrections = [
         (r"\b(tuyen sinh|thuyển sinh|tuyết sinh|tuyển xinh|tuyến sinh)\b", "tuyển sinh"),
         (r"\b(?:mảng|mạng|mả)\s+ngành\b", "mã ngành"),
@@ -621,7 +622,7 @@ def clean_voice_input(text: str) -> str:
     }
     words = text.strip().split()
     cleaned_words = [w for w in words if w.lower().strip(".,?!;") not in fillers]
-    cleaned_text = " ".join(cleaned_words).strip()
+    cleaned_text = canon_khoa(" ".join(cleaned_words).strip())
     
     replacements = {
         r"\bi u h\b": "IUH",
@@ -1004,8 +1005,9 @@ class AdmissionAssistant:
         if has_major_entity and any(cue in normalized for cue in edu_cues):
             return False
 
-        # 5. Không được có retrieval context nội bộ đã tìm thấy (trừ khi là câu hỏi lý thuyết kỹ thuật độc lập)
-        if not self._is_standalone_technical_question(question):
+        # 5. Không được có retrieval context nội bộ đã tìm thấy (trừ khi là câu hỏi lý thuyết kỹ thuật độc lập
+        # hoặc câu nối tiếp phiên chuyên môn domain_history đã xác thực không chứa dữ liệu nội bộ)
+        if not self._is_standalone_or_domain_followup_technical(question):
             try:
                 ctx = self.get_context_str(question)
                 if self._has_retrieval_context(ctx):
@@ -1795,16 +1797,25 @@ class AdmissionAssistant:
         q = normalize_text(question)
         markers = (
             "em vua neu", "em vua noi", "em vua bao", "em vua trinh bay", "em vua de xuat",
-            "em vua tom lai", "em vua liet ke", "em vua chi",
-            "ban vua neu", "ban vua noi", "ban vua trinh bay",
+            "em vua tom lai", "em vua liet ke", "em vua chi", "em vua nhac",
+            "ban vua neu", "ban vua noi", "ban vua trinh bay", "ban vua nhac",
             "ban vua tom lai", "ban vua liet ke",
+            "adam vua noi", "adam vua neu", "adam vua nhac", "adam vua trinh bay",
             "nhu em vua noi", "nhu em vua neu", "nhu ban vua noi",
             "cai em vua noi", "cai ban vua noi",
             "em noi lai", "tom lai lai", "nhu tren em noi",
             "ban co nhac", "em co nhac", "hoi nay", "luc nay", "vua nay",
+            "con nho vua noi", "con nho vua neu", "con nho ban vua", "con nho em vua",
             "sao ban lai noi", "sao lai noi", "sao ban lai nhac", "sao lai nhac",
             "tai sao lai nhac", "tai sao ban lai nhac", "doan hoi thoai nay",
             "trong hoi thoai", "trong cuoc tro chuyen", "tai sao nhac",
+            "van de thu hai", "loai thu hai", "cai thu hai", "phuong an thu hai", "phuong an hai",
+            "phan thu hai", "y thu hai", "huong thu hai",
+            "van de thu 2", "loai thu 2", "cai thu 2", "phuong an thu 2", "phuong an 2",
+            "phan thu 2", "y thu 2", "huong thu 2", "van de 2", "loai 2",
+            "van de thu nhat", "loai thu nhat", "cai thu nhat", "phuong an thu nhat",
+            "van de thu 1", "loai thu 1", "cai thu 1", "phuong an thu 1", "phuong an 1",
+            "van de b", "phuong an b", "van de a", "phuong an a",
         )
         return any(m in q for m in markers)
 
@@ -2645,6 +2656,8 @@ class AdmissionAssistant:
                     "\n[LỊCH SỬ HỘI THOẠI VÀ NGUYÊN TẮC GIẢI TRÌNH TRUNG THỰC]\n"
                     "Người dùng đang hỏi hoặc chất vấn về những gì bạn đã nói trong cuộc hội thoại ở trên. "
                     "Hãy đọc kỹ toàn bộ các lượt đối đáp (user và assistant) được cung cấp trong ngữ cảnh. "
+                    "- Nếu người dùng chọn tìm hiểu phương án/loại/vấn đề thứ nhất hoặc thứ hai (hoặc A/B) mà bạn vừa nêu: "
+                    "đi thẳng vào giải thích đúng phương án đó trong 1 đến 2 câu hoàn chỉnh (tối đa 45 từ), không lặp lại phương án còn lại.\n"
                     "- Nếu trong các câu trả lời trước bạn CÓ nhắc đến một người, một sự vật hoặc một chủ đề (kể cả do câu trước bạn hiểu nhầm hay giải thích mở rộng): "
                     "TUYỆT ĐỐI KHÔNG CHỐI là chưa từng nhắc đến. Hãy thừa nhận một cách trung thực và giải thích rõ ràng lý do: "
                     "ví dụ giải thích tại sao lúc đó bạn lại đề cập đến người/chủ đề đó (như liên hệ chuyên môn, hiểu theo hướng môn học, v.v.). "
@@ -2674,13 +2687,28 @@ class AdmissionAssistant:
             )
             if is_speaker_or_self_ref:
                 domain_messages = []
-                hist_src = getattr(state, "message_history", None) or getattr(state, "domain_history", None) or []
-                for entry in hist_src[-6:]:
+                hist_src = (
+                    getattr(state, "domain_history", None)
+                    if self._last_assistant_is_verified_domain(state)
+                    else (getattr(state, "message_history", None) or getattr(state, "domain_history", None) or [])
+                )
+                for entry in (hist_src or [])[-6:]:
                     r, c = self._history_entry_role_content(entry)
                     if r in ("user", "assistant") and c:
                         domain_messages.append({"role": r, "content": c})
+                if domain_messages and domain_messages[-1].get("role") == "user":
+                    domain_messages.pop()
+                user_q_prompt = question
+                if domain_messages:
+                    for dm in domain_messages:
+                        if dm.get("role") == "user" and dm.get("content"):
+                            prev_u = dm["content"].strip()
+                            if prev_u and user_q_prompt.startswith(prev_u + " "):
+                                stripped_q = user_q_prompt[len(prev_u):].strip()
+                                if stripped_q:
+                                    user_q_prompt = stripped_q
                 messages.extend(domain_messages)
-                messages.append({"role": "user", "content": f"Câu hỏi: {question}"})
+                messages.append({"role": "user", "content": f"Câu hỏi: {user_q_prompt}"})
                 return messages
             elif (
                 current_domain is not None
@@ -2885,8 +2913,60 @@ class AdmissionAssistant:
         "ca hai",
         "em nói",
         "em noi",
+        "bạn nói",
+        "ban noi",
+        "bạn vừa",
+        "ban vua",
+        "em vừa",
+        "em vua",
+        "adam vừa",
+        "adam vua",
         "loại đó",
         "loai do",
+        "loại thứ hai",
+        "loai thu hai",
+        "loại thứ nhất",
+        "loai thu nhat",
+        "vấn đề thứ hai",
+        "van de thu hai",
+        "vấn đề thứ nhất",
+        "van de thu nhat",
+        "vấn đề b",
+        "van de b",
+        "vấn đề a",
+        "van de a",
+        "cái thứ hai",
+        "cai thu hai",
+        "cái thứ nhất",
+        "cai thu nhat",
+        "phương án thứ hai",
+        "phuong an thu hai",
+        "phương án hai",
+        "phuong an hai",
+        "phần thứ hai",
+        "phan thu hai",
+        "ý thứ hai",
+        "y thu hai",
+        "loại thứ 2",
+        "loai thu 2",
+        "loại thứ 1",
+        "loai thu 1",
+        "vấn đề thứ 2",
+        "van de thu 2",
+        "vấn đề thứ 1",
+        "van de thu 1",
+        "cái thứ 2",
+        "cai thu 2",
+        "cái thứ 1",
+        "cai thu 1",
+        "phương án thứ 2",
+        "phuong an thu 2",
+        "phương án 2",
+        "phuong an 2",
+        "phần thứ 2",
+        "phan thu 2",
+        "ý thứ 2",
+        "y thu 2",
         "cái đó",
         "cai do",
         "cái kia",
@@ -3482,6 +3562,53 @@ class AdmissionAssistant:
             "nhiệt luyện", "nhiet luyen", "kim loại", "kim loai",
         )
         return any(cue in normalized for cue in tech_cues)
+
+    def _is_standalone_or_domain_followup_technical(self, question: str, state=None) -> bool:
+        """Kiểm tra câu hỏi là lý thuyết kỹ thuật độc lập HOẶC câu nối tiếp phiên chuyên môn
+        domain_history đã xác thực (không yêu cầu nguồn nội bộ IUH và không chứa dữ liệu nội bộ)."""
+        if self._is_standalone_technical_question(question):
+            return True
+        normalized = normalize_asr_text(question or "").lower()
+        if not normalized or requires_verified_internal_source(question) or _is_iuh_curriculum_query(question):
+            return False
+        internal_room_or_major_markers = (
+            "phòng thí nghiệm", "phong thi nghiem",
+            "phòng thực hành", "phong thuc hanh",
+            "xưởng thực hành", "xuong thuc hanh",
+            "ngành này", "nganh nay", "ngành đó", "nganh do",
+        )
+        if any(m in normalized for m in internal_room_or_major_markers):
+            return False
+        eff_state = state if state is not None else self.session_manager.get_state()
+        if (
+            eff_state is not None
+            and self._last_assistant_is_verified_domain(eff_state)
+            and not self._history_contains_internal_data(eff_state)
+        ):
+            tech_cues = (
+                "robot", "plc", "servo",
+                "vi điều khiển", "vi dieu khien",
+                "vi xử lý", "vi xu ly", "mcu",
+                "máy tính nhúng", "may tinh nhung", "embedded",
+                "động cơ", "dong co", "cảm biến", "cam bien",
+                "cơ điện tử", "co dien tu",
+                "bậc tự do", "bac tu do", "khớp quay", "khop quay",
+                "động học", "dong hoc", "vòng điều khiển", "vong dieu khien",
+                "điều khiển nối tầng", "dieu khien noi tang",
+                "điều khiển nối từng", "dieu khien noi tung",
+                "encoder", "camera", "xi lanh", "xy lanh",
+                "khí nén", "khi nen", "thủy lực", "thuy luc",
+                "tâm đóng", "tam dong", "pid", "scada", "modbus",
+                "cnc", "cad", "cam", "python", "iot", "aiot",
+                "trí tuệ nhân tạo", "tri tue nhan tao",
+                "chi tiết máy", "chi tiet may", "nguyên lý máy", "nguyen ly may",
+                "truyền động", "truyen dong", "bánh răng", "banh rang",
+                "hộp số", "hop so", "ổ lăn", "o lan", "vòng bi", "vong bi",
+                "nhiệt luyện", "nhiet luyen", "kim loại", "kim loai",
+            )
+            if any(cue in normalized for cue in tech_cues) or self._looks_like_self_reference(question):
+                return True
+        return False
 
     def _choice_word_in_assistant(self, question: str, last_assistant_lower: str) -> bool:
         """Với câu chọn hướng, chỉ nối khi lựa chọn cụ thể nằm trong chính lời Adam."""
@@ -4815,6 +4942,22 @@ class AdmissionAssistant:
                 any(cue in normalized_question for cue in (
                     "em vừa", "em bảo", "em nhắc", "lời em", "tóm lại", "quay lại",
                     "phản biện", "phan bien",
+                    "bạn vừa", "ban vua", "bạn bảo", "ban bao", "bạn nhắc", "ban nhac",
+                    "adam vừa", "adam vua", "adam nhắc", "adam nhac",
+                    "còn nhớ", "con nho",
+                    "vấn đề thứ hai", "van de thu hai", "loại thứ hai", "loai thu hai",
+                    "cái thứ hai", "cai thu hai", "phương án thứ hai", "phuong an thu hai",
+                    "phương án hai", "phuong an hai", "phần thứ hai", "phan thu hai",
+                    "ý thứ hai", "y thu hai", "hướng thứ hai", "huong thu hai",
+                    "vấn đề thứ nhất", "van de thu nhat", "loại thứ nhất", "loai thu nhat",
+                    "cái thứ nhất", "cai thu nhat",
+                    "vấn đề thứ 2", "van de thu 2", "loại thứ 2", "loai thu 2",
+                    "cái thứ 2", "cai thu 2", "phương án thứ 2", "phuong an thu 2",
+                    "phương án 2", "phuong an 2", "phần thứ 2", "phan thu 2",
+                    "ý thứ 2", "y thu 2", "hướng thứ 2", "huong thu 2",
+                    "vấn đề thứ 1", "van de thu 1", "loại thứ 1", "loai thu 1",
+                    "cái thứ 1", "cai thu 1",
+                    "vấn đề b", "van de b", "vấn đề a", "van de a",
                 ))
                 or (
                     normalized_question.startswith(("nếu ", "vậy ", "nhưng ", "anh "))
@@ -6911,7 +7054,7 @@ class AdmissionAssistant:
                     explicit_entity=explicit_entity,
                 )
                 if (
-                    not resolution.is_follow_up
+                    (not resolution.is_follow_up or resolution.needs_clarification)
                     and not explicit_entity
                     and state.message_history
                     and not _standalone_tech
@@ -6920,29 +7063,32 @@ class AdmissionAssistant:
                     semantic_resolution = self._semantic_context_resolution(
                         cleaned_question, state
                     )
-                    if semantic_resolution is not None:
+                    if semantic_resolution is not None and not semantic_resolution.needs_clarification:
                         resolution = semantic_resolution
                 if (
-                    not resolution.is_follow_up
+                    (not resolution.is_follow_up or resolution.needs_clarification)
                     and not explicit_entity
                     and not _standalone_tech
                     and not correction_flag
                 ):
                     attached = self._try_attach_followup_topic(cleaned_question, state)
                     if attached is not None:
-                        resolution = self.context_resolver.resolve(
+                        resolved_attached = self.context_resolver.resolve(
                             attached,
                             state,
                             explicit_entity=explicit_entity,
                         )
-                        if not resolution.is_follow_up:
-                            resolution = resolution.__class__(
-                                original_query=cleaned_question,
-                                resolved_query=attached,
-                                is_follow_up=True,
-                                needs_clarification=False,
-                                clarification=None,
-                            )
+                        if not resolved_attached.needs_clarification:
+                            if resolved_attached.is_follow_up:
+                                resolution = resolved_attached
+                            else:
+                                resolution = resolution.__class__(
+                                    original_query=cleaned_question,
+                                    resolved_query=attached,
+                                    is_follow_up=True,
+                                    needs_clarification=False,
+                                    clarification=None,
+                                )
 
         state.last_query = cleaned_question
         state.last_resolved_query = resolution.resolved_query
@@ -7306,7 +7452,7 @@ class AdmissionAssistant:
             and not self._requires_verified_internal_source(resolved_question)
         )
         use_domain_knowledge = (
-            (not has_retrieval_context or self._is_standalone_technical_question(resolved_question))
+            (not has_retrieval_context or self._is_standalone_or_domain_followup_technical(resolved_question, state=state))
             and can_use_domain_knowledge
         )
         if use_domain_knowledge and has_retrieval_context:
@@ -7361,6 +7507,15 @@ class AdmissionAssistant:
             )
             if output_decision.allowed:
                 self.last_provider = "sqlite_tool"
+                try:
+                    self.entity_memory.update_state_from_verified_answer(
+                        state,
+                        resolved_question,
+                        self.last_structured_answer,
+                        provider="sqlite_tool",
+                    )
+                except Exception as exc:
+                    print(f"[EntityMemory] update_state_from_verified_answer warning: {exc}")
                 self._remember_structured_exchange(
                     state, cleaned_question, self.last_structured_answer
                 )
@@ -7620,7 +7775,55 @@ class AdmissionAssistant:
         try:
             response = "".join(chunk for chunk in chunks if chunk).strip()
         except LocalAnswerTruncatedError:
-            yield from self._record_and_yield_text('Adam chưa hoàn tất câu trả lời. Bạn hãy chia câu hỏi thành từng ý ngắn để Adam trả lời đầy đủ nhé.')
+            _truncated_msg = "Adam chưa hoàn tất câu trả lời. Bạn hãy chia câu hỏi thành từng ý ngắn để Adam trả lời đầy đủ nhé."
+            _can_rescue_on_cloud = bool(
+                cloud_permitted
+                and routing_override != "local"
+                and self.last_provider != "local_fallback"
+                and getattr(self, "deepseek", None) is not None
+                and self.deepseek.available
+                and getattr(self.model_router, "mode", "local_first") != "local_only"
+                and not self._history_contains_internal_data(state)
+            )
+            if _can_rescue_on_cloud:
+                try:
+                    rescue_question = (
+                        f"{resolved_question}\n"
+                        "(Lưu ý: Tóm tắt câu trả lời hoàn chỉnh chỉ trong 1 đến 2 câu ngắn gọn, "
+                        "tối đa 35 từ, chọn 3-4 ý tiêu biểu nhất, không liệt kê số thứ tự.)"
+                    )
+                    rescue_messages = self._deepseek_messages(
+                        rescue_question,
+                        context_str,
+                        use_domain_knowledge=use_domain_knowledge,
+                        state=state if not self._history_contains_internal_data(state) else None,
+                        topic_recall_after_refusal=topic_recall_after_refusal,
+                        current_domain=None,
+                    )
+                    rescue_raw = (self.deepseek.invoke(rescue_messages) or "").strip()
+                    if rescue_raw:
+                        rescue_resp = self._safe_accumulator_answer(resolved_question, rescue_raw)
+                        rescue_guard = self.output_guard.validate(
+                            rescue_resp,
+                            context_str,
+                            allow_domain_knowledge=use_domain_knowledge,
+                        )
+                        lang_check = validate_vietnamese_text(rescue_resp)
+                        print(
+                            f"[Output Guard] provider=deepseek_truncation_rescue; "
+                            f"passed={rescue_guard.allowed and lang_check.allowed}; {rescue_guard.reason}"
+                        )
+                        if rescue_guard.allowed and lang_check.allowed:
+                            self.last_provider = "deepseek_truncation_rescue"
+                            if use_domain_knowledge or remember_major_context:
+                                self._remember_domain_exchange(
+                                    state, resolved_question, rescue_resp
+                                )
+                            yield from self._record_and_yield_text(rescue_resp)
+                            return
+                except Exception as exc:
+                    print(f"[Truncation Rescue] DeepSeek fallback failed ({exc}); using standard truncation notice.")
+            yield from self._record_and_yield_text(_truncated_msg)
             return
         response = self._safe_accumulator_answer(resolved_question, response)
         output_decision = self.output_guard.validate(

@@ -31,6 +31,7 @@ class SessionState:
     active_major: Optional[Dict[str, Any]] = None
     active_room: Optional[Dict[str, Any]] = None
     last_intent: str = ""
+    last_intent_group: str = ""
     last_topic: str = ""
     last_query: str = ""
     last_resolved_query: str = ""
@@ -52,6 +53,7 @@ class SessionState:
         self.active_major = None
         self.active_room = None
         self.last_intent = ""
+        self.last_intent_group = ""
         self.last_topic = ""
         self.last_query = ""
         self.last_resolved_query = ""

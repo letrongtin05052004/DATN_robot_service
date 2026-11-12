@@ -1263,6 +1263,105 @@ class ConversationSessionTests(unittest.TestCase):
         self.assertTrue(result.is_follow_up)
         self.assertIn("Lê Ngọc Trân", result.resolved_query)
 
+    def test_update_state_does_not_pollute_last_topic_with_category_code(self):
+        """state.last_topic không bị ghi đè bằng 'kien_thuc'/'phong_ban'."""
+        state = SessionManager().start_session()
+        memory = EntityMemory(self.db_path)
+        state.last_topic = "PLC"
+        memory.update_state(state, "Nó hoạt động như thế nào?", "")
+        self.assertEqual(state.last_intent, "knowledge_lookup")
+        self.assertEqual(state.last_intent_group, "kien_thuc")
+        # Chủ đề kỹ thuật thực tế ("PLC") được giữ nguyên khi câu hỏi chỉ dùng đại từ
+        self.assertEqual(state.last_topic, "PLC")
+        res = ContextResolver().resolve("Ứng dụng của nó là gì?", state)
+        self.assertTrue(res.is_follow_up)
+        self.assertIn("PLC", res.resolved_query)
+        self.assertNotIn("kien_thuc", res.resolved_query)
+
+    def test_verified_answer_populates_unambiguous_entity_when_query_omits_name(self):
+        """Khi câu hỏi hỏi theo chức vụ, thực thể trong câu trả lời sqlite_tool được lưu vào phiên."""
+        state = SessionManager().start_session()
+        memory = EntityMemory(self.db_path)
+        # Câu trả lời từ LLM local/deepseek không được phép ghi vào bộ nhớ thực thể
+        memory.update_state_from_verified_answer(
+            state,
+            "Ai phụ trách bộ môn?",
+            "Dạ Tiến sĩ Lê Ngọc Trân phụ trách tại phòng X03.06 ạ.",
+            provider="local",
+        )
+        self.assertIsNone(state.active_person)
+
+        # Câu trả lời từ sqlite_tool khớp đúng 1 giảng viên & 1 phòng được ghi nhận
+        memory.update_state_from_verified_answer(
+            state,
+            "Ai phụ trách bộ môn?",
+            "Dạ Tiến sĩ Lê Ngọc Trân là Trưởng Bộ môn Cơ điện tử, làm việc tại phòng X03.06 ạ.",
+            provider="sqlite_tool",
+        )
+        self.assertIsNotNone(state.active_person)
+        self.assertEqual(state.active_person["name"], "Lê Ngọc Trân")
+        self.assertIsNotNone(state.active_room)
+        self.assertEqual(state.active_room["code"], "X03.06")
+
+        # Lượt tiếp theo hỏi bằng đại từ hoặc hỏi về "phòng đó" đều giải tham chiếu chính xác
+        person_followup = ContextResolver().resolve("Cho xin email của thầy ấy", state)
+        self.assertTrue(person_followup.is_follow_up)
+        self.assertIn("Lê Ngọc Trân", person_followup.resolved_query)
+
+        room_followup = ContextResolver().resolve("Phòng đó có thiết bị gì?", state)
+        self.assertTrue(room_followup.is_follow_up)
+        self.assertIn("X03.06", room_followup.resolved_query)
+
+    def test_cnc_co_do_chinh_xac_and_thay_hoc_do_not_hijack_active_person(self):
+        """Regression P1: 'Máy CNC có độ chính xác bao nhiêu?' và 'Thầy Học dạy môn gì?'
+        không bị nhận nhầm là đại từ 'cô đó' hay gắn sang active_person cũ."""
+        state = SessionManager().start_session()
+        state.active_person = {
+            "id": 37,
+            "name": "Lê Ngọc Trân",
+            "degree": "TS",
+            "role": "Trưởng Bộ môn",
+            "department": "Bộ môn Cơ điện tử",
+        }
+        res_cnc = ContextResolver().resolve("Máy CNC có độ chính xác bao nhiêu?", state)
+        self.assertFalse(res_cnc.is_follow_up)
+        self.assertEqual(res_cnc.resolved_query, "Máy CNC có độ chính xác bao nhiêu?")
+        self.assertNotIn("Lê Ngọc Trân", res_cnc.resolved_query)
+
+        res_hoc = ContextResolver().resolve("Thầy Học dạy môn gì?", state)
+        self.assertFalse(res_hoc.is_follow_up)
+        self.assertEqual(res_hoc.resolved_query, "Thầy Học dạy môn gì?")
+        self.assertNotIn("Lê Ngọc Trân", res_hoc.resolved_query)
+
+        res_hoc_no_accent = ContextResolver().resolve("thay hoc day mon gi", state)
+        self.assertFalse(res_hoc_no_accent.is_follow_up)
+        self.assertEqual(res_hoc_no_accent.resolved_query, "thay hoc day mon gi")
+        self.assertNotIn("Lê Ngọc Trân", res_hoc_no_accent.resolved_query)
+
+        state.active_room = {
+            "id": 8,
+            "code": "X03.06",
+            "name": "Phòng Trưởng bộ môn Cơ điện tử",
+        }
+        for independent_room_query in (
+            "Phòng đo lường có thiết bị gì?",
+            "Phòng đồ án có thiết bị gì?",
+            "Phòng đồ họa có máy gì?",
+            "phong do an co may gi",
+        ):
+            res_indep = ContextResolver().resolve(independent_room_query, state)
+            self.assertFalse(res_indep.is_follow_up, msg=independent_room_query)
+            self.assertEqual(res_indep.resolved_query, independent_room_query)
+            self.assertNotIn("X03.06", res_indep.resolved_query)
+
+        res_unaccented_room = ContextResolver().resolve("phong do co thiet bi gi", state)
+        self.assertTrue(res_unaccented_room.is_follow_up)
+        self.assertIn("X03.06", res_unaccented_room.resolved_query)
+
+        res_email_dot = ContextResolver().resolve("Cho xin email của thầy ấy.", state)
+        self.assertTrue(res_email_dot.is_follow_up)
+        self.assertIn("Lê Ngọc Trân", res_email_dot.resolved_query)
+
 
 if __name__ == "__main__":
     unittest.main()

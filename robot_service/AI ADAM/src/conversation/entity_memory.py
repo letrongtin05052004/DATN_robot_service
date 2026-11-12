@@ -462,4 +462,107 @@ class EntityMemory:
                 "name": room["ten_tieng_viet"],
             }
 
-        state.last_intent, state.last_topic = ContextResolver.infer_intent_and_topic(query)
+        inferred_intent, inferred_group = ContextResolver.infer_intent_and_topic(query)
+        state.last_intent = inferred_intent
+        state.last_intent_group = inferred_group
+        # Khi lượt hỏi mới nêu đích danh thực thể nhân sự/phòng/ngành mới,
+        # xóa last_topic kỹ thuật cũ để tránh dính chủ đề sang thực thể mới.
+        if person or room or major:
+            state.last_topic = ""
+        elif getattr(state, "last_topic", "") in {
+            "kien_thuc",
+            "phong_ban",
+            "nhan_su",
+            "nganh_dao_tao",
+        }:
+            state.last_topic = ""
+
+    def update_state_from_verified_answer(
+        self,
+        state: SessionState,
+        query: str,
+        verified_answer: str,
+        provider: str,
+    ) -> None:
+        """Trích xuất thực thể đơn trị từ câu trả lời đã xác minh (SQLite/verified).
+
+        Bảo vệ chống nhiễm bẩn bộ nhớ phiên:
+        1. Chỉ chạy khi provider thuộc nguồn xác thực cứng ('sqlite_tool',
+           'context_resolver', 'recall_verified'). Không bao giờ chạy trên output
+           tự sinh của LLM local hay DeepSeek.
+        2. Không chạy trên câu hỏi làm rõ (clarification) hoặc từ chối.
+        3. Chỉ điền thực thể khi câu hỏi của người dùng chưa tự nêu đích danh
+           thực thể đó và câu trả lời khớp ĐÚNG 1 bản ghi duy nhất trong CSDL.
+        """
+        if not state or not verified_answer:
+            return
+        if provider not in {"sqlite_tool", "context_resolver", "recall_verified"}:
+            return
+        normalized_ans = _normalize(verified_answer)
+        if not normalized_ans:
+            return
+        if any(
+            marker in normalized_ans
+            for marker in ContextResolver.SOCIAL_REFUSAL_MARKERS
+        ) or "muon hoi lai ve nguoi" in normalized_ans:
+            return
+
+        people = self._fetch_rows("nhan_su")
+        departments = self._fetch_rows("phong_ban")
+        majors = self._fetch_rows("nganh_dao_tao")
+
+        # 1. Nếu query chưa có tên giảng viên cụ thể nhưng câu trả lời nêu đúng 1 giảng viên
+        if not self._best_person(people, query, ""):
+            matched_people = []
+            for row in people:
+                name = _normalize(row.get("ho_ten", ""))
+                if name and len(name.split()) >= 2 and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", normalized_ans):
+                    matched_people.append(row)
+            if len(matched_people) == 1:
+                person = matched_people[0]
+                state.active_person = {
+                    "id": person["id"],
+                    "name": person["ho_ten"],
+                    "degree": person.get("hoc_ham_hoc_vi") or "",
+                    "role": person.get("chuc_vu") or "",
+                    "department": person.get("bo_mon") or "",
+                    "office": person.get("phong_lam_viec") or "",
+                }
+                if person.get("bo_mon"):
+                    state.active_department = {
+                        "id": f"nhan_su.bo_mon:{_normalize(person['bo_mon'])}",
+                        "name": person["bo_mon"],
+                    }
+
+        # 2. Nếu query chưa có mã phòng cụ thể nhưng câu trả lời nêu đúng 1 mã phòng
+        if not self._best_room(departments, query, ""):
+            matched_rooms = []
+            for row in departments:
+                code = _normalize(row.get("ma_phong", ""))
+                if code and len(code) >= 3 and re.search(rf"(?<!\w){re.escape(code)}(?!\w)", normalized_ans):
+                    matched_rooms.append(row)
+            if len(matched_rooms) == 1:
+                room = matched_rooms[0]
+                state.active_room = {
+                    "id": room["id"],
+                    "code": room.get("ma_phong") or "",
+                    "name": room["ten_tieng_viet"],
+                }
+
+        # 3. Nếu query chưa nêu tên ngành nhưng câu trả lời nêu đúng 1 ngành
+        if not self._best_major(majors, query, ""):
+            matched_majors = []
+            for row in majors:
+                full_name = _normalize(row.get("ten_tieng_viet", ""))
+                code = _normalize(row.get("ma_nganh", ""))
+                if (full_name and re.search(rf"(?<!\w){re.escape(full_name)}(?!\w)", normalized_ans)) or (
+                    code and len(code) >= 5 and re.search(rf"(?<!\w){re.escape(code)}(?!\w)", normalized_ans)
+                ):
+                    matched_majors.append(row)
+            if len(matched_majors) == 1:
+                major = matched_majors[0]
+                state.active_major = {
+                    "id": major["id"],
+                    "code": major.get("ma_nganh") or "",
+                    "name": major["ten_tieng_viet"],
+                }
