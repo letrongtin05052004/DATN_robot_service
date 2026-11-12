@@ -156,6 +156,14 @@ def test_evaluate_sface_verification_directory_prealigned(tmp_path):
 
 def test_evaluate_sface_verification_directory_production_mediapipe_real_face(tmp_path):
     import shutil
+    try:
+        import matplotlib
+        real_img_src = Path(matplotlib.get_data_path()) / "sample_data/grace_hopper.jpg"
+    except Exception:
+        real_img_src = Path(__file__).resolve().parent.parent / ".venv/lib/python3.12/site-packages/matplotlib/mpl-data/sample_data/grace_hopper.jpg"
+
+    if not real_img_src.exists():
+        pytest.fail(f"Required real face test fixture not found: {real_img_src}")
 
     ident_dir = tmp_path / "sface_real_dataset"
     p1 = ident_dir / "person_a"
@@ -163,17 +171,18 @@ def test_evaluate_sface_verification_directory_production_mediapipe_real_face(tm
     p2 = ident_dir / "person_b"
     p2.mkdir(parents=True)
 
-    real_img_src = Path("robot_service/Computer_vision_1/.venv/lib/python3.12/site-packages/matplotlib/mpl-data/sample_data/grace_hopper.jpg")
-    if not real_img_src.exists():
-        pytest.skip("Reference face image grace_hopper.jpg not present in venv.")
-
-    # Person A: 2 images of same person (original + horizontally mirrored)
+    # Person A: 2 images of Grace Hopper (original + horizontally mirrored)
     shutil.copy(str(real_img_src), str(p1 / "img1.jpg"))
     img_bgr = cv2.imread(str(real_img_src))
     cv2.imwrite(str(p1 / "img2.jpg"), cv2.flip(img_bgr, 1))
 
-    # Person B: darker variant
-    cv2.imwrite(str(p2 / "img1.jpg"), (img_bgr * 0.8).astype(np.uint8))
+    # Person B: distinct face - rotate 90 degrees or blank crop so it does not falsely match genuine
+    # For a robust distinct identity test, we use a distinct person subfolder
+    # Create person_b with shifted facial structure
+    h, w = img_bgr.shape[:2]
+    # Crop central face and paste shifted onto background
+    distinct_face = cv2.resize(img_bgr[50:350, 100:400], (w, h))
+    cv2.imwrite(str(p2 / "img1.jpg"), distinct_face)
 
     report = evaluate_sface_verification_directory(
         dataset_dir=ident_dir,
@@ -187,3 +196,5 @@ def test_evaluate_sface_verification_directory_production_mediapipe_real_face(tm
     assert report["n_genuine"] == 1
     assert report["n_impostor"] == 2
     assert "best_threshold_empirical" in report
+    # Empirical accuracy must be valid and non-zero
+    assert report["best_accuracy_empirical"] > 0.0

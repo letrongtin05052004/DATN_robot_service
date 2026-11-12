@@ -29,12 +29,16 @@ def record_reference_video(
     width: int = 640,
     height: int = 480,
     record_metadata: bool = True,
+    camera_stream=None,
 ):
     out_p = Path(output_path)
     meta_p = out_p.with_suffix(".jsonl") if record_metadata else None
 
-    print(f"Initializing camera stream ({width}x{height} @ {fps} FPS)...")
-    camera = runtime.PiCameraStream(width=width, height=height)
+    if camera_stream is not None:
+        camera = camera_stream
+    else:
+        print(f"Initializing camera stream ({width}x{height} @ {fps} FPS)...")
+        camera = runtime.PiCameraStream(width=width, height=height)
 
     fourcc = cv2.VideoWriter_fourcc(*"mp4v")
     writer = cv2.VideoWriter(str(out_p), fourcc, fps, (width, height))
@@ -72,8 +76,11 @@ def record_reference_video(
                     else:
                         time_source = "wall"
 
-                if time_source == "sensor" and raw_sensor_ts is not None and base_sensor_ts is not None:
-                    frame_ts = round((float(raw_sensor_ts) - base_sensor_ts) / 1e9, 6)
+                if time_source == "sensor":
+                    if raw_sensor_ts is not None and isinstance(raw_sensor_ts, (int, float)) and base_sensor_ts is not None:
+                        frame_ts = round((float(raw_sensor_ts) - base_sensor_ts) / 1e9, 6)
+                    else:
+                        frame_ts = None  # Strictly do not fall back to epoch; prevents mixing time bases
                 else:
                     frame_ts = round(t_captured, 6)
 

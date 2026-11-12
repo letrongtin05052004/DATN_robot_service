@@ -330,8 +330,9 @@ def evaluate_sface_verification_directory(
                             quality=quality if metrics["pose"] >= 0.65 else 0.0,
                         )
                     except Exception:
-                        feat_vector = None
+                        total_skipped += 1
                         skipped_reasons["extraction_error"] += 1
+                        continue
 
                     if feat_vector is None:
                         total_skipped += 1
