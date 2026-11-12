@@ -12,9 +12,14 @@ import argparse
 import csv
 import json
 from pathlib import Path
+import sys
 import threading
 import time
 from typing import Optional
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
 
 import cv2
 import numpy as np
