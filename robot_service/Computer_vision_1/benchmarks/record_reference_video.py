@@ -52,8 +52,8 @@ def record_reference_video(
             if elapsed >= duration_s:
                 break
 
-            t_captured = time.time()
             ok, frame, metadata = camera.read_with_metadata()
+            t_captured = time.time()
             if not ok or frame is None:
                 continue
 
@@ -61,11 +61,18 @@ def record_reference_video(
             frame_count += 1
 
             if meta_file is not None and isinstance(metadata, dict):
+                # Prefer exact hardware sensor capture timestamp when available from Picamera2
+                sensor_ts = metadata.get("SensorTimestamp")
+                if sensor_ts is not None and isinstance(sensor_ts, (int, float)):
+                    frame_ts = round(float(sensor_ts) / 1e9, 6)
+                else:
+                    frame_ts = round(t_captured, 6)
+
                 meta_record = {
                     "frame_index": frame_count - 1,
-                    "timestamp": round(t_captured, 6),
+                    "timestamp": frame_ts,
                     "npu_active": metadata.get("npu_active", False),
-                    "raw_has_tensor": metadata.get("raw_has_tensor", True),
+                    "raw_has_tensor": metadata.get("raw_has_tensor", False),
                     "post_process_results": metadata.get("post_process_results", []),
                     "cnn_kpi_ms": metadata.get("cnn_kpi_ms"),
                 }

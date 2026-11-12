@@ -93,6 +93,12 @@ def execute_cv_replay_benchmark(
     if not video_p.exists():
         raise FileNotFoundError(f"Video file not found: {video_p}")
 
+    if scenario == "thermal_stress" and duration_s is None and max_frames is None:
+        duration_s = 900.0
+
+    if loop and duration_s is None and max_frames is None:
+        raise ValueError("When --loop is enabled, you must specify --duration or --max-frames to prevent infinite loop execution.")
+
     out_path = Path(out_dir) if out_dir else Path.cwd() / "benchmark_results"
     out_path.mkdir(parents=True, exist_ok=True)
 
@@ -154,9 +160,25 @@ def execute_cv_replay_benchmark(
     benchmark_start_mono = time.monotonic()
     last_frame_mono = benchmark_start_mono
     processed_frames = 0
-    video_duration_s = max(1.0, source.total_frames / max(1.0, source.fps))
 
     has_metadata_stream = metadata_path is not None and Path(metadata_path).exists()
+
+    # Calculate precise cycle duration from actual metadata timestamps to prevent clock drift/rollback across loops
+    if has_metadata_stream and getattr(source, "metadata_records", None):
+        timestamps = [
+            float(r["timestamp"]) for r in source.metadata_records
+            if isinstance(r, dict) and "timestamp" in r and r["timestamp"] is not None
+        ]
+        if len(timestamps) >= 2:
+            dts = np.diff(timestamps)
+            median_dt = float(np.median(dts)) if len(dts) > 0 else (1.0 / max(1.0, source.fps))
+            cycle_duration_s = (timestamps[-1] - timestamps[0]) + median_dt
+        else:
+            cycle_duration_s = max(1.0, source.total_frames / max(1.0, source.fps))
+    else:
+        cycle_duration_s = max(1.0, source.total_frames / max(1.0, source.fps))
+
+    prev_virtual_now: Optional[float] = None
 
     try:
         while True:
@@ -179,7 +201,7 @@ def execute_cv_replay_benchmark(
 
             # Compute strictly monotonic virtual timestamp
             loop_idx = getattr(source, "loop_count", 0)
-            loop_time_offset = loop_idx * video_duration_s
+            loop_time_offset = loop_idx * cycle_duration_s
 
             if has_metadata_stream:
                 if not isinstance(metadata, dict) or "timestamp" not in metadata or metadata["timestamp"] is None:
@@ -189,7 +211,14 @@ def execute_cv_replay_benchmark(
                     )
                 virtual_now = float(metadata["timestamp"]) + loop_time_offset
             else:
-                virtual_now = (processed_frames * (1.0 / max(1.0, source.fps))) + loop_time_offset
+                virtual_now = (processed_frames * (1.0 / max(1.0, source.fps)))
+
+            if prev_virtual_now is not None and virtual_now <= prev_virtual_now:
+                raise RuntimeError(
+                    f"Virtual clock violation: non-monotonic timestamp at frame {processed_frames} "
+                    f"({virtual_now:.4f} <= {prev_virtual_now:.4f}, loop={loop_idx})."
+                )
+            prev_virtual_now = virtual_now
 
             step = runtime.process_vision_step(
                 frame=frame,
@@ -281,8 +310,16 @@ def main():
     parser.add_argument("--realtime", action="store_true", help="Throttle playback to 30 FPS pace")
     parser.add_argument("--loop", action="store_true", help="Loop playback")
     parser.add_argument("--out-dir", type=str, default="benchmark_results", help="Directory for output reports")
-    parser.add_argument("--show-window", action="store_true", help="Render OpenCV display window")
+    parser.add_argument("--show", "--show-window", action="store_true", dest="show_window", help="Render OpenCV display window")
     args = parser.parse_args()
+
+    # Default 15 minutes continuous duration for thermal stress scenario
+    if args.scenario == "thermal_stress" and args.duration is None and args.max_frames is None:
+        args.duration = 900.0
+
+    # Safety guard: prevent infinite loop execution when --loop is enabled
+    if args.loop and args.duration is None and args.max_frames is None:
+        raise ValueError("When --loop is enabled, you must specify --duration or --max-frames to prevent infinite loop execution.")
 
     print("===========================================================")
     print(" ADAM ROBOT TIER-2 RECORD-REPLAY BENCHMARK RUNNER")

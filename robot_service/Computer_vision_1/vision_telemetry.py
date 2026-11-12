@@ -141,6 +141,44 @@ if _MODULE_PROCESS is not None:
     except Exception:
         pass
 
+import os
+_SC_CLK_TCK = os.sysconf(os.sysconf_names["SC_CLK_TCK"]) if hasattr(os, "sysconf") and "SC_CLK_TCK" in getattr(os, "sysconf_names", {}) else 100
+_LAST_PROC_STAT: Optional[tuple[float, float, float, float]] = None
+
+
+def _read_proc_cpu_percent() -> tuple[float, float]:
+    """Read (cpu_system_percent, cpu_process_percent) directly from Linux kernel /proc."""
+    global _LAST_PROC_STAT
+    now = time.time()
+    try:
+        stat_parts = Path("/proc/self/stat").read_text().split()
+        utime = float(stat_parts[13])
+        stime = float(stat_parts[14])
+        proc_ticks = utime + stime
+
+        cpu_line = Path("/proc/stat").read_text().splitlines()[0].split()
+        sys_ticks = sum(float(x) for x in cpu_line[1:])
+        sys_idle = float(cpu_line[4])
+
+        if _LAST_PROC_STAT is None:
+            _LAST_PROC_STAT = (proc_ticks, sys_ticks, sys_idle, now)
+            return 0.0, 0.0
+
+        prev_proc, prev_sys, prev_idle, prev_now = _LAST_PROC_STAT
+        _LAST_PROC_STAT = (proc_ticks, sys_ticks, sys_idle, now)
+
+        dt = max(1e-6, now - prev_now)
+        d_proc = max(0.0, proc_ticks - prev_proc)
+        d_sys = max(1e-6, sys_ticks - prev_sys)
+        d_idle = max(0.0, sys_idle - prev_idle)
+
+        proc_pct = (d_proc / _SC_CLK_TCK) / dt * 100.0
+        sys_pct = (1.0 - (d_idle / d_sys)) * 100.0
+
+        return round(float(sys_pct), 1), round(float(proc_pct), 1)
+    except Exception:
+        return 0.0, 0.0
+
 
 def get_hardware_telemetry(
     proc: Optional[psutil.Process] = None,
@@ -148,7 +186,7 @@ def get_hardware_telemetry(
 ) -> dict:
     """Query Pi 5 / Linux hardware metrics (CPU, RSS, Temp, Throttle status).
 
-    Reuses the persistent proc instance so cpu_percent reflects actual usage.
+    Reuses the persistent proc instance or kernel /proc/self/stat fallback so cpu_percent reflects actual usage.
     """
     cpu_percent = 0.0
     cpu_process = 0.0
@@ -166,8 +204,10 @@ def get_hardware_telemetry(
             cpu_per_core = [float(v) for v in psutil.cpu_percent(interval=None, percpu=True)]
         except Exception:
             rss_mb = _read_proc_rss_mb()
+            cpu_percent, cpu_process = _read_proc_cpu_percent()
     else:
         rss_mb = _read_proc_rss_mb()
+        cpu_percent, cpu_process = _read_proc_cpu_percent()
 
     if prime_only:
         return {}
@@ -405,9 +445,10 @@ class VisionTelemetryRecorder:
             "total_active": active_summary["total"],
             "total_idle": idle_summary["total"],
             "total": active_summary["total"] if total_active_us else idle_summary["total"],
-            "gating": _compute_distribution_stats(
+            "gating_all_frames": _compute_distribution_stats(
                 active_stage_data["gating"] + idle_stage_data["gating"]
             ),
+            "gating": active_summary["gating"],
             "landmark": active_summary["landmark"],
             "identity": active_summary["identity"],
             "fer": active_summary["fer"],

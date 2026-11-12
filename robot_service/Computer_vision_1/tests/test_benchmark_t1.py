@@ -13,6 +13,7 @@ from benchmarks.benchmark_t1_accuracy_noise import (
     apply_motion_blur,
     compute_classification_metrics,
     compute_verification_roc,
+    evaluate_sface_verification_directory,
     run_t1_benchmark,
 )
 
@@ -126,3 +127,28 @@ def test_run_t1_benchmark_executes_on_real_images(tmp_path):
     assert "emotion_robustness" in report
     assert "clean_baseline" in report["emotion_robustness"]
     assert (out_dir / "t1_robustness_report.json").exists()
+
+
+def test_evaluate_sface_verification_directory_prealigned(tmp_path):
+    ident_dir = tmp_path / "sface_dataset"
+    for person in ["person_1", "person_2"]:
+        p_dir = ident_dir / person
+        p_dir.mkdir(parents=True)
+        for i in range(2):
+            # Create valid 112x112 synthetic face crop
+            img = np.full((112, 112, 3), 150, dtype=np.uint8)
+            cv2.imwrite(str(p_dir / f"img_{i}.jpg"), img)
+
+    report = evaluate_sface_verification_directory(
+        dataset_dir=ident_dir,
+        max_images_per_person=2,
+        alignment_mode="prealigned_112x112",
+    )
+
+    assert report["alignment_mode"] == "prealigned_112x112"
+    assert report["n_images_evaluated"] == 4
+    assert report["n_images_skipped"] == 0
+    assert "n_genuine" in report
+    assert "n_impostor" in report
+    assert report["n_genuine"] > 0
+    assert report["n_impostor"] > 0

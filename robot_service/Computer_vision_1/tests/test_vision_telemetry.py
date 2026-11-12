@@ -180,11 +180,11 @@ def test_hardware_sampler_thread_measures_process_cpu():
     sampler = HardwareSamplerThread(interval_s=0.05)
     sampler.start()
 
-    # Burn some CPU in this process so cpu_percent_process is non-zero
+    # Burn significant CPU in this process so psutil delta registers positive usage
     t0 = time.time()
-    x = 0
-    while (time.time() - t0) < 0.15:
-        x += 1
+    total = 0.0
+    while (time.time() - t0) < 0.25:
+        total += sum(i * i for i in range(2000))
 
     samples = sampler.stop(timeout=1.0)
     assert len(samples) >= 1
@@ -193,3 +193,5 @@ def test_hardware_sampler_thread_measures_process_cpu():
     assert "cpu_percent_process" in s
     assert "ram_rss_mb" in s
     assert s["ram_rss_mb"] > 0.0
+    # Explicitly prove process CPU is non-zero after prime and CPU consumption
+    assert s["cpu_percent_process"] > 0.0

@@ -18,6 +18,7 @@ if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
 import cv2
+import mediapipe as mp
 import numpy as np
 
 import emotion_detection as runtime
@@ -32,7 +33,6 @@ def apply_motion_blur(image: np.ndarray, severity: int = 1) -> np.ndarray:
     severity = max(1, min(5, int(severity)))
     size = [5, 9, 13, 17, 21][severity - 1]
     kernel = np.zeros((size, size), dtype=np.float32)
-    # Horizontal motion blur
     kernel[int((size - 1) / 2), :] = np.ones(size, dtype=np.float32)
     kernel = kernel / size
     return cv2.filter2D(image, -1, kernel)
@@ -215,14 +215,21 @@ def compute_verification_roc(
         "tar_at_far_01pct_note": tar_01pct_note,
         "best_threshold_empirical": round(float(thresholds[best_idx]), 4),
         "best_accuracy_empirical": round(float(accuracies[best_idx]), 4),
+        "tuning_note": "Evaluated on single verification set without separate tuning split; threshold is empirical optimum.",
     }
 
 
 def evaluate_sface_verification_directory(
     dataset_dir: str | Path,
     max_images_per_person: int = 5,
+    alignment_mode: str = "production_mediapipe",
 ) -> dict:
-    """Evaluate SFace verification ROC curve from a person-folder structured directory."""
+    """Evaluate SFace verification ROC curve using exact production pipeline (MediaPipe landmarks + alignCrop + quality gate).
+
+    Supported alignment_modes:
+      - 'production_mediapipe': Runs MediaPipe Landmarker, extracts landmarks, runs FaceIdentity.feature with alignCrop.
+      - 'prealigned_112x112': For pre-aligned datasets strictly matching 112x112 resolution. Rejects non-112x112 images.
+    """
     d_path = Path(dataset_dir)
     if not d_path.exists():
         raise FileNotFoundError(f"Identity dataset path does not exist: {dataset_dir}")
@@ -233,32 +240,95 @@ def evaluate_sface_verification_directory(
     if face_id_module.recognizer is None:
         raise RuntimeError("SFace recognizer model could not be loaded.")
 
-    recognizer = face_id_module.recognizer
+    tracker = None
+    if alignment_mode == "production_mediapipe":
+        tracker = runtime.MediaPipeFaceTracker(
+            model_path=runtime.MEDIAPIPE_MODEL, output_face_blendshapes=False
+        )
+
     person_dirs = sorted([p for p in d_path.iterdir() if p.is_dir()])
     person_features: dict[str, list[np.ndarray]] = {}
 
-    for p_dir in person_dirs:
-        img_paths = sorted(p_dir.glob("*.jpg")) + sorted(p_dir.glob("*.png"))
-        features = []
-        for img_path in img_paths[:max_images_per_person]:
-            img = cv2.imread(str(img_path))
-            if img is None:
-                continue
-            # SFace expects 112x112 input for direct feature extraction
-            if img.shape[0] != 112 or img.shape[1] != 112:
-                img_input = cv2.resize(img, (112, 112))
-            else:
-                img_input = img
-            try:
-                feat = recognizer.feature(img_input).ravel()
-                norm = float(np.linalg.norm(feat))
-                if norm > 1e-6:
-                    features.append(feat / norm)
-            except Exception:
-                continue
+    total_evaluated = 0
+    total_skipped = 0
+    skipped_reasons: dict[str, int] = {
+        "cannot_read": 0,
+        "no_face_detected": 0,
+        "low_quality": 0,
+        "invalid_resolution": 0,
+    }
 
-        if features:
-            person_features[p_dir.name] = features
+    try:
+        for p_dir in person_dirs:
+            img_paths = sorted(p_dir.glob("*.jpg")) + sorted(p_dir.glob("*.png"))
+            features = []
+            for img_path in img_paths[:max_images_per_person]:
+                total_evaluated += 1
+                img = cv2.imread(str(img_path))
+                if img is None:
+                    total_skipped += 1
+                    skipped_reasons["cannot_read"] += 1
+                    continue
+
+                feat_vector = None
+                if alignment_mode == "production_mediapipe" and tracker is not None:
+                    # Run MediaPipe face detection to get exact landmarks and quality metrics
+                    rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+                    mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
+                    det_result = tracker.landmarker.detect_for_video(mp_img, timestamp_ms=int(total_evaluated * 33))
+
+                    if not det_result.face_landmarks:
+                        total_skipped += 1
+                        skipped_reasons["no_face_detected"] += 1
+                        continue
+
+                    h, w = img.shape[:2]
+                    landmarks = det_result.face_landmarks[0]
+                    xs = np.array([pt.x * w for pt in landmarks])
+                    ys = np.array([pt.y * h for pt in landmarks])
+                    box = tracker._box_from_corners(
+                        max(0.0, float(xs.min())), max(0.0, float(ys.min())),
+                        min(w - 1.0, float(xs.max())), min(h - 1.0, float(ys.max()))
+                    )
+                    eye_r = tracker._point(landmarks, tracker.RIGHT_EYE, w, h)
+                    eye_l = tracker._point(landmarks, tracker.LEFT_EYE, w, h)
+                    quality, metrics = tracker._quality(img, box, box, landmarks, eye_r, eye_l, w, h)
+
+                    feat_vector = face_id_module.feature(
+                        frame=img,
+                        landmarks=landmarks,
+                        box=box,
+                        quality=quality if metrics["pose"] >= 0.65 else 0.0,
+                    )
+                    if feat_vector is None:
+                        total_skipped += 1
+                        skipped_reasons["low_quality"] += 1
+                        continue
+
+                elif alignment_mode == "prealigned_112x112":
+                    if img.shape[0] != 112 or img.shape[1] != 112:
+                        total_skipped += 1
+                        skipped_reasons["invalid_resolution"] += 1
+                        continue
+                    try:
+                        feat_vector = face_id_module.recognizer.feature(img).ravel()
+                    except Exception:
+                        total_skipped += 1
+                        skipped_reasons["low_quality"] += 1
+                        continue
+                else:
+                    raise ValueError(f"Unknown alignment_mode: {alignment_mode}")
+
+                if feat_vector is not None:
+                    norm = float(np.linalg.norm(feat_vector))
+                    if norm > 1e-6:
+                        features.append(feat_vector / norm)
+
+            if features:
+                person_features[p_dir.name] = features
+    finally:
+        if tracker is not None:
+            tracker.close()
 
     # Generate genuine and impostor similarity pairs
     similarities: list[float] = []
@@ -284,7 +354,12 @@ def evaluate_sface_verification_directory(
                     similarities.append(sim)
                     matches.append(False)
 
-    return compute_verification_roc(similarities, matches)
+    report = compute_verification_roc(similarities, matches)
+    report["alignment_mode"] = alignment_mode
+    report["n_images_evaluated"] = total_evaluated
+    report["n_images_skipped"] = total_skipped
+    report["skipped_reasons"] = skipped_reasons
+    return report
 
 
 def run_t1_benchmark(
@@ -292,6 +367,7 @@ def run_t1_benchmark(
     identity_dataset_dir: Optional[str | Path] = None,
     out_dir: Optional[str | Path] = None,
     max_samples: int = 100,
+    alignment_mode: str = "production_mediapipe",
 ) -> dict:
     """Run complete T1 accuracy and noise degradation evaluation.
 
@@ -347,7 +423,9 @@ def run_t1_benchmark(
             h, w = corrupted.shape[:2]
             box = (0, 0, w, h)
             probs, _ = runtime.classify_with_adaptive_tta(detector, corrupted, box)
-            pred = max(probs, key=probs.get) if probs else "neutral"
+            # If no facial probabilities could be extracted, record explicit 'no_prediction' label
+            # rather than biasing accuracy and neutral_rate towards 'neutral'
+            pred = max(probs, key=probs.get) if probs else "no_prediction"
             y_true.append(label)
             y_pred.append(pred)
 
@@ -356,10 +434,10 @@ def run_t1_benchmark(
     # Optional SFace ROC verification
     sface_report = None
     if identity_dataset_dir:
-        try:
-            sface_report = evaluate_sface_verification_directory(identity_dataset_dir)
-        except Exception as e:
-            sface_report = {"error": str(e)}
+        sface_report = evaluate_sface_verification_directory(
+            dataset_dir=identity_dataset_dir,
+            alignment_mode=alignment_mode,
+        )
 
     combined_report = {
         "emotion_robustness": results,
@@ -375,6 +453,7 @@ def main():
     parser = argparse.ArgumentParser(description="ADAM Robot Tier-1 Offline Accuracy & Noise Robustness")
     parser.add_argument("--dataset-dir", type=str, required=True, help="Path to FER image dataset folder")
     parser.add_argument("--identity-dataset-dir", type=str, default=None, help="Optional path to SFace identity dataset")
+    parser.add_argument("--alignment-mode", type=str, default="production_mediapipe", choices=["production_mediapipe", "prealigned_112x112"], help="SFace alignment pipeline mode")
     parser.add_argument("--out-dir", type=str, default="benchmark_t1_results", help="Directory for output reports")
     parser.add_argument("--max-samples", type=int, default=100, help="Max image samples to evaluate")
     args = parser.parse_args()
@@ -387,6 +466,7 @@ def main():
         identity_dataset_dir=args.identity_dataset_dir,
         out_dir=args.out_dir,
         max_samples=args.max_samples,
+        alignment_mode=args.alignment_mode,
     )
 
     print("\nRobustness Degradation Summary:")
@@ -397,6 +477,9 @@ def main():
 
     if report["sface_verification"]:
         print("\nSFace ROC Verification Summary:")
+        print(f"  - Alignment Mode: {report['sface_verification'].get('alignment_mode')}")
+        print(f"  - Images Evaluated: {report['sface_verification'].get('n_images_evaluated')}")
+        print(f"  - Images Skipped: {report['sface_verification'].get('n_images_skipped')}")
         print(f"  - Genuine pairs: {report['sface_verification'].get('n_genuine')}")
         print(f"  - Impostor pairs: {report['sface_verification'].get('n_impostor')}")
         print(f"  - TAR @ FAR=1%: {report['sface_verification'].get('tar_at_far_1pct')}")

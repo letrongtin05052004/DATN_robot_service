@@ -92,7 +92,12 @@ class ReplayFrameSource(FrameSource):
             m_path = Path(metadata_path)
             if m_path.exists():
                 self._load_metadata(m_path)
-                if self.total_frames > 0 and abs(len(self.metadata_records) - self.total_frames) > 1:
+                if self.total_frames > 0 and len(self.metadata_records) != self.total_frames:
+                    if self.loop:
+                        raise ValueError(
+                            f"When loop=True, metadata record count ({len(self.metadata_records)}) "
+                            f"must match video frame count ({self.total_frames}) exactly."
+                        )
                     print(
                         f"[Vision Replay Warning] Metadata record count ({len(self.metadata_records)}) "
                         f"differs from video frame count ({self.total_frames})."
