@@ -68,6 +68,10 @@ DOMAIN_TAXONOMY: dict[str, tuple[str, ...]] = {
     ),
     "khoa_co_khi_iuh": (
         "khoa co khi", "khoa cong nghe co khi", "fme", "fme iuh",
+        "gioi thieu truong", "gioi thieu ve truong",
+        "gioi thieu khoa", "gioi thieu ve khoa",
+        "gioi thieu so ve truong", "gioi thieu so ve khoa",
+        "phuc vu o dau", "adam o dau",
         "khoa luan", "khoa luan tot nghiep", "bao cao giua ky", "do an tot nghiep",
         "le tot nghiep", "trao bang tot nghiep", "nhan bang tot nghiep",
         "hoi thao khoa", "hoi thao khoa co khi", "hoi nghi ket noi",

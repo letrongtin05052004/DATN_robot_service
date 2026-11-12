@@ -253,7 +253,16 @@ class ContextResolver:
         )
         if any(cls._contains_phrase(normalized, k) for k in trap_markers):
             return True
-        # 4. Có danh xưng + tên riêng cụ thể (không phải đại từ chỉ định thầy đó/cô ấy)
+        # 4. Giới thiệu trường IUH, Khoa Cơ khí, nơi phục vụ của Adam
+        inst_markers = (
+            "dai hoc cong nghiep", "khoa co khi", "khoa cong nghe co khi", "fme",
+            "phuc vu o dau", "adam o dau", "ban o dau", "em o dau",
+            "gioi thieu so", "gioi thieu ve", "gioi thieu truong", "gioi thieu khoa"
+        )
+        if any(cls._contains_phrase(normalized, k) for k in inst_markers):
+            return True
+
+        # 5. Có danh xưng + tên riêng cụ thể (không phải đại từ chỉ định thầy đó/cô ấy)
         non_name_tokens = {
             "o", "tai", "lam", "viec", "day", "gom", "la", "thuoc", "cua", "phu", "trach",
             "nay", "do", "ay", "kia", "nao", "gi", "co", "biet", "cho", "hoi", "xin",

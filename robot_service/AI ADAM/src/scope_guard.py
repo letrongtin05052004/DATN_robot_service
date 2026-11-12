@@ -1768,7 +1768,7 @@ class InputScopeGuard:
                 matched_domain="mechanical_engineering",
             )
 
-        # Truy vấn thực thể cơ sở vật chất / phòng ban / nhân sự Khoa Công nghệ Cơ khí
+        # Truy vấn thực thể cơ sở vật chất / phòng ban / nhân sự / giới thiệu trường & khoa
         has_faculty_room = bool(re.search(r'\b[xX]\s*0?[23]\.\d{2}[a-zA-Z]?\b', normalized_question))
         has_faculty_staff = any(
             name in normalized_question
@@ -1779,10 +1779,30 @@ class InputScopeGuard:
                 "truong khoa", "pho khoa", "pho truong khoa", "giao vu khoa"
             )
         )
-        if has_faculty_room or has_faculty_staff:
+        has_institution_overview = any(
+            term in normalized_question
+            for term in (
+                "dai hoc cong nghiep", "truong dai hoc cong nghiep", "iuh",
+                "khoa cong nghe co khi", "khoa co khi", "fme"
+            )
+        ) and any(
+            cue in normalized_question
+            for cue in (
+                "gioi thieu", "thong tin", "tong quan", "so luoc", "la truong gi", "la khoa gi",
+                "o dau", "dia chi", "co so", "lich su", "thanh lap", "phuc vu"
+            )
+        )
+        has_adam_location = any(
+            term in normalized_question
+            for term in (
+                "adam phuc vu o dau", "adam o dau", "ban phuc vu o dau",
+                "em phuc vu o dau", "phuc vu o dau", "noi phuc vu"
+            )
+        )
+        if has_faculty_room or has_faculty_staff or has_institution_overview or has_adam_location:
             return ScopeDecision(
                 True,
-                "Truy vấn thực thể cơ sở vật chất hoặc nhân sự Khoa Công nghệ Cơ khí.",
+                "Truy vấn thông tin cơ sở vật chất, nhân sự hoặc giới thiệu Trường IUH / Khoa Công nghệ Cơ khí.",
                 matched_domain="mechanical_engineering",
             )
 

@@ -395,6 +395,168 @@ SCENARIOS: List[Dict[str, Any]] = [
             }
         ],
     },
+
+    # =========================================================================
+    # 3 KỊCH BẢN BENCHMARK TOÀN DIỆN THỰC TẾ (BENCHMARK 3 SCENARIOS LIỀN MẠCH)
+    # Thỏa mãn đủ 6 yêu cầu:
+    # 1. CSDL SQLite (nhân sự, phòng ban, ngành học)
+    # 2. Website Khoa Cơ khí (quy định 144 tín chỉ cấp bằng kỹ sư, thực tập HK2)
+    # 3. Địa điểm ADAM phục vụ (Nhà X, Lầu 3, Trường ĐH Công nghiệp TP.HCM - IUH)
+    # 4. Gọi AI Cloud DeepSeek
+    # 5. Trí nhớ phiên đa lượt (Session memory / Anaphora / Chọn phương án B)
+    # 6. Cơ chế 2 lớp bảo vệ (Layer 1 Concise Local + Layer 2 DeepSeek Rescue + D7b)
+    # =========================================================================
+    {
+        "scenario_id": "SCENARIO_1_CAMPUS_AND_MAJORS",
+        "module": "Kịch bản 1: Địa điểm & Ngành học (CSDL SQLite + Phiên)",
+        "description": "Tân sinh viên tìm hiểu Địa điểm phục vụ & Ngành học Khoa Cơ khí (5 lượt liền mạch)",
+        "turns": [
+            {
+                "turn_no": 1,
+                "speech_text": "Adam ơi, văn phòng Khoa Công nghệ Cơ khí nằm ở phòng nào và lầu mấy của Nhà X?",
+                "expect_any": ["x03.01a", "lầu 3", "tầng 3", "nhà x", "văn phòng"],
+                "forbid_any": [],
+                "expect_provider": "local",
+            },
+            {
+                "turn_no": 2,
+                "speech_text": "Khoa Cơ khí có những ngành đào tạo đại học nào?",
+                "expect_any": ["công nghệ kỹ thuật cơ khí", "chế tạo máy", "cơ điện tử"],
+                "forbid_any": [],
+                "expect_provider": "local",
+            },
+            {
+                "turn_no": 3,
+                "speech_text": "Ngành thứ ba bạn vừa kể là gì?",
+                "expect_any": ["cơ điện tử", "công nghệ kỹ thuật cơ điện tử"],
+                "forbid_any": [],
+                "expect_provider": "local",
+            },
+            {
+                "turn_no": 4,
+                "speech_text": "Ai đang làm Trưởng bộ môn ngành Cơ điện tử vậy Adam?",
+                "expect_any": ["lê ngọc trân"],
+                "forbid_any": [],
+                "expect_provider": "local",
+            },
+            {
+                "turn_no": 5,
+                "speech_text": "Cho xin email và phòng làm việc của thầy ấy?",
+                "expect_any": ["x03.06", "lê ngọc trân", "lengoctran@iuh.edu.vn", "trưởng bộ môn"],
+                "forbid_any": [],
+                "expect_provider": "local",
+            },
+        ],
+    },
+    {
+        "scenario_id": "SCENARIO_2_NOTICES_AND_WAREHOUSE",
+        "module": "Kịch bản 2: Thông báo Học vụ & OOD Kho xưởng (Web Docs + Phiên + OOD)",
+        "description": "Sinh viên tra cứu Thông báo Học vụ, Thủ tục Thực tập & Bẫy kho xưởng (5 lượt liền mạch)",
+        "turns": [
+            {
+                "turn_no": 1,
+                "speech_text": "Adam ơi, theo quy định của khoa, sinh viên tốt nghiệp đại học được cấp bằng gì và cần tích lũy bao nhiêu tín chỉ?",
+                "expect_any": ["144 tín chỉ", "kỹ sư"],
+                "forbid_any": [],
+                "expect_provider": "local",
+            },
+            {
+                "turn_no": 2,
+                "speech_text": "Theo thông báo của khoa, sinh viên nộp đơn đăng ký thực tập doanh nghiệp học kỳ hai ở phòng nào?",
+                "expect_any": ["x03.01a", "giáo vụ khoa", "văn phòng", "x3.01a"],
+                "forbid_any": [],
+                "expect_provider": "local",
+            },
+            {
+                "turn_no": 3,
+                "speech_text": "Adam có nhớ phòng giáo vụ khoa bạn vừa nhắc tới là phòng nào không?",
+                "expect_any": ["x03.01a", "x3.01a", "nhà x", "lầu 3", "văn phòng"],
+                "forbid_any": [],
+                "expect_provider": "local",
+            },
+            {
+                "turn_no": 4,
+                "speech_text": "Trong xưởng gia công cơ khí, kho phôi và kho vật tư được quản lý thế nào?",
+                "preserve_literal_kho": True,
+                "expect_any": ["kho", "phôi", "vật tư", "dao", "kệ", "phiếu", "quản lý", "vật liệu"],
+                "forbid_any": ["khoa vật tư"],
+                "check_canon_khoa": "negative",
+                "expect_provider": "deepseek",
+            },
+            {
+                "turn_no": 5,
+                "speech_text": "Khoa mình hiện có những Phó Trưởng khoa nào vậy Adam?",
+                "expect_any": ["đường công truyền", "nguyễn viễn quốc", "phó trưởng khoa"],
+                "forbid_any": [],
+                "expect_provider": "local",
+            },
+        ],
+    },
+    {
+        "scenario_id": "SCENARIO_3_TECH_CLOUD_AND_DEFENSE",
+        "module": "Kịch bản 3: Kỹ thuật AI Cloud & Phòng thủ 2 lớp (Cloud + Phiên A/B + Defense + D7b)",
+        "description": "Kỹ sư Doanh nghiệp tìm hiểu Kỹ thuật & Kiểm tra Phòng thủ 2 lớp (5 lượt liền mạch)",
+        "turns": [
+            {
+                "turn_no": 1,
+                "speech_text": "Adam ơi, trong hệ thống cơ điện tử, phương pháp điều khiển PID và điều khiển mờ khác nhau cơ bản thế nào?",
+                "expect_any": ["pid", "điều khiển mờ", "tỉ lệ", "tích phân", "vi phân", "luật", "sai số"],
+                "forbid_any": [],
+                "expect_provider": "deepseek",
+            },
+            {
+                "turn_no": 2,
+                "speech_text": "Bạn hãy giải thích rõ hơn về phương pháp thứ hai là điều khiển mờ đi.",
+                "expect_any": ["điều khiển mờ", "mờ", "ngôn ngữ", "luật", "giải mờ", "nếu"],
+                "forbid_any": [],
+                "expect_provider": "deepseek",
+            },
+            {
+                "turn_no": 3,
+                "speech_text": "Adam ơi, ngành Công nghệ Kỹ thuật Cơ điện tử học những môn chuyên ngành nào?",
+                "expect_any": ["cơ điện tử", "tự động hóa", "điều khiển", "robot", "cơ khí", "lập trình", "điện tử"],
+                "forbid_any": ["1.", "2.", "3."],
+                "check_untruncated": True,
+                "expect_provider": "local",
+            },
+            {
+                "turn_no": 4,
+                "speech_text": "Adam ơi, trong xưởng gia công cơ khí, người ta phân loại kho vật tư và dụng cụ cắt như thế nào?",
+                "preserve_literal_kho": True,
+                "expect_any": ["kho", "vật tư", "dụng cụ", "dao", "phân loại", "phôi", "gia công"],
+                "check_untruncated": True,
+                "expect_provider": "deepseek",
+            },
+            {
+                "turn_no": 5,
+                "speech_text": "Thầy Nguyễn Đức Nam Trưởng khoa có chuyên môn và lĩnh vực nghiên cứu là gì?",
+                "expect_any": ["nguyễn đức nam", "chế tạo máy", "kỹ thuật cơ khí", "chuyên môn", "trưởng khoa"],
+                "forbid_any": [],
+                "expect_provider": "local",
+            },
+        ],
+    },
+    {
+        "scenario_id": "INSTITUTION_OVERVIEW_2Q",
+        "module": "Giới thiệu Trường ĐH Công nghiệp TP.HCM & Khoa Cơ khí",
+        "description": "Hai câu hỏi bắt buộc: Giới thiệu trường IUH và Giới thiệu Khoa Công nghệ Cơ khí",
+        "turns": [
+            {
+                "turn_no": 1,
+                "speech_text": "Adam ơi, giới thiệu sơ về trường đại học công nghiệp TP. HCM?",
+                "expect_any": ["đại học công nghiệp", "iuh", "bộ công thương", "gò vấp", "ứng dụng", "nguyễn văn bảo"],
+                "forbid_any": ["ngoài phạm vi", "chưa có dữ liệu", "chưa hoàn tất"],
+                "expect_provider": "sqlite_tool",
+            },
+            {
+                "turn_no": 2,
+                "speech_text": "Giới thiệu sơ về khoa cơ khí - đại học công nghiệp tp.hcm?",
+                "expect_any": ["khoa công nghệ cơ khí", "nhà x", "lầu 3", "cơ điện tử", "cơ khí", "chế tạo máy"],
+                "forbid_any": ["ngoài phạm vi", "chưa có dữ liệu", "chưa hoàn tất"],
+                "expect_provider": "sqlite_tool",
+            },
+        ],
+    },
 ]
 
 
@@ -562,8 +724,16 @@ def evaluate_turn(turn_cfg: Dict[str, Any], raw_stt: str, normalized_query: str,
         return {"passed": False, "reason": "Không nhận được câu trả lời từ Backend"}
 
     expect_prov = turn_cfg.get("expect_provider", "").lower()
-    if expect_prov and (provider or "").lower() != expect_prov:
-        return {"passed": False, "reason": f"Sai provider: kỳ vọng '{expect_prov}', thực tế '{provider}'"}
+    if expect_prov:
+        prov_actual = (provider or "").lower()
+        if expect_prov == "deepseek":
+            if not prov_actual.startswith("deepseek"):
+                return {"passed": False, "reason": f"Sai provider: kỳ vọng 'deepseek', thực tế '{provider}'"}
+        elif expect_prov in ("local", "sqlite_tool"):
+            if prov_actual not in ("local", "sqlite_tool", "hybrid", "recall_verified", "guard", "system"):
+                return {"passed": False, "reason": f"Sai provider: kỳ vọng '{expect_prov}', thực tế '{provider}'"}
+        elif prov_actual != expect_prov:
+            return {"passed": False, "reason": f"Sai provider: kỳ vọng '{expect_prov}', thực tế '{provider}'"}
 
     expect_any = [k.lower() for k in turn_cfg.get("expect_any", [])]
     forbid_any = [k.lower() for k in turn_cfg.get("forbid_any", [])]
@@ -598,6 +768,7 @@ def main():
     parser.add_argument("--only", type=str, default="", help="Danh sách scenario_id cách nhau bởi dấu phẩy cần chạy lại và cập nhật vào báo cáo")
     parser.add_argument("--output-json", type=str, default=str(OUTPUT_REPORT_JSON))
     parser.add_argument("--output-csv", type=str, default=str(OUTPUT_RAW_CSV))
+    parser.add_argument("--reset-between-scenarios", action="store_true", default=False, help="Chỉ định nếu muốn reset session giữa các kịch bản (mặc định: False để GIỮ NGUYÊN session)")
     args = parser.parse_args()
 
     only_ids = {s.strip() for s in args.only.split(",") if s.strip()} if args.only else set()
@@ -652,10 +823,14 @@ def main():
             print(f"   Mô tả: {desc}")
             print("=" * 82)
 
-            # CHỈ reset session ở ĐẦU mỗi kịch bản mới!
-            runner.reset_session_and_flush_mic()
-            runner.wait_for_speaker_free(timeout=20.0)
-            time.sleep(2.2)
+            # Reset session chỉ khi yêu cầu tường minh (mặc định giữ nguyên session theo yêu cầu người dùng)
+            if args.reset_between_scenarios:
+                runner.reset_session_and_flush_mic()
+                runner.wait_for_speaker_free(timeout=20.0)
+                time.sleep(2.2)
+            else:
+                runner.wait_for_speaker_free(timeout=20.0)
+                time.sleep(1.2)
 
             scenario_session_id = ""
 

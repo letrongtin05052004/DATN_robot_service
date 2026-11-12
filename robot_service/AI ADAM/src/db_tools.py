@@ -1323,6 +1323,21 @@ def route_structured_tool_query(query: str):
         ))
     )
 
+    _mentions_univ = any(t in normalized for t in ("dai hoc cong nghiep", "iuh", "truong dai hoc cong nghiep"))
+    _mentions_faculty = any(t in normalized for t in ("khoa co khi", "khoa cong nghe co khi", "fme"))
+    _mentions_adam_loc = any(t in normalized for t in (
+        "adam phuc vu o dau", "adam o dau", "ban phuc vu o dau", "em phuc vu o dau",
+        "phuc vu o dau", "noi phuc vu", "dang phuc vu o dau"
+    ))
+    _has_intro_cue = any(t in normalized for t in (
+        "gioi thieu", "tong quan", "so luoc", "la truong gi", "la khoa gi",
+        "cho biet ve", "thong tin ve", "so ve truong", "so ve khoa"
+    ))
+    _explicit_institution_query = bool(
+        _mentions_adam_loc
+        or ((_mentions_univ or _mentions_faculty) and _has_intro_cue)
+    )
+
     if (
         not analysis_major_query
         and not _explicit_staff_from_raw
@@ -1330,6 +1345,7 @@ def route_structured_tool_query(query: str):
         and not _explicit_major_query
         and not _explicit_procedure_query
         and not _explicit_safety_trap_query
+        and not _explicit_institution_query
         and not any(k in normalized for k in ("khi nen", "thuy luc", "cam bien", "vi xu ly", "plc", "kich thuoc hinh hoc", "do nham", "do luong", "bo mon", "robot cong nghiep", "scada", "bien tan", "nha may thong minh", "cad", "cam", "cnc", "in 3d", "edm"))
         and classify_query_intent(query) != "structured"
     ):
@@ -1389,6 +1405,7 @@ def route_structured_tool_query(query: str):
         and not _explicit_procedure_query
         and not _explicit_staff_from_raw
         and not _explicit_major_query
+        and not _explicit_institution_query
         and not any(k in normalized for k in (
             "khi nen", "thuy luc", "co dien tu", "do luong", "cad", "cam", "cnc",
             "in 3d", "edm", "cam bien", "plc", "vi xu ly", "chuc nang", "thuc hanh",
@@ -1429,6 +1446,46 @@ def route_structured_tool_query(query: str):
             "entity_type": "nhan_su",
             "context": context,
             "direct_answer": _structured_direct_answer(query, "nhan_su", context),
+        }
+
+    if _explicit_institution_query:
+        if _mentions_adam_loc:
+            ctx = (
+                "Adam là robot trợ lý thông minh phục vụ tại Khoa Công nghệ Cơ khí, "
+                "Trường Đại học Công nghiệp TP.HCM (IUH), đặt văn phòng tại Lầu 3 Nhà X, "
+                "số 12 Nguyễn Văn Bảo, phường 4, quận Gò Vấp, TP.HCM."
+            )
+            direct = (
+                "Dạ, em là Adam, robot trợ lý thông minh phục vụ tại Khoa Công nghệ Cơ khí, "
+                "Trường Đại học Công nghiệp TP.HCM, đặt tại Lầu 3 Nhà X ạ."
+            )
+        elif _mentions_faculty:
+            ctx = (
+                "Khoa Công nghệ Cơ khí Trường Đại học Công nghiệp TP.HCM đặt văn phòng tại Lầu 3 Nhà X, "
+                "đào tạo các ngành đại học gồm Kỹ thuật Cơ khí, Chế tạo máy, Cơ điện tử, Robot và Trí tuệ nhân tạo, "
+                "cùng chương trình Thạc sĩ Kỹ thuật Cơ khí với xưởng thực hành hiện đại."
+            )
+            direct = (
+                "Khoa Công nghệ Cơ khí Trường Đại học Công nghiệp TP.HCM đặt văn phòng tại Lầu 3 Nhà X, "
+                "đào tạo các ngành đại học gồm Kỹ thuật Cơ khí, Chế tạo máy, Cơ điện tử, Robot và Trí tuệ nhân tạo, "
+                "cùng chương trình Thạc sĩ với xưởng thực hành hiện đại ạ."
+            )
+        else:
+            ctx = (
+                "Trường Đại học Công nghiệp TP.HCM (IUH) là trường đại học công lập trực thuộc Bộ Công Thương, "
+                "cơ sở chính tại số 12 Nguyễn Văn Bảo, phường 4, quận Gò Vấp, TP.HCM. Trường đào tạo đa ngành theo "
+                "định hướng ứng dụng thực hành, đạt chuẩn kiểm định quốc tế uy tín như AUN-QA và ABET."
+            )
+            direct = (
+                "Trường Đại học Công nghiệp TP.HCM (IUH) là trường đại học công lập trực thuộc Bộ Công Thương, "
+                "cơ sở chính tại số 12 Nguyễn Văn Bảo, Gò Vấp. Trường đào tạo đa ngành theo định hướng ứng dụng thực hành, "
+                "đạt chuẩn kiểm định quốc tế AUN-QA và ABET ạ."
+            )
+        return {
+            "tool_name": "tra_cuu_co_so_iuh",
+            "entity_type": "thong_tin_chung",
+            "context": ctx,
+            "direct_answer": direct,
         }
 
     if _explicit_procedure_query:
