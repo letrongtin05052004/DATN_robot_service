@@ -544,15 +544,15 @@ SCENARIOS: List[Dict[str, Any]] = [
             {
                 "turn_no": 1,
                 "speech_text": "Adam ơi, giới thiệu sơ về trường đại học công nghiệp TP. HCM?",
-                "expect_any": ["đại học công nghiệp", "iuh", "bộ công thương", "gò vấp", "ứng dụng", "nguyễn văn bảo"],
+                "expect_any": ["đại học công nghiệp", "iuh", "bộ công thương", "gò vấp", "ứng dụng", "1956", "abet"],
                 "forbid_any": ["ngoài phạm vi", "chưa có dữ liệu", "chưa hoàn tất"],
                 "expect_provider": "sqlite_tool",
             },
             {
                 "turn_no": 2,
                 "speech_text": "Giới thiệu sơ về khoa cơ khí - đại học công nghiệp tp.hcm?",
-                "expect_any": ["khoa công nghệ cơ khí", "nhà x", "lầu 3", "cơ điện tử", "cơ khí", "chế tạo máy"],
-                "forbid_any": ["ngoài phạm vi", "chưa có dữ liệu", "chưa hoàn tất"],
+                "expect_any": ["khoa công nghệ cơ khí", "nhà x", "lầu 3", "cơ điện tử", "cơ khí", "chế tạo máy", "1956"],
+                "forbid_any": ["ngoài phạm vi", "chưa có dữ liệu", "chưa hoàn tất", "robot và trí tuệ nhân tạo"],
                 "expect_provider": "sqlite_tool",
             },
         ],
