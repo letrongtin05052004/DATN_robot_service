@@ -1453,11 +1453,11 @@ def route_structured_tool_query(query: str):
             ctx = (
                 "Adam là robot trợ lý thông minh phục vụ tại Khoa Công nghệ Cơ khí, "
                 "Trường Đại học Công nghiệp TP.HCM (IUH), đặt văn phòng tại Lầu 3 Nhà X, "
-                "số 12 đường Nguyễn Văn Bảo, Phường Hạnh Thông, Quận Gò Vấp, TP.HCM."
+                "số 12 đường Nguyễn Văn Bảo, Phường Hạnh Thông, Thành phố Hồ Chí Minh."
             )
             direct = (
                 "Dạ, em là Adam, robot trợ lý thông minh phục vụ tại Khoa Công nghệ Cơ khí, "
-                "Trường Đại học Công nghiệp TP.HCM, đặt tại Lầu 3 Nhà X, số 12 Nguyễn Văn Bảo, Phường Hạnh Thông, Quận Gò Vấp ạ."
+                "Trường Đại học Công nghiệp TP.HCM, đặt tại Lầu 3 Nhà X, số 12 Nguyễn Văn Bảo, Phường Hạnh Thông, Thành phố Hồ Chí Minh ạ."
             )
         elif _mentions_faculty:
             ctx = (
@@ -1475,7 +1475,7 @@ def route_structured_tool_query(query: str):
         else:
             ctx = (
                 "Trường Đại học Công nghiệp TP.HCM (IUH) là trường đại học công lập trọng điểm trực thuộc Bộ Công Thương, "
-                "cơ sở chính đặt tại số 12 đường Nguyễn Văn Bảo, Phường Hạnh Thông, Quận Gò Vấp, TP.HCM. Với bề dày truyền thống "
+                "cơ sở chính đặt tại số 12 đường Nguyễn Văn Bảo, Phường Hạnh Thông, Thành phố Hồ Chí Minh. Với bề dày truyền thống "
                 "phát triển từ năm 1956, IUH là một trong những trung tâm đào tạo đa ngành theo định hướng ứng dụng thực hành lớn nhất "
                 "cả nước với quy mô hơn 30.000 sinh viên. Nhà trường đi đầu về kiểm định chất lượng giáo dục quốc tế với nhiều chương trình "
                 "đạt chuẩn AUN-QA và chuẩn ABET của Hoa Kỳ. Trường sở hữu cơ sở vật chất khang trang, phòng thí nghiệm tiên tiến và liên kết "
@@ -1483,7 +1483,7 @@ def route_structured_tool_query(query: str):
             )
             direct = (
                 "Trường Đại học Công nghiệp TP.HCM (IUH) là trường đại học công lập trọng điểm trực thuộc Bộ Công Thương, "
-                "cơ sở chính đặt tại số 12 đường Nguyễn Văn Bảo, Phường Hạnh Thông, Quận Gò Vấp. Với bề dày truyền thống phát triển từ năm 1956, "
+                "cơ sở chính đặt tại số 12 đường Nguyễn Văn Bảo, Phường Hạnh Thông, Thành phố Hồ Chí Minh. Với bề dày truyền thống phát triển từ năm 1956, "
                 "IUH là trung tâm đào tạo đa ngành theo định hướng ứng dụng thực hành hàng đầu cả nước với quy mô hơn 30.000 sinh viên. "
                 "Trường đi đầu về kiểm định quốc tế đạt chuẩn AUN-QA và chuẩn ABET của Hoa Kỳ, sở hữu cơ sở vật chất hiện đại cùng mạng lưới liên kết doanh nghiệp sâu rộng đảm bảo việc làm cho sinh viên ạ."
             )
