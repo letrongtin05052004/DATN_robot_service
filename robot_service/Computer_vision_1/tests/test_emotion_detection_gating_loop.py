@@ -597,6 +597,10 @@ def test_process_vision_step_records_microsecond_telemetry():
     assert telemetry.frame_index == 42
     assert telemetry.t_total_us > 0.0
     assert telemetry.t_gating_us >= 0.0
+    assert telemetry.is_active is True
+    assert telemetry.face_detected is False
+    assert telemetry.t_identity_us is None  # Active frame with no face must NOT record 0.0 us
+    assert telemetry.t_fer_us is None
     assert len(recorder.records) == 1
     assert recorder.records[0] == telemetry
 

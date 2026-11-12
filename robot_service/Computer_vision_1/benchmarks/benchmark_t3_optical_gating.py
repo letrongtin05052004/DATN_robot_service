@@ -27,14 +27,13 @@ def format_photon_to_mqtt_timing_budget(
     sensor_readout_ms: float = 33.3,
     pipeline_compute_ms: float = 25.0,
     mqtt_network_ms: float = 2.0,
-    measured: bool = False,
 ) -> dict:
-    """Format the photon-to-MQTT timing budget. Explicitly flags whether values are measured or analytical."""
+    """Format the photon-to-MQTT timing budget as an analytical model (non-physical)."""
     total_ms = sensor_readout_ms + pipeline_compute_ms + mqtt_network_ms
     return {
-        "measured": measured,
-        "source": "physical_photodiode_measurement" if measured else "analytical_budget_estimate",
-        "note": "Physical verification requires optical LED/screen sensor setup with microsecond PTP sync.",
+        "measured": False,
+        "source": "analytical_budget_estimate",
+        "note": "Physical measurement requires hardware optical photodiode/LED sensor setup with microsecond PTP sync.",
         "sensor_readout_ms": round(float(sensor_readout_ms), 2),
         "pipeline_compute_ms": round(float(pipeline_compute_ms), 2),
         "mqtt_network_ms": round(float(mqtt_network_ms), 2),
@@ -131,7 +130,7 @@ def main():
     print(f"Motion Suppression Reason: {gating_report['suppression_reason']}")
     print(f"Target Resume Latency: {gating_report['resume_latency_s']}s (Status: {gating_report['resume_status']})")
 
-    optical_budget = format_photon_to_mqtt_timing_budget(measured=False)
+    optical_budget = format_photon_to_mqtt_timing_budget()
     print(f"\nOptical Timing Budget (Analytical):")
     print(f"  - Sensor Readout: {optical_budget['sensor_readout_ms']} ms")
     print(f"  - Vision Pipeline: {optical_budget['pipeline_compute_ms']} ms")

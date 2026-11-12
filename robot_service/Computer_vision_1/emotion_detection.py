@@ -487,9 +487,9 @@ class MediaPipeFaceTracker:
         self.last_timestamp_ms = -1
         self.target_selector = FaceTargetSelector()
         self.identity = FaceIdentity()
-        self.last_landmark_us: float = 0.0
-        self.last_identity_us: float = 0.0
-        self.last_sface_us: float = 0.0
+        self.last_landmark_us: Optional[float] = None
+        self.last_identity_us: Optional[float] = None
+        self.last_sface_us: Optional[float] = None
 
     @staticmethod
     def _point(landmarks, indices, width, height):
@@ -511,8 +511,8 @@ class MediaPipeFaceTracker:
 
         if not result.face_landmarks:
             self.target_selector.reset()
-            self.last_identity_us = 0.0
-            self.last_sface_us = 0.0
+            self.last_identity_us = None
+            self.last_sface_us = None
             return None
 
         height, width = frame.shape[:2]
@@ -1078,7 +1078,7 @@ def process_vision_step(
             payload = None
 
         t_total_us = (time.perf_counter_ns() - t_step_start) / 1000.0
-        t_unaccounted = max(0.0, round(t_total_us - t_gating_us, 2))
+        t_unaccounted = round(t_total_us - t_gating_us, 2)
         telemetry = LatencyBreakdown(
             t_gating_us=t_gating_us,
             t_landmark_us=None,
@@ -1113,7 +1113,8 @@ def process_vision_step(
     tracked = tracker.track(frame, int(now * 1000))
     t_tr_elapsed_us = (time.perf_counter_ns() - t_tr_0) / 1000.0
     t_landmark_us = float(getattr(tracker, "last_landmark_us", t_tr_elapsed_us))
-    t_identity_us = float(getattr(tracker, "last_identity_us", getattr(tracker, "last_sface_us", 0.0)))
+    raw_identity_us = getattr(tracker, "last_identity_us", getattr(tracker, "last_sface_us", None))
+    t_identity_us = float(raw_identity_us) if raw_identity_us is not None else None
 
     t_fer_us: Optional[float] = None
     t_fusion_us: Optional[float] = None
@@ -1307,7 +1308,7 @@ def process_vision_step(
         v for v in [t_gating_us, t_landmark_us, t_identity_us, t_fer_us, t_fusion_us, t_gaze_us, t_gesture_us]
         if v is not None
     )
-    t_unaccounted = max(0.0, round(t_total_us - sum_stages, 2))
+    t_unaccounted = round(t_total_us - sum_stages, 2)
     telemetry = LatencyBreakdown(
         t_gating_us=t_gating_us,
         t_landmark_us=t_landmark_us,

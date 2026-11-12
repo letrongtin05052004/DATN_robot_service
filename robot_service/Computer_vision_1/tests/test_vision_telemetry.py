@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import time
 import pytest
 
 from vision_telemetry import (
@@ -9,7 +10,27 @@ from vision_telemetry import (
     LatencyBreakdown,
     VisionTelemetryRecorder,
     get_hardware_telemetry,
+    is_system_currently_throttled,
 )
+
+
+def test_is_system_currently_throttled():
+    # Active throttling (bits 0-3)
+    assert is_system_currently_throttled(0x0) is False
+    assert is_system_currently_throttled("0x0") is False
+    assert is_system_currently_throttled(0x1) is True   # Under-voltage now
+    assert is_system_currently_throttled(0x2) is True   # ARM freq capped now
+    assert is_system_currently_throttled(0x4) is True   # Currently throttled
+    assert is_system_currently_throttled(0x8) is True   # Soft temp limit now
+
+    # Past occurred only (bits 16-19) -> NOT actively throttled
+    assert is_system_currently_throttled(0x10000) is False
+    assert is_system_currently_throttled(0x50000) is False
+    assert is_system_currently_throttled("0x50000") is False
+
+    # Edge cases
+    assert is_system_currently_throttled(None) is False
+    assert is_system_currently_throttled("invalid") is False
 
 
 def test_latency_breakdown_creation():
@@ -84,10 +105,32 @@ def test_vision_telemetry_recorder_statistics():
     assert mqtt_stats["samples_ran"] == 0
     assert mqtt_stats["mean_us"] is None
 
-    # FPS checks
+    # Verify explicit active vs idle separation
+    assert "active" in summary["stages"]
+    assert "idle" in summary["stages"]
+    assert summary["stages"]["active"]["fer"]["samples_ran"] == 34
+    assert summary["stages"]["idle"]["total"]["samples_ran"] == 0
+
+    # FPS checks: with 100 frames, 1% low is computed, 0.1% low requires 1000 frames -> None
     assert "mean_fps" in summary
-    assert "fps_1_percent_low" in summary
-    # Under 1000 frames, 0.1% low must be None
+    assert summary["fps_1_percent_low"] is not None
+    assert summary["fps_0_1_percent_low"] is None
+
+
+def test_fps_sample_size_guards():
+    recorder = VisionTelemetryRecorder()
+    # Feed only 50 frames
+    for i in range(50):
+        recorder.record_step(
+            LatencyBreakdown(
+                t_total_us=30000.0,
+                frame_duration_s=0.033,
+                is_active=False,
+            )
+        )
+    summary = recorder.get_summary()
+    # Less than 100 frames -> fps_1_percent_low is None
+    assert summary["fps_1_percent_low"] is None
     assert summary["fps_0_1_percent_low"] is None
 
 
@@ -125,19 +168,28 @@ def test_telemetry_export_json_and_csv(tmp_path):
     assert data["total_frames"] == 5
     assert data["benchmark_context"]["scenario"] == "test_scenario"
     assert "stages" in data
+    assert "active" in data["stages"]
+    assert "idle" in data["stages"]
 
     lines = csv_path.read_text(encoding="utf-8").strip().splitlines()
     assert len(lines) == 6  # Header + 5 frames
     assert "t_total_us" in lines[0]
 
 
-def test_hardware_sampler_thread():
+def test_hardware_sampler_thread_measures_process_cpu():
     sampler = HardwareSamplerThread(interval_s=0.05)
     sampler.start()
-    import time
-    time.sleep(0.15)
-    samples = sampler.stop()
+
+    # Burn some CPU in this process so cpu_percent_process is non-zero
+    t0 = time.time()
+    x = 0
+    while (time.time() - t0) < 0.15:
+        x += 1
+
+    samples = sampler.stop(timeout=1.0)
     assert len(samples) >= 1
-    s = samples[0]
+    s = samples[-1]
     assert "cpu_percent_total" in s
+    assert "cpu_percent_process" in s
     assert "ram_rss_mb" in s
+    assert s["ram_rss_mb"] > 0.0

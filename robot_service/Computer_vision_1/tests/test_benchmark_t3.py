@@ -8,29 +8,16 @@ from benchmarks.benchmark_t3_optical_gating import (
 )
 
 
-def test_format_photon_to_mqtt_timing_budget_analytical():
+def test_format_photon_to_mqtt_timing_budget():
     budget = format_photon_to_mqtt_timing_budget(
         sensor_readout_ms=33.3,
         pipeline_compute_ms=25.0,
         mqtt_network_ms=2.0,
-        measured=False,
     )
     assert budget["measured"] is False
     assert budget["source"] == "analytical_budget_estimate"
     assert budget["total_photon_to_mqtt_ms"] == pytest.approx(60.3, abs=0.01)
     assert "note" in budget
-
-
-def test_format_photon_to_mqtt_timing_budget_measured():
-    budget = format_photon_to_mqtt_timing_budget(
-        sensor_readout_ms=30.0,
-        pipeline_compute_ms=20.0,
-        mqtt_network_ms=1.5,
-        measured=True,
-    )
-    assert budget["measured"] is True
-    assert budget["source"] == "physical_photodiode_measurement"
-    assert budget["total_photon_to_mqtt_ms"] == pytest.approx(51.5, abs=0.01)
 
 
 def test_verify_imx500_gating_state_machine_success():

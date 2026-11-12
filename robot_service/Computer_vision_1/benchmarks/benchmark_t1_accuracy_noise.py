@@ -21,6 +21,7 @@ import cv2
 import numpy as np
 
 import emotion_detection as runtime
+from face_identity import FaceIdentity
 
 
 FER_LABELS = ["neutral", "happy", "sad", "angry", "surprise", "fear", "disgust"]
@@ -81,7 +82,6 @@ def compute_classification_metrics(
         }
 
     effective_labels = list(labels or FER_LABELS)
-    # Check if unexpected labels exist, map them into "other"
     all_seen = set(y_true).union(set(y_pred))
     unexpected = [l for l in all_seen if l not in effective_labels]
     if unexpected:
@@ -186,9 +186,14 @@ def compute_verification_roc(
     fars = np.array(fars)
     accuracies = np.array(accuracies)
 
-    # TAR at FAR <= 1% (0.01)
-    mask_1pct = fars <= 0.01
-    tar_1pct = float(np.max(tars[mask_1pct])) if np.any(mask_1pct) else 0.0
+    # TAR at FAR <= 1% (0.01) - requires at least 100 impostor pairs to be statistically valid
+    if len(impostor_scores) >= 100:
+        mask_1pct = fars <= 0.01
+        tar_1pct = float(np.max(tars[mask_1pct])) if np.any(mask_1pct) else 0.0
+        tar_1pct_note = "Valid (N >= 100)"
+    else:
+        tar_1pct = None
+        tar_1pct_note = f"Insufficient impostor sample size (N={len(impostor_scores)} < 100)"
 
     # TAR at FAR <= 0.1% (0.001) - requires at least 1000 impostor pairs to be statistically valid
     if len(impostor_scores) >= 1000:
@@ -204,7 +209,8 @@ def compute_verification_roc(
     return {
         "n_genuine": len(genuine_scores),
         "n_impostor": len(impostor_scores),
-        "tar_at_far_1pct": round(tar_1pct, 4),
+        "tar_at_far_1pct": round(tar_1pct, 4) if tar_1pct is not None else None,
+        "tar_at_far_1pct_note": tar_1pct_note,
         "tar_at_far_01pct": round(tar_01pct, 4) if tar_01pct is not None else None,
         "tar_at_far_01pct_note": tar_01pct_note,
         "best_threshold_empirical": round(float(thresholds[best_idx]), 4),
@@ -212,12 +218,93 @@ def compute_verification_roc(
     }
 
 
+def evaluate_sface_verification_directory(
+    dataset_dir: str | Path,
+    max_images_per_person: int = 5,
+) -> dict:
+    """Evaluate SFace verification ROC curve from a person-folder structured directory."""
+    d_path = Path(dataset_dir)
+    if not d_path.exists():
+        raise FileNotFoundError(f"Identity dataset path does not exist: {dataset_dir}")
+
+    face_id_module = FaceIdentity(
+        model_path=runtime.BASE_DIR / "face_recognition_sface_2021dec.onnx"
+    )
+    if face_id_module.recognizer is None:
+        raise RuntimeError("SFace recognizer model could not be loaded.")
+
+    recognizer = face_id_module.recognizer
+    person_dirs = sorted([p for p in d_path.iterdir() if p.is_dir()])
+    person_features: dict[str, list[np.ndarray]] = {}
+
+    for p_dir in person_dirs:
+        img_paths = sorted(p_dir.glob("*.jpg")) + sorted(p_dir.glob("*.png"))
+        features = []
+        for img_path in img_paths[:max_images_per_person]:
+            img = cv2.imread(str(img_path))
+            if img is None:
+                continue
+            # SFace expects 112x112 input for direct feature extraction
+            if img.shape[0] != 112 or img.shape[1] != 112:
+                img_input = cv2.resize(img, (112, 112))
+            else:
+                img_input = img
+            try:
+                feat = recognizer.feature(img_input).ravel()
+                norm = float(np.linalg.norm(feat))
+                if norm > 1e-6:
+                    features.append(feat / norm)
+            except Exception:
+                continue
+
+        if features:
+            person_features[p_dir.name] = features
+
+    # Generate genuine and impostor similarity pairs
+    similarities: list[float] = []
+    matches: list[bool] = []
+
+    names = list(person_features.keys())
+    for i, name1 in enumerate(names):
+        feats1 = person_features[name1]
+        # Genuine pairs within same identity
+        for a in range(len(feats1)):
+            for b in range(a + 1, len(feats1)):
+                sim = float(feats1[a] @ feats1[b])
+                similarities.append(sim)
+                matches.append(True)
+
+        # Impostor pairs across different identities
+        for j in range(i + 1, len(names)):
+            name2 = names[j]
+            feats2 = person_features[name2]
+            for f1 in feats1:
+                for f2 in feats2:
+                    sim = float(f1 @ f2)
+                    similarities.append(sim)
+                    matches.append(False)
+
+    return compute_verification_roc(similarities, matches)
+
+
 def run_t1_benchmark(
-    dataset_dir: Optional[str | Path] = None,
+    dataset_dir: str | Path,
+    identity_dataset_dir: Optional[str | Path] = None,
     out_dir: Optional[str | Path] = None,
     max_samples: int = 100,
 ) -> dict:
-    """Run complete T1 accuracy and noise degradation evaluation."""
+    """Run complete T1 accuracy and noise degradation evaluation.
+
+    Strictly requires genuine image datasets; raises FileNotFoundError or ValueError
+    if data is missing (preventing synthetic placeholder fabrications).
+    """
+    if not dataset_dir:
+        raise ValueError("Must provide dataset_dir containing real FER image datasets.")
+
+    d_path = Path(dataset_dir)
+    if not d_path.exists():
+        raise FileNotFoundError(f"Dataset directory not found: '{dataset_dir}'.")
+
     detector = runtime.FER(
         cascade_file=str(runtime.BASE_DIR / "haarcascade_frontalface_default.xml"),
         mtcnn=False,
@@ -227,22 +314,19 @@ def run_t1_benchmark(
     out_p.mkdir(parents=True, exist_ok=True)
 
     samples: list[tuple[np.ndarray, str]] = []
-    if dataset_dir and Path(dataset_dir).exists():
-        d_path = Path(dataset_dir)
-        for label_dir in d_path.iterdir():
-            if label_dir.is_dir() and label_dir.name in FER_LABELS:
-                for img_p in list(label_dir.glob("*.jpg"))[: max_samples // len(FER_LABELS)]:
-                    img = cv2.imread(str(img_p))
-                    if img is not None:
-                        samples.append((img, label_dir.name))
+    for label_dir in sorted(d_path.iterdir()):
+        if label_dir.is_dir() and label_dir.name in FER_LABELS:
+            img_files = sorted(label_dir.glob("*.jpg")) + sorted(label_dir.glob("*.png"))
+            for img_p in img_files[: max(1, max_samples // len(FER_LABELS))]:
+                img = cv2.imread(str(img_p))
+                if img is not None:
+                    samples.append((img, label_dir.name))
 
-    # If no images found or no dataset provided, create synthetic diverse batch
     if not samples:
-        for i in range(min(max_samples, 28)):
-            label = FER_LABELS[i % len(FER_LABELS)]
-            img = np.full((64, 64, 3), 128, dtype=np.uint8)
-            cv2.rectangle(img, (10, 10), (54, 54), (200, 200, 200), -1)
-            samples.append((img, label))
+        raise ValueError(
+            f"No valid image files found in '{dataset_dir}'. "
+            f"Expected subdirectories named after FER labels: {FER_LABELS}"
+        )
 
     corruption_suite = {
         "clean_baseline": lambda img: img,
@@ -269,14 +353,28 @@ def run_t1_benchmark(
 
         results[condition_name] = compute_classification_metrics(y_true, y_pred)
 
+    # Optional SFace ROC verification
+    sface_report = None
+    if identity_dataset_dir:
+        try:
+            sface_report = evaluate_sface_verification_directory(identity_dataset_dir)
+        except Exception as e:
+            sface_report = {"error": str(e)}
+
+    combined_report = {
+        "emotion_robustness": results,
+        "sface_verification": sface_report,
+    }
+
     report_path = out_p / "t1_robustness_report.json"
-    report_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
-    return results
+    report_path.write_text(json.dumps(combined_report, indent=2), encoding="utf-8")
+    return combined_report
 
 
 def main():
     parser = argparse.ArgumentParser(description="ADAM Robot Tier-1 Offline Accuracy & Noise Robustness")
-    parser.add_argument("--dataset-dir", type=str, default=None, help="Path to FER image dataset folder")
+    parser.add_argument("--dataset-dir", type=str, required=True, help="Path to FER image dataset folder")
+    parser.add_argument("--identity-dataset-dir", type=str, default=None, help="Optional path to SFace identity dataset")
     parser.add_argument("--out-dir", type=str, default="benchmark_t1_results", help="Directory for output reports")
     parser.add_argument("--max-samples", type=int, default=100, help="Max image samples to evaluate")
     args = parser.parse_args()
@@ -284,13 +382,26 @@ def main():
     print("===========================================================")
     print(" ADAM ROBOT TIER-1 ACCURACY & NOISE ROBUSTNESS BENCHMARK")
     print("===========================================================")
-    results = run_t1_benchmark(args.dataset_dir, args.out_dir, args.max_samples)
+    report = run_t1_benchmark(
+        dataset_dir=args.dataset_dir,
+        identity_dataset_dir=args.identity_dataset_dir,
+        out_dir=args.out_dir,
+        max_samples=args.max_samples,
+    )
 
     print("\nRobustness Degradation Summary:")
     print(f"{'Condition':<25} | {'Accuracy':<10} | {'Macro-F1':<10} | {'Neutral Rate':<12}")
     print("-" * 65)
-    for cond, m in results.items():
+    for cond, m in report["emotion_robustness"].items():
         print(f"{cond:<25} | {m['accuracy']:<10.4f} | {m['macro_f1']:<10.4f} | {m['neutral_rate']:<12.4f}")
+
+    if report["sface_verification"]:
+        print("\nSFace ROC Verification Summary:")
+        print(f"  - Genuine pairs: {report['sface_verification'].get('n_genuine')}")
+        print(f"  - Impostor pairs: {report['sface_verification'].get('n_impostor')}")
+        print(f"  - TAR @ FAR=1%: {report['sface_verification'].get('tar_at_far_1pct')}")
+        print(f"  - TAR @ FAR=0.1%: {report['sface_verification'].get('tar_at_far_01pct')}")
+
     print(f"\nDetailed report saved to: {args.out_dir}/t1_robustness_report.json\n")
 
 

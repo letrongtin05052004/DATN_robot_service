@@ -52,6 +52,7 @@ def record_reference_video(
             if elapsed >= duration_s:
                 break
 
+            t_captured = time.time()
             ok, frame, metadata = camera.read_with_metadata()
             if not ok or frame is None:
                 continue
@@ -62,8 +63,9 @@ def record_reference_video(
             if meta_file is not None and isinstance(metadata, dict):
                 meta_record = {
                     "frame_index": frame_count - 1,
-                    "timestamp": round(time.time(), 4),
+                    "timestamp": round(t_captured, 6),
                     "npu_active": metadata.get("npu_active", False),
+                    "raw_has_tensor": metadata.get("raw_has_tensor", True),
                     "post_process_results": metadata.get("post_process_results", []),
                     "cnn_kpi_ms": metadata.get("cnn_kpi_ms"),
                 }

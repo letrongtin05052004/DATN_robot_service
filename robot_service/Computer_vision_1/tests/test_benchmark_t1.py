@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import cv2
 import numpy as np
 import pytest
 
@@ -47,14 +48,12 @@ def test_compute_classification_metrics():
     y_true = ["neutral", "neutral", "happy", "happy", "sad", "angry"]
     y_pred = ["neutral", "sad",     "happy", "happy", "sad", "happy"]
 
-    # Total: 6 samples, 4 correct -> Accuracy = 4/6 = 0.6667
     metrics = compute_classification_metrics(y_true, y_pred, labels=labels)
 
     assert metrics["accuracy"] == pytest.approx(4 / 6, abs=0.01)
     assert 0.0 <= metrics["macro_f1"] <= 1.0
     assert "confusion_matrix" in metrics
     assert "neutral_rate" in metrics
-    # Neutral count in prediction: 1 out of 6
     assert metrics["neutral_rate"] == pytest.approx(1 / 6, abs=0.01)
 
 
@@ -67,34 +66,63 @@ def test_compute_classification_metrics_handles_unexpected_labels():
     assert metrics["samples"] == 2
 
 
-def test_compute_verification_roc():
-    # 5 genuine pairs (matches=True) with high similarity
-    # 5 impostor pairs (matches=False) with low similarity
+def test_compute_verification_roc_statistical_guards():
+    # Only 5 impostors -> insufficient sample size (< 100 for 1%, < 1000 for 0.1%)
     similarities = [0.85, 0.80, 0.78, 0.90, 0.60,  0.20, 0.15, 0.30, 0.25, 0.40]
     matches =      [True, True, True, True, True,  False, False, False, False, False]
 
     roc = compute_verification_roc(similarities, matches)
-    assert "tar_at_far_1pct" in roc
-    assert 0.0 <= roc["tar_at_far_1pct"] <= 1.0
-    assert "best_threshold_empirical" in roc
-    # Less than 1000 impostors -> tar_at_far_01pct must be None
+    assert roc["tar_at_far_1pct"] is None
+    assert "Insufficient" in roc["tar_at_far_1pct_note"]
     assert roc["tar_at_far_01pct"] is None
     assert "Insufficient" in roc["tar_at_far_01pct_note"]
 
+    # Provide 120 impostors -> tar_at_far_1pct is valid
+    genuine_sims = list(np.random.uniform(0.7, 0.95, size=20))
+    impostor_sims = list(np.random.uniform(0.1, 0.45, size=120))
+    sims = genuine_sims + impostor_sims
+    labels = [True] * len(genuine_sims) + [False] * len(impostor_sims)
+
+    roc_large = compute_verification_roc(sims, labels)
+    assert roc_large["tar_at_far_1pct"] is not None
+    assert 0.0 <= roc_large["tar_at_far_1pct"] <= 1.0
+    assert "Valid" in roc_large["tar_at_far_1pct_note"]
+    assert roc_large["tar_at_far_01pct"] is None  # Still < 1000
+
 
 def test_compute_verification_roc_raises_on_missing_pairs():
-    # Missing impostor pairs must raise ValueError
     with pytest.raises(ValueError):
         compute_verification_roc([0.8, 0.9], [True, True])
 
-    # Missing genuine pairs must raise ValueError
     with pytest.raises(ValueError):
         compute_verification_roc([0.1, 0.2], [False, False])
 
 
-def test_run_t1_benchmark_synthetic(tmp_path):
-    results = run_t1_benchmark(dataset_dir=None, out_dir=tmp_path / "t1_res", max_samples=7)
-    assert "clean_baseline" in results
-    assert "motion_blur_sev1" in results
-    assert "accuracy" in results["clean_baseline"]
-    assert (tmp_path / "t1_res" / "t1_robustness_report.json").exists()
+def test_run_t1_benchmark_raises_on_missing_dataset(tmp_path):
+    with pytest.raises(ValueError):
+        run_t1_benchmark(dataset_dir="")
+
+    with pytest.raises(FileNotFoundError):
+        run_t1_benchmark(dataset_dir=tmp_path / "non_existent_folder")
+
+    empty_dir = tmp_path / "empty_dir"
+    empty_dir.mkdir()
+    with pytest.raises(ValueError):
+        run_t1_benchmark(dataset_dir=empty_dir)
+
+
+def test_run_t1_benchmark_executes_on_real_images(tmp_path):
+    dataset_dir = tmp_path / "fer_dataset"
+    for label in ["neutral", "happy"]:
+        l_dir = dataset_dir / label
+        l_dir.mkdir(parents=True)
+        for i in range(2):
+            img = np.full((64, 64, 3), 128, dtype=np.uint8)
+            cv2.imwrite(str(l_dir / f"sample_{i}.jpg"), img)
+
+    out_dir = tmp_path / "results"
+    report = run_t1_benchmark(dataset_dir=dataset_dir, out_dir=out_dir, max_samples=4)
+
+    assert "emotion_robustness" in report
+    assert "clean_baseline" in report["emotion_robustness"]
+    assert (out_dir / "t1_robustness_report.json").exists()

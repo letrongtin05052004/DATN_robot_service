@@ -56,6 +56,25 @@ class LatencyBreakdown:
         return self.t_identity_us
 
 
+def is_system_currently_throttled(throttled_val: int | str | None) -> bool:
+    """Check if Raspberry Pi SoC is actively being throttled right now.
+
+    Masks bits 0-3:
+      - Bit 0: Under-voltage detected now
+      - Bit 1: Arm frequency capped now
+      - Bit 2: Currently throttled
+      - Bit 3: Soft temperature limit reached now
+    Ignores historical bits (16-19) which indicate past events since boot.
+    """
+    if throttled_val is None:
+        return False
+    try:
+        val_int = int(throttled_val, 16) if isinstance(throttled_val, str) else int(throttled_val)
+        return bool(val_int & 0x0F)
+    except (ValueError, TypeError):
+        return False
+
+
 def _compute_distribution_stats(values: Sequence[float]) -> dict:
     """Compute count, mean, median, percentiles and jitter metrics for non-None values."""
     valid_vals = [v for v in values if v is not None and not np.isnan(v)]
@@ -114,20 +133,37 @@ def _read_proc_rss_mb() -> float:
     return 0.0
 
 
-def get_hardware_telemetry(prime_only: bool = False) -> dict:
-    """Query Pi 5 / Linux hardware metrics (CPU, RSS, Temp, Throttle status)."""
-    # System & Process CPU
+# Module-level persistent psutil.Process instance to ensure cpu_percent delta is non-zero
+_MODULE_PROCESS = psutil.Process() if _HAS_PSUTIL and psutil is not None else None
+if _MODULE_PROCESS is not None:
+    try:
+        _MODULE_PROCESS.cpu_percent(None)
+    except Exception:
+        pass
+
+
+def get_hardware_telemetry(
+    proc: Optional[psutil.Process] = None,
+    prime_only: bool = False,
+) -> dict:
+    """Query Pi 5 / Linux hardware metrics (CPU, RSS, Temp, Throttle status).
+
+    Reuses the persistent proc instance so cpu_percent reflects actual usage.
+    """
     cpu_percent = 0.0
     cpu_process = 0.0
     cpu_per_core: list[float] = []
+    target_proc = proc or _MODULE_PROCESS
 
     if _HAS_PSUTIL and psutil is not None:
         try:
             cpu_percent = float(psutil.cpu_percent(interval=None))
-            proc = psutil.Process()
-            cpu_process = float(proc.cpu_percent(interval=None))
+            if target_proc is not None:
+                cpu_process = float(target_proc.cpu_percent(interval=None))
+                rss_mb = round(target_proc.memory_info().rss / (1024.0 * 1024.0), 2)
+            else:
+                rss_mb = _read_proc_rss_mb()
             cpu_per_core = [float(v) for v in psutil.cpu_percent(interval=None, percpu=True)]
-            rss_mb = round(proc.memory_info().rss / (1024.0 * 1024.0), 2)
         except Exception:
             rss_mb = _read_proc_rss_mb()
     else:
@@ -161,7 +197,6 @@ def get_hardware_telemetry(prime_only: bool = False) -> dict:
             temp_c = None
 
     # Throttling status (Raspberry Pi sysfs or vcgencmd)
-    # Masking: bits 0-3 represent CURRENT active throttling (under-voltage, ARM freq capped, throttled, temp limit)
     throttled_hex: Optional[str] = None
     throttled_active_flags: dict[str, bool] = {}
 
@@ -198,6 +233,7 @@ def get_hardware_telemetry(prime_only: bool = False) -> dict:
             "freq_capped_occurred": bool(raw_throttle_int & 0x20000),
             "throttled_occurred": bool(raw_throttle_int & 0x40000),
             "temp_limit_occurred": bool(raw_throttle_int & 0x80000),
+            "is_active_throttled": is_system_currently_throttled(raw_throttle_int),
         }
 
     return {
@@ -221,23 +257,36 @@ class HardwareSamplerThread(threading.Thread):
         self.running = threading.Event()
         self.samples: list[dict] = []
         self._lock = threading.Lock()
+        self._proc = psutil.Process() if _HAS_PSUTIL and psutil is not None else None
 
     def run(self):
-        # Prime psutil once so the initial 0.0 is discarded
-        get_hardware_telemetry(prime_only=True)
+        # Prime once so the initial 0.0 measurement is discarded
+        if self._proc is not None:
+            try:
+                self._proc.cpu_percent(None)
+            except Exception:
+                pass
+        get_hardware_telemetry(proc=self._proc, prime_only=True)
+
         self.running.set()
         while self.running.is_set():
             time.sleep(self.interval_s)
             if not self.running.is_set():
                 break
-            sample = get_hardware_telemetry()
+            sample = get_hardware_telemetry(proc=self._proc)
             with self._lock:
                 self.samples.append(sample)
 
-    def stop(self) -> list[dict]:
+    def stop(self, timeout: float = 2.0) -> list[dict]:
         self.running.clear()
+        if self.is_alive():
+            self.join(timeout=timeout)
         with self._lock:
             return list(self.samples)
+
+    def get_latest_sample(self) -> Optional[dict]:
+        with self._lock:
+            return self.samples[-1] if self.samples else None
 
 
 class VisionTelemetryRecorder:
@@ -278,7 +327,7 @@ class VisionTelemetryRecorder:
             self.hardware_samples.extend(samples)
 
     def get_summary(self) -> dict:
-        """Compute aggregate benchmark metrics, separating active and idle frames."""
+        """Compute aggregate benchmark metrics, cleanly separating active and idle frames."""
         with self._lock:
             records_snapshot = list(self.records)
             hw_snapshot = list(self.hardware_samples)
@@ -291,57 +340,94 @@ class VisionTelemetryRecorder:
         idle_frames = len(idle_records)
         face_count = sum(1 for r in records_snapshot if r.face_detected)
 
-        stage_data: dict[str, list[float]] = {name: [] for name in self.STAGE_NAMES}
+        # Separate collections for active and idle stages to prevent distribution contamination
+        active_stage_data: dict[str, list[float]] = {name: [] for name in self.STAGE_NAMES}
+        idle_stage_data: dict[str, list[float]] = {
+            "gating": [],
+            "mqtt": [],
+            "unaccounted": [],
+        }
 
         frame_durations: list[float] = []
         total_active_us: list[float] = []
         total_idle_us: list[float] = []
 
         for r in records_snapshot:
-            if r.t_gating_us is not None:
-                stage_data["gating"].append(r.t_gating_us)
-            if r.t_landmark_us is not None:
-                stage_data["landmark"].append(r.t_landmark_us)
-            if r.t_identity_us is not None:
-                stage_data["identity"].append(r.t_identity_us)
-            if r.t_fer_us is not None:
-                stage_data["fer"].append(r.t_fer_us)
-            if r.t_fusion_us is not None:
-                stage_data["fusion"].append(r.t_fusion_us)
-            if r.t_gaze_us is not None:
-                stage_data["gaze"].append(r.t_gaze_us)
-            if r.t_gesture_us is not None:
-                stage_data["gesture"].append(r.t_gesture_us)
-            if r.t_mqtt_us is not None:
-                stage_data["mqtt"].append(r.t_mqtt_us)
-            if r.t_unaccounted_us is not None:
-                stage_data["unaccounted"].append(r.t_unaccounted_us)
-
-            if r.is_active:
-                total_active_us.append(r.t_total_us)
-            else:
-                total_idle_us.append(r.t_total_us)
-
             if r.frame_duration_s > 0:
                 frame_durations.append(r.frame_duration_s)
 
-        stages_summary = {
-            name: _compute_distribution_stats(vals)
-            for name, vals in stage_data.items()
-        }
-        stages_summary["total_active"] = _compute_distribution_stats(total_active_us)
-        stages_summary["total_idle"] = _compute_distribution_stats(total_idle_us)
-        # Compatibility field 'total' maps to total_active if available, else total_idle
-        stages_summary["total"] = (
-            stages_summary["total_active"] if total_active_us else stages_summary["total_idle"]
-        )
+            if r.is_active:
+                total_active_us.append(r.t_total_us)
+                if r.t_gating_us is not None:
+                    active_stage_data["gating"].append(r.t_gating_us)
+                if r.t_landmark_us is not None:
+                    active_stage_data["landmark"].append(r.t_landmark_us)
+                if r.t_identity_us is not None:
+                    active_stage_data["identity"].append(r.t_identity_us)
+                if r.t_fer_us is not None:
+                    active_stage_data["fer"].append(r.t_fer_us)
+                if r.t_fusion_us is not None:
+                    active_stage_data["fusion"].append(r.t_fusion_us)
+                if r.t_gaze_us is not None:
+                    active_stage_data["gaze"].append(r.t_gaze_us)
+                if r.t_gesture_us is not None:
+                    active_stage_data["gesture"].append(r.t_gesture_us)
+                if r.t_mqtt_us is not None:
+                    active_stage_data["mqtt"].append(r.t_mqtt_us)
+                if r.t_unaccounted_us is not None:
+                    active_stage_data["unaccounted"].append(r.t_unaccounted_us)
+            else:
+                total_idle_us.append(r.t_total_us)
+                if r.t_gating_us is not None:
+                    idle_stage_data["gating"].append(r.t_gating_us)
+                if r.t_mqtt_us is not None:
+                    idle_stage_data["mqtt"].append(r.t_mqtt_us)
+                if r.t_unaccounted_us is not None:
+                    idle_stage_data["unaccounted"].append(r.t_unaccounted_us)
 
-        # FPS metrics
+        # Compute separate distributions for active and idle
+        active_summary = {
+            name: _compute_distribution_stats(vals)
+            for name, vals in active_stage_data.items()
+        }
+        active_summary["total"] = _compute_distribution_stats(total_active_us)
+
+        idle_summary = {
+            name: _compute_distribution_stats(vals)
+            for name, vals in idle_stage_data.items()
+        }
+        idle_summary["total"] = _compute_distribution_stats(total_idle_us)
+
+        # Top-level stages dict provides active/idle subsections and backward compatibility keys
+        stages_summary = {
+            "active": active_summary,
+            "idle": idle_summary,
+            "total_active": active_summary["total"],
+            "total_idle": idle_summary["total"],
+            "total": active_summary["total"] if total_active_us else idle_summary["total"],
+            "gating": _compute_distribution_stats(
+                active_stage_data["gating"] + idle_stage_data["gating"]
+            ),
+            "landmark": active_summary["landmark"],
+            "identity": active_summary["identity"],
+            "fer": active_summary["fer"],
+            "fusion": active_summary["fusion"],
+            "gaze": active_summary["gaze"],
+            "gesture": active_summary["gesture"],
+            "mqtt": active_summary["mqtt"],
+            "unaccounted": active_summary["unaccounted"],
+        }
+
+        # FPS metrics with statistical sample size thresholds
         if frame_durations:
             mean_duration = float(np.mean(frame_durations))
             mean_fps = round(1.0 / max(1e-6, mean_duration), 2)
-            p99_duration = float(np.percentile(frame_durations, 99))
-            fps_1_low = round(1.0 / max(1e-6, p99_duration), 2)
+
+            if len(frame_durations) >= 100:
+                p99_duration = float(np.percentile(frame_durations, 99))
+                fps_1_low = round(1.0 / max(1e-6, p99_duration), 2)
+            else:
+                fps_1_low = None
 
             if len(frame_durations) >= 1000:
                 p999_duration = float(np.percentile(frame_durations, 99.9))
@@ -350,7 +436,7 @@ class VisionTelemetryRecorder:
                 fps_01_low = None
         else:
             mean_fps = 0.0
-            fps_1_low = 0.0
+            fps_1_low = None
             fps_01_low = None
 
         # Hardware summary
@@ -360,13 +446,12 @@ class VisionTelemetryRecorder:
             proc_cpus = [s["cpu_percent_process"] for s in hw_snapshot if s.get("cpu_percent_process") is not None]
             rams = [s["ram_rss_mb"] for s in hw_snapshot if s.get("ram_rss_mb") is not None]
             temps = [s["temp_c"] for s in hw_snapshot if s.get("temp_c") is not None]
+
             # Throttling events: check CURRENT active throttling (bits 0-3)
             throttled_now_events = sum(
                 1 for s in hw_snapshot
-                if s.get("throttled_flags", {}).get("throttled_now", False)
-                or s.get("throttled_flags", {}).get("under_voltage_now", False)
-                or s.get("throttled_flags", {}).get("freq_capped_now", False)
-                or s.get("throttled_flags", {}).get("temp_limit_now", False)
+                if is_system_currently_throttled(s.get("throttled_hex"))
+                or s.get("throttled_flags", {}).get("is_active_throttled", False)
             )
             hw_summary = {
                 "samples_count": len(hw_snapshot),
