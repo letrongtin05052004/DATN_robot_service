@@ -50,6 +50,7 @@ def record_reference_video(
 
     start_time = time.monotonic()
     frame_count = 0
+    null_timestamp_count = 0
     time_source: Optional[str] = None
     base_sensor_ts: Optional[float] = None
     try:
@@ -81,6 +82,7 @@ def record_reference_video(
                         frame_ts = round((float(raw_sensor_ts) - base_sensor_ts) / 1e9, 6)
                     else:
                         frame_ts = None  # Strictly do not fall back to epoch; prevents mixing time bases
+                        null_timestamp_count += 1
                 else:
                     frame_ts = round(t_captured, 6)
 
@@ -103,6 +105,8 @@ def record_reference_video(
             meta_file.close()
 
     print(f"Done! Recorded {frame_count} frames saved to {out_p}")
+    if null_timestamp_count > 0:
+        print(f"[WARN] Recorded {null_timestamp_count}/{frame_count} frames without sensor timestamp.")
     if meta_p and meta_p.exists():
         print(f"Metadata saved to {meta_p}")
 

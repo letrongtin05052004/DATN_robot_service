@@ -160,6 +160,7 @@ def execute_cv_replay_benchmark(
     benchmark_start_mono = time.monotonic()
     last_frame_mono = benchmark_start_mono
     processed_frames = 0
+    skipped_null_timestamp_frames = 0
 
     has_metadata_stream = metadata_path is not None and Path(metadata_path).exists()
 
@@ -204,11 +205,15 @@ def execute_cv_replay_benchmark(
             loop_time_offset = loop_idx * cycle_duration_s
 
             if has_metadata_stream:
-                if not isinstance(metadata, dict) or "timestamp" not in metadata or metadata["timestamp"] is None:
+                if not isinstance(metadata, dict) or "timestamp" not in metadata:
                     raise ValueError(
                         f"Metadata stream ended prematurely at frame {processed_frames} while video is still running. "
                         "Cannot mix virtual metadata clocks with synthetic fallback without corrupting time continuity."
                     )
+                if metadata["timestamp"] is None:
+                    # Missing sensor timestamp on this frame; skip frame to prevent corrupting monotonic timeline
+                    skipped_null_timestamp_frames += 1
+                    continue
                 virtual_now = float(metadata["timestamp"]) + loop_time_offset
             else:
                 virtual_now = (processed_frames * (1.0 / max(1.0, source.fps)))
@@ -274,6 +279,7 @@ def execute_cv_replay_benchmark(
         "loop_mode": loop,
         "total_loops": getattr(source, "loop_count", 0),
         "total_frames_processed": processed_frames,
+        "skipped_null_timestamp_frames": skipped_null_timestamp_frames,
     }
 
     # Export output artifacts

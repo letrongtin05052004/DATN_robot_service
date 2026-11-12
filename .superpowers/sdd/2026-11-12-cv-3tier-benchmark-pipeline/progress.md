@@ -18,9 +18,10 @@
 - [x] Review R3: Fix loop metadata monotonic clock, thermal_stress limits, production SFace pipeline, hold expiry test, process CPU procfs fallback (commit de7868b)
 - [x] Review R4 (Conditions C1-C4): Satisfy C1 (70 passed output), C2 (locked time source), C3/C4 (static IMAGE landmarker & largest face selection) (commit 0789482)
 - [x] Review Final (P1-a, P1-b, P2): Sensor clock strict None (no epoch fallback), SFace test fixture matplotlib robust path + distinct person_b + empirical accuracy > 0, extraction error count isolation, +1 dedicated test (71 tests total)
+- [x] Review Final-2 (C3 & P2): Add genuine public domain face fixture (tests/fixtures/obama.jpg with full license docs), PAIRS [(0.9685, True), (0.1049, False), (0.1049, False)], assert min(gen) > max(imp) and max(imp) < 0.363, graceful skip for null sensor timestamps with counter in replay runner, .gitignore cleanup (72 tests total)
 
 ## Verification
 - Test command: `env -u PYTHONPATH -u AMENT_PREFIX_PATH robot_service/Computer_vision_1/.venv/bin/python -m pytest robot_service/Computer_vision_1/tests/ -p no:launch_testing -p no:launch_ros -v -rs`
-- Test suite final: 71 passed, 0 failed, 2 warnings in 10.72s
+- Test suite final: 72 passed, 0 failed, 2 warnings in 11.79s
 - Coverage: 100% components of Tier 1, Tier 2, and Tier 3 tested.
-- Status: Ready for Final Sign-off.
+- Status: Ready for Official Final Sign-off.

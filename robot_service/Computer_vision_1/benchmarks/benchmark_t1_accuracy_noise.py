@@ -389,6 +389,7 @@ def evaluate_sface_verification_directory(
                     matches.append(False)
 
     report = compute_verification_roc(similarities, matches)
+    report["pairs"] = [(round(float(s), 4), bool(m)) for s, m in zip(similarities, matches)]
     report["alignment_mode"] = alignment_mode
     report["n_images_evaluated"] = total_evaluated
     report["n_images_skipped"] = total_skipped

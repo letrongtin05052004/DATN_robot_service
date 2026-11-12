@@ -165,10 +165,14 @@ def test_evaluate_sface_verification_directory_production_mediapipe_real_face(tm
     if not real_img_src.exists():
         pytest.fail(f"Required real face test fixture not found: {real_img_src}")
 
+    distinct_face_src = Path(__file__).resolve().parent / "fixtures/obama.jpg"
+    if not distinct_face_src.exists():
+        pytest.fail(f"Required distinct real face fixture not found: {distinct_face_src}")
+
     ident_dir = tmp_path / "sface_real_dataset"
-    p1 = ident_dir / "person_a"
+    p1 = ident_dir / "grace_hopper"
     p1.mkdir(parents=True)
-    p2 = ident_dir / "person_b"
+    p2 = ident_dir / "barack_obama"
     p2.mkdir(parents=True)
 
     # Person A: 2 images of Grace Hopper (original + horizontally mirrored)
@@ -176,13 +180,8 @@ def test_evaluate_sface_verification_directory_production_mediapipe_real_face(tm
     img_bgr = cv2.imread(str(real_img_src))
     cv2.imwrite(str(p1 / "img2.jpg"), cv2.flip(img_bgr, 1))
 
-    # Person B: distinct face - rotate 90 degrees or blank crop so it does not falsely match genuine
-    # For a robust distinct identity test, we use a distinct person subfolder
-    # Create person_b with shifted facial structure
-    h, w = img_bgr.shape[:2]
-    # Crop central face and paste shifted onto background
-    distinct_face = cv2.resize(img_bgr[50:350, 100:400], (w, h))
-    cv2.imwrite(str(p2 / "img1.jpg"), distinct_face)
+    # Person B: Genuine distinct public-domain human face (Barack Obama official portrait)
+    shutil.copy(str(distinct_face_src), str(p2 / "img1.jpg"))
 
     report = evaluate_sface_verification_directory(
         dataset_dir=ident_dir,
@@ -196,5 +195,18 @@ def test_evaluate_sface_verification_directory_production_mediapipe_real_face(tm
     assert report["n_genuine"] == 1
     assert report["n_impostor"] == 2
     assert "best_threshold_empirical" in report
-    # Empirical accuracy must be valid and non-zero
-    assert report["best_accuracy_empirical"] > 0.0
+
+    # Verify genuine vs impostor score distribution rigor
+    gen_scores = [s for s, is_g in report["pairs"] if is_g]
+    imp_scores = [s for s, is_g in report["pairs"] if not is_g]
+    assert len(gen_scores) == 1
+    assert len(imp_scores) == 2
+
+    # Genuine similarity must be strictly greater than any impostor similarity
+    assert min(gen_scores) > max(imp_scores)
+
+    # Impostors must be well below standard SFace recognition threshold (~0.363)
+    assert max(imp_scores) < 0.363
+
+    # Empirical accuracy is 100% on distinct identities
+    assert report["best_accuracy_empirical"] == 1.0

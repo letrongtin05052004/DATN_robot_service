@@ -183,3 +183,34 @@ def test_cv_replay_benchmark_loop_with_metadata_strictly_monotonic(tmp_path):
     assert summary["total_frames"] == 40
     assert summary["benchmark_context"]["total_loops"] == 1  # 0-indexed loop count for 2nd pass
     assert (out_dir / "summary.json").exists()
+
+
+def test_cv_replay_benchmark_skips_null_timestamp_frame(tmp_path):
+    num_frames = 10
+    video_path = tmp_path / "null_ts_test.mp4"
+    meta_path = tmp_path / "null_ts_test.jsonl"
+
+    _create_synthetic_test_video(video_path, num_frames=num_frames, fps=20.0)
+
+    # Write metadata where frame 3 has timestamp = None (sensor timestamp drop)
+    with open(meta_path, "w", encoding="utf-8") as f:
+        for idx in range(num_frames):
+            ts = None if idx == 3 else round(idx * 0.05, 6)
+            f.write(json.dumps({
+                "frame_index": idx,
+                "timestamp": ts,
+                "npu_active": False,
+                "raw_has_tensor": False,
+                "post_process_results": [],
+            }) + "\n")
+
+    out_dir = tmp_path / "null_ts_out"
+    summary = execute_cv_replay_benchmark(
+        video_path=video_path,
+        metadata_path=meta_path,
+        out_dir=out_dir,
+    )
+
+    # Exactly 9 frames processed (frame 3 was skipped)
+    assert summary["total_frames"] == 9
+    assert summary["benchmark_context"]["skipped_null_timestamp_frames"] == 1
