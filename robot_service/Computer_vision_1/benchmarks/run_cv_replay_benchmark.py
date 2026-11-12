@@ -3,7 +3,7 @@
 Simulates camera input via deterministic video playback through the exact production
 pipeline (IMX500 Gating -> MediaPipe -> SFace -> FER -> Fusion -> Gaze -> Gesture)
 and records nanosecond latency breakdown, jitter percentiles, FPS 1% Low, and
-Raspberry Pi 5 hardware telemetry (CPU per-core, RAM RSS, SoC temperature, throttled status).
+Raspberry Pi 5 hardware telemetry (CPU per-core, process RSS, SoC temperature, throttled status).
 """
 
 from __future__ import annotations
@@ -11,9 +11,10 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import multiprocessing
 from pathlib import Path
+import subprocess
 import sys
-import threading
 import time
 from typing import Optional
 
@@ -29,30 +30,38 @@ from frame_source import ReplayFrameSource
 from gaze_tracking import GazeSignalProcessor
 from gesture_detector import GestureDetector
 from imx500_gating import IMX500GatingController
-from vision_telemetry import VisionTelemetryRecorder, get_hardware_telemetry
+from vision_telemetry import HardwareSamplerThread, VisionTelemetryRecorder
 
 
-class VoiceWorkloadSimulator(threading.Thread):
-    """Simulates concurrent Voice pipeline (Whisper STT / Piper TTS) CPU bursts."""
+def _synthetic_cpu_worker(stop_event, burst_s: float = 0.08, interval_s: float = 0.4):
+    """Worker function executing in a separate OS process to simulate STT/TTS background load without GIL contention."""
+    while not stop_event.is_set():
+        t0 = time.perf_counter()
+        a = np.random.randn(256, 256)
+        while (time.perf_counter() - t0) < burst_s and not stop_event.is_set():
+            _ = np.dot(a, a)
+        time.sleep(interval_s)
 
-    def __init__(self, burst_duration_s: float = 0.08, interval_s: float = 0.4):
-        super().__init__(daemon=True)
-        self.burst_duration_s = burst_duration_s
-        self.interval_s = interval_s
-        self.running = threading.Event()
 
-    def run(self):
-        self.running.set()
-        while self.running.is_set():
-            t_start = time.perf_counter()
-            # Do matrix math to simulate STT tensor audio decode
-            a = np.random.randn(256, 256)
-            while (time.perf_counter() - t_start) < self.burst_duration_s and self.running.is_set():
-                _ = np.dot(a, a)
-            time.sleep(self.interval_s)
+class SyntheticCpuLoadProcess:
+    """Manages an external OS process simulating background voice/audio CPU load."""
+
+    def __init__(self, burst_s: float = 0.08, interval_s: float = 0.4):
+        self.stop_event = multiprocessing.Event()
+        self.proc = multiprocessing.Process(
+            target=_synthetic_cpu_worker,
+            args=(self.stop_event, burst_s, interval_s),
+            daemon=True,
+        )
+
+    def start(self):
+        self.proc.start()
 
     def stop(self):
-        self.running.clear()
+        self.stop_event.set()
+        self.proc.join(timeout=1.0)
+        if self.proc.is_alive():
+            self.proc.terminate()
 
 
 def execute_cv_replay_benchmark(
@@ -62,10 +71,15 @@ def execute_cv_replay_benchmark(
     duration_s: Optional[float] = None,
     max_frames: Optional[int] = None,
     realtime_mode: bool = False,
+    loop: bool = False,
     out_dir: Optional[str | Path] = None,
     show_window: bool = False,
 ) -> dict:
-    """Execute repeatable CV benchmark using ReplayFrameSource and output telemetry metrics."""
+    """Execute repeatable CV benchmark using ReplayFrameSource and output telemetry metrics.
+
+    Uses deterministic virtual timestamps from the video for pipeline state machines (gating dwell/hold,
+    gaze EMA, gesture cooldowns) while measuring exact real-world wall-clock latency in microseconds.
+    """
     video_p = Path(video_path)
     if not video_p.exists():
         raise FileNotFoundError(f"Video file not found: {video_p}")
@@ -77,10 +91,10 @@ def execute_cv_replay_benchmark(
         video_path=video_p,
         metadata_path=metadata_path,
         realtime_mode=realtime_mode,
-        loop=True,
+        loop=loop,
     )
 
-    # Initialize components
+    # Initialize components with exact camera resolution
     gating = IMX500GatingController(
         frame_size=(source.width, source.height),
         min_confidence=runtime.VISION_GATING_MIN_CONF,
@@ -118,26 +132,26 @@ def execute_cv_replay_benchmark(
     state = runtime.VisionRuntimeState()
     recorder = VisionTelemetryRecorder()
 
-    # Voice workload co-runner
-    voice_sim: Optional[VoiceWorkloadSimulator] = None
+    # Hardware sampler runs in background to prevent polling overhead from injecting 1% low spikes
+    hw_sampler = HardwareSamplerThread(interval_s=1.0)
+    hw_sampler.start()
+
+    # Synthetic CPU background load for voice_co_run scenario
+    cpu_load_proc: Optional[SyntheticCpuLoadProcess] = None
     if scenario == "voice_co_run":
-        voice_sim = VoiceWorkloadSimulator()
-        voice_sim.start()
+        cpu_load_proc = SyntheticCpuLoadProcess()
+        cpu_load_proc.start()
 
     benchmark_start_mono = time.monotonic()
     last_frame_mono = benchmark_start_mono
-    last_hw_sample_mono = benchmark_start_mono
-
-    # Record initial hardware status
-    recorder.record_hardware()
-
     processed_frames = 0
+
     try:
         while True:
-            now_mono = time.monotonic()
+            wall_now_mono = time.monotonic()
 
             # Check duration limit
-            if duration_s is not None and (now_mono - benchmark_start_mono) >= duration_s:
+            if duration_s is not None and (wall_now_mono - benchmark_start_mono) >= duration_s:
                 break
 
             # Check max frames
@@ -148,13 +162,19 @@ def execute_cv_replay_benchmark(
             if not ok or frame is None:
                 break
 
-            frame_duration_s = max(0.0, now_mono - last_frame_mono)
-            last_frame_mono = now_mono
+            frame_duration_s = max(0.0, wall_now_mono - last_frame_mono)
+            last_frame_mono = wall_now_mono
+
+            # Deterministic virtual timestamp for pipeline algorithms
+            if isinstance(metadata, dict) and "timestamp" in metadata and metadata["timestamp"] is not None:
+                virtual_now = float(metadata["timestamp"])
+            else:
+                virtual_now = processed_frames * (1.0 / max(1.0, source.fps))
 
             step = runtime.process_vision_step(
                 frame=frame,
                 metadata=metadata,
-                now=now_mono,
+                now=virtual_now,
                 gating=gating,
                 tracker=tracker,
                 fer_detector=fer_detector,
@@ -172,30 +192,42 @@ def execute_cv_replay_benchmark(
 
             processed_frames += 1
 
-            # Sample hardware once every 1.0 second
-            if (now_mono - last_hw_sample_mono) >= 1.0:
-                recorder.record_hardware()
-                last_hw_sample_mono = now_mono
-
             if show_window and frame is not None:
                 cv2.imshow("ADAM CV Benchmark Replay", frame)
                 if cv2.waitKey(1) & 0xFF == 27:
                     break
     finally:
-        if voice_sim is not None:
-            voice_sim.stop()
+        if cpu_load_proc is not None:
+            cpu_load_proc.stop()
+        hw_samples = hw_sampler.stop()
+        recorder.attach_hardware_samples(hw_samples)
         source.release()
         tracker.close()
         if show_window:
             cv2.destroyAllWindows()
 
-    summary = recorder.get_summary()
-    summary["scenario"] = scenario
-    summary["benchmark_duration_seconds"] = round(time.monotonic() - benchmark_start_mono, 2)
-    summary["source_video"] = str(video_p)
+    total_duration = round(time.monotonic() - benchmark_start_mono, 2)
+
+    try:
+        git_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    except Exception:
+        git_sha = "unknown"
+
+    context_meta = {
+        "git_sha": git_sha,
+        "scenario": scenario,
+        "benchmark_duration_seconds": total_duration,
+        "source_video": str(video_p),
+        "source_resolution": f"{source.width}x{source.height}",
+        "target_fps": source.fps,
+        "realtime_mode": realtime_mode,
+        "loop_mode": loop,
+        "total_loops": getattr(source, "loop_count", 0),
+        "total_frames_processed": processed_frames,
+    }
 
     # Export output artifacts
-    recorder.export_json(out_path / "summary.json")
+    recorder.export_json(out_path / "summary.json", extra_metadata=context_meta)
     recorder.export_csv(out_path / "per_frame.csv")
 
     if recorder.hardware_samples:
@@ -207,6 +239,8 @@ def execute_cv_replay_benchmark(
             for sample in recorder.hardware_samples:
                 writer.writerow(sample)
 
+    summary = recorder.get_summary()
+    summary["benchmark_context"] = context_meta
     return summary
 
 
@@ -219,25 +253,25 @@ def main():
         type=str,
         default="vision_only",
         choices=["vision_only", "voice_co_run", "thermal_stress"],
-        help="Benchmark scenario",
+        help="Benchmark scenario: vision_only (baseline), voice_co_run (with synthetic STT load), thermal_stress (continuous 15 min)",
     )
     parser.add_argument("--duration", type=float, default=None, help="Max duration in seconds")
     parser.add_argument("--max-frames", type=int, default=None, help="Max frames to process")
-    parser.add_argument("--realtime", action="store_true", help="Throttle playback to 30 FPS")
+    parser.add_argument("--realtime", action="store_true", help="Throttle playback to 30 FPS pace")
+    parser.add_argument("--loop", action="store_true", help="Loop video upon EOF (default: stops at EOF)")
     parser.add_argument("--out-dir", type=str, default="benchmark_results", help="Directory for results")
     parser.add_argument("--show", action="store_true", help="Show GUI window")
 
     args = parser.parse_args()
 
-    # If thermal_stress scenario and no duration specified, default to 15 minutes (900s)
     duration = args.duration
     if args.scenario == "thermal_stress" and duration is None:
-        duration = 900.0
+        duration = 900.0  # 15 minutes default for thermal stress
 
     print(f"===========================================================")
     print(f" ADAM ROBOT TIER-2 CV BENCHMARK: SCENARIO = {args.scenario}")
     print(f" Source Video: {args.video}")
-    print(f" Pacing: {'30 FPS Realtime' if args.realtime else 'Max Throughput'}")
+    print(f" Loop: {args.loop} | Pacing: {'30 FPS Realtime' if args.realtime else 'Max Throughput'}")
     print(f" Duration Cap: {duration}s | Max Frames: {args.max_frames}")
     print(f"===========================================================")
 
@@ -248,6 +282,7 @@ def main():
         duration_s=duration,
         max_frames=args.max_frames,
         realtime_mode=args.realtime,
+        loop=args.loop,
         out_dir=args.out_dir,
         show_window=args.show,
     )
@@ -257,12 +292,12 @@ def main():
     print(f"Mean Throughput: {summary['mean_fps']} FPS")
     print(f"1% Low Throughput: {summary['fps_1_percent_low']} FPS")
     stages = summary.get("stages", {})
-    if "total" in stages:
-        tot = stages["total"]
-        print(f"Total Pipeline Latency: Median (P50)={tot['median_p50_us']} us | P99={tot['p99_us']} us | Jitter={tot['std_jitter_us']} us")
+    if "total_active" in stages and stages["total_active"]["median_p50_us"] is not None:
+        tot = stages["total_active"]
+        print(f"Active Pipeline Latency: Median (P50)={tot['median_p50_us']} us | P99={tot['p99_us']} us | Jitter={tot['std_jitter_us']} us")
     hw = summary.get("hardware", {})
     if hw:
-        print(f"Hardware: CPU Mean={hw.get('cpu_mean_pct')}% | RAM Max={hw.get('ram_rss_mb_max')} MB | Temp Max={hw.get('temp_c_max')}'C")
+        print(f"Hardware: System CPU Mean={hw.get('cpu_system_mean_pct')}% | Process CPU Mean={hw.get('cpu_process_mean_pct')}% | RAM Max={hw.get('ram_rss_mb_max')} MB | Temp Max={hw.get('temp_c_max')}'C")
     print(f"Results exported to: {args.out_dir}/\n")
 
 

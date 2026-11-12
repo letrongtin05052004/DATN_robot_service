@@ -35,6 +35,7 @@ def test_execute_cv_replay_benchmark_runs_synthetic_video(tmp_path):
         duration_s=5.0,
         max_frames=10,
         realtime_mode=False,
+        loop=False,
         out_dir=out_dir,
     )
 
@@ -50,3 +51,35 @@ def test_execute_cv_replay_benchmark_runs_synthetic_video(tmp_path):
 
     data = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
     assert data["total_frames"] == 10
+    assert data["benchmark_context"]["loop_mode"] is False
+
+
+def test_cv_replay_benchmark_determinism(tmp_path):
+    video_path = tmp_path / "determ_test.mp4"
+    _create_synthetic_test_video(video_path, num_frames=8)
+
+    out_dir_1 = tmp_path / "run1"
+    out_dir_2 = tmp_path / "run2"
+
+    s1 = execute_cv_replay_benchmark(
+        video_path=video_path,
+        scenario="vision_only",
+        max_frames=8,
+        realtime_mode=False,
+        loop=False,
+        out_dir=out_dir_1,
+    )
+
+    s2 = execute_cv_replay_benchmark(
+        video_path=video_path,
+        scenario="vision_only",
+        max_frames=8,
+        realtime_mode=False,
+        loop=False,
+        out_dir=out_dir_2,
+    )
+
+    # Both runs on the exact same video must produce identical active/idle frame counts
+    assert s1["active_frames"] == s2["active_frames"]
+    assert s1["idle_frames"] == s2["idle_frames"]
+    assert s1["faces_detected"] == s2["faces_detected"]

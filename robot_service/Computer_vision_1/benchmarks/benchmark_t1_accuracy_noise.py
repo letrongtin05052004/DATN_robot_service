@@ -1,7 +1,7 @@
-"""Tier-1 Offline Accuracy & ImageNet-C Noise Robustness Benchmark.
+"""Tier-1 Offline Accuracy & ImageNet-C-inspired Noise Robustness Benchmark.
 
 Evaluates Facial Emotion Recognition (FER), Gated Blendshape Fusion, and SFace Verification
-under baseline clean conditions and synthetic ImageNet-C corruptions (Motion Blur, Brightness,
+under baseline clean conditions and ImageNet-C-inspired synthetic corruptions (Motion Blur, Brightness,
 Low Contrast, Gaussian Noise) to quantify environmental robustness for ADAM robot.
 """
 
@@ -10,10 +10,17 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import sys
 from typing import Optional, Sequence
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
 
 import cv2
 import numpy as np
+
+import emotion_detection as runtime
 
 
 FER_LABELS = ["neutral", "happy", "sad", "angry", "surprise", "fear", "disgust"]
@@ -37,10 +44,13 @@ def apply_brightness(image: np.ndarray, factor: float = 0.5) -> np.ndarray:
     return np.clip(adjusted, 0.0, 255.0).astype(np.uint8)
 
 
-def apply_gaussian_noise(image: np.ndarray, sigma: float = 20.0) -> np.ndarray:
-    """Simulate sensor shot noise in low-light environments."""
+def apply_gaussian_noise(
+    image: np.ndarray, sigma: float = 20.0, seed: Optional[int] = None
+) -> np.ndarray:
+    """Simulate sensor shot noise in low-light environments with reproducible seed."""
     sigma = max(0.0, float(sigma))
-    noise = np.random.normal(0.0, sigma, image.shape)
+    rng = np.random.default_rng(seed)
+    noise = rng.normal(0.0, sigma, image.shape)
     noisy = image.astype(np.float32) + noise
     return np.clip(noisy, 0.0, 255.0).astype(np.uint8)
 
@@ -71,6 +81,13 @@ def compute_classification_metrics(
         }
 
     effective_labels = list(labels or FER_LABELS)
+    # Check if unexpected labels exist, map them into "other"
+    all_seen = set(y_true).union(set(y_pred))
+    unexpected = [l for l in all_seen if l not in effective_labels]
+    if unexpected:
+        if "other" not in effective_labels:
+            effective_labels.append("other")
+
     label_to_idx = {name: i for i, name in enumerate(effective_labels)}
     num_classes = len(effective_labels)
 
@@ -79,12 +96,13 @@ def compute_classification_metrics(
     total = len(y_true)
 
     for yt, yp in zip(y_true, y_pred):
-        if yt == yp:
+        target_label = yt if yt in label_to_idx else "other"
+        pred_label = yp if yp in label_to_idx else "other"
+        if target_label == pred_label:
             correct += 1
-        t_idx = label_to_idx.get(yt)
-        p_idx = label_to_idx.get(yp)
-        if t_idx is not None and p_idx is not None:
-            conf_matrix[t_idx, p_idx] += 1
+        t_idx = label_to_idx[target_label]
+        p_idx = label_to_idx[pred_label]
+        conf_matrix[t_idx, p_idx] += 1
 
     accuracy = correct / max(1, total)
 
@@ -105,7 +123,8 @@ def compute_classification_metrics(
             "f1": round(f1, 4),
             "support": int(np.sum(conf_matrix[i, :])),
         }
-        f1_scores.append(f1)
+        if name != "other":
+            f1_scores.append(f1)
 
     macro_f1 = float(np.mean(f1_scores)) if f1_scores else 0.0
     neutral_count = sum(1 for yp in y_pred if yp == "neutral")
@@ -129,32 +148,28 @@ def compute_classification_metrics(
 def compute_verification_roc(
     similarities: Sequence[float],
     matches: Sequence[bool],
-    threshold_steps: int = 200,
 ) -> dict:
-    """Compute verification operating points: TAR @ FAR=1% and FAR=0.1% for SFace cosine similarities."""
+    """Compute verification operating points: TAR @ FAR=1% and FAR=0.1% for SFace cosine similarities.
+
+    Uses exact sorted score thresholds. Raises ValueError if genuine or impostor pairs are missing.
+    """
     sims = np.asarray(similarities, dtype=np.float64)
     labels = np.asarray(matches, dtype=bool)
 
     if len(sims) == 0:
-        return {
-            "tar_at_far_1pct": 0.0,
-            "tar_at_far_01pct": 0.0,
-            "best_threshold": 0.5,
-            "best_accuracy": 0.0,
-        }
+        raise ValueError("Cannot compute ROC on empty similarity list")
 
     genuine_scores = sims[labels]
     impostor_scores = sims[~labels]
 
     if len(genuine_scores) == 0 or len(impostor_scores) == 0:
-        return {
-            "tar_at_far_1pct": 1.0 if len(genuine_scores) > 0 else 0.0,
-            "tar_at_far_01pct": 1.0 if len(genuine_scores) > 0 else 0.0,
-            "best_threshold": 0.5,
-            "best_accuracy": 1.0,
-        }
+        raise ValueError(
+            f"Need both genuine (>0) and impostor (>0) pairs for ROC calculation. "
+            f"Got genuine={len(genuine_scores)}, impostor={len(impostor_scores)}"
+        )
 
-    thresholds = np.linspace(0.0, 1.0, threshold_steps)
+    # Use unique sorted scores for exact step-wise ROC
+    thresholds = np.sort(np.unique(sims))
     tars = []
     fars = []
     accuracies = []
@@ -175,15 +190,109 @@ def compute_verification_roc(
     mask_1pct = fars <= 0.01
     tar_1pct = float(np.max(tars[mask_1pct])) if np.any(mask_1pct) else 0.0
 
-    # TAR at FAR <= 0.1% (0.001)
-    mask_01pct = fars <= 0.001
-    tar_01pct = float(np.max(tars[mask_01pct])) if np.any(mask_01pct) else 0.0
+    # TAR at FAR <= 0.1% (0.001) - requires at least 1000 impostor pairs to be statistically valid
+    if len(impostor_scores) >= 1000:
+        mask_01pct = fars <= 0.001
+        tar_01pct = float(np.max(tars[mask_01pct])) if np.any(mask_01pct) else 0.0
+        tar_01pct_note = "Valid (N >= 1000)"
+    else:
+        tar_01pct = None
+        tar_01pct_note = f"Insufficient impostor sample size (N={len(impostor_scores)} < 1000)"
 
     best_idx = int(np.argmax(accuracies))
 
     return {
+        "n_genuine": len(genuine_scores),
+        "n_impostor": len(impostor_scores),
         "tar_at_far_1pct": round(tar_1pct, 4),
-        "tar_at_far_01pct": round(tar_01pct, 4),
-        "best_threshold": round(float(thresholds[best_idx]), 4),
-        "best_accuracy": round(float(accuracies[best_idx]), 4),
+        "tar_at_far_01pct": round(tar_01pct, 4) if tar_01pct is not None else None,
+        "tar_at_far_01pct_note": tar_01pct_note,
+        "best_threshold_empirical": round(float(thresholds[best_idx]), 4),
+        "best_accuracy_empirical": round(float(accuracies[best_idx]), 4),
     }
+
+
+def run_t1_benchmark(
+    dataset_dir: Optional[str | Path] = None,
+    out_dir: Optional[str | Path] = None,
+    max_samples: int = 100,
+) -> dict:
+    """Run complete T1 accuracy and noise degradation evaluation."""
+    detector = runtime.FER(
+        cascade_file=str(runtime.BASE_DIR / "haarcascade_frontalface_default.xml"),
+        mtcnn=False,
+    )
+
+    out_p = Path(out_dir) if out_dir else Path.cwd() / "benchmark_t1_results"
+    out_p.mkdir(parents=True, exist_ok=True)
+
+    samples: list[tuple[np.ndarray, str]] = []
+    if dataset_dir and Path(dataset_dir).exists():
+        d_path = Path(dataset_dir)
+        for label_dir in d_path.iterdir():
+            if label_dir.is_dir() and label_dir.name in FER_LABELS:
+                for img_p in list(label_dir.glob("*.jpg"))[: max_samples // len(FER_LABELS)]:
+                    img = cv2.imread(str(img_p))
+                    if img is not None:
+                        samples.append((img, label_dir.name))
+
+    # If no images found or no dataset provided, create synthetic diverse batch
+    if not samples:
+        for i in range(min(max_samples, 28)):
+            label = FER_LABELS[i % len(FER_LABELS)]
+            img = np.full((64, 64, 3), 128, dtype=np.uint8)
+            cv2.rectangle(img, (10, 10), (54, 54), (200, 200, 200), -1)
+            samples.append((img, label))
+
+    corruption_suite = {
+        "clean_baseline": lambda img: img,
+        "motion_blur_sev1": lambda img: apply_motion_blur(img, severity=1),
+        "motion_blur_sev3": lambda img: apply_motion_blur(img, severity=3),
+        "low_light_0.5x": lambda img: apply_brightness(img, factor=0.5),
+        "bright_glare_1.5x": lambda img: apply_brightness(img, factor=1.5),
+        "low_contrast_0.5x": lambda img: apply_contrast(img, factor=0.5),
+        "sensor_noise_sigma20": lambda img: apply_gaussian_noise(img, sigma=20.0, seed=42),
+    }
+
+    results = {}
+    for condition_name, corrupt_fn in corruption_suite.items():
+        y_true = []
+        y_pred = []
+        for img, label in samples:
+            corrupted = corrupt_fn(img.copy())
+            h, w = corrupted.shape[:2]
+            box = (0, 0, w, h)
+            probs, _ = runtime.classify_with_adaptive_tta(detector, corrupted, box)
+            pred = max(probs, key=probs.get) if probs else "neutral"
+            y_true.append(label)
+            y_pred.append(pred)
+
+        results[condition_name] = compute_classification_metrics(y_true, y_pred)
+
+    report_path = out_p / "t1_robustness_report.json"
+    report_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
+    return results
+
+
+def main():
+    parser = argparse.ArgumentParser(description="ADAM Robot Tier-1 Offline Accuracy & Noise Robustness")
+    parser.add_argument("--dataset-dir", type=str, default=None, help="Path to FER image dataset folder")
+    parser.add_argument("--out-dir", type=str, default="benchmark_t1_results", help="Directory for output reports")
+    parser.add_argument("--max-samples", type=int, default=100, help="Max image samples to evaluate")
+    args = parser.parse_args()
+
+    print("===========================================================")
+    print(" ADAM ROBOT TIER-1 ACCURACY & NOISE ROBUSTNESS BENCHMARK")
+    print("===========================================================")
+    results = run_t1_benchmark(args.dataset_dir, args.out_dir, args.max_samples)
+
+    print("\nRobustness Degradation Summary:")
+    print(f"{'Condition':<25} | {'Accuracy':<10} | {'Macro-F1':<10} | {'Neutral Rate':<12}")
+    print("-" * 65)
+    for cond, m in results.items():
+        print(f"{cond:<25} | {m['accuracy']:<10.4f} | {m['macro_f1']:<10.4f} | {m['neutral_rate']:<12.4f}")
+    print(f"\nDetailed report saved to: {args.out_dir}/t1_robustness_report.json\n")
+
+
+if __name__ == "__main__":
+    main()

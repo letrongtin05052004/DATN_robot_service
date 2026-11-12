@@ -82,6 +82,7 @@ class ReplayFrameSource(FrameSource):
         self.frame_interval = 1.0 / max(1.0, self.fps)
         self.realtime_mode = bool(realtime_mode)
         self.loop = bool(loop)
+        self.loop_count = 0
         self.current_frame_index = 0
         self._last_read_mono: Optional[float] = None
 
@@ -91,6 +92,11 @@ class ReplayFrameSource(FrameSource):
             m_path = Path(metadata_path)
             if m_path.exists():
                 self._load_metadata(m_path)
+                if self.total_frames > 0 and abs(len(self.metadata_records) - self.total_frames) > 1:
+                    print(
+                        f"[Vision Replay Warning] Metadata record count ({len(self.metadata_records)}) "
+                        f"differs from video frame count ({self.total_frames})."
+                    )
 
         # If metadata has detections or specified npu_active, mark npu_active
         if self.metadata_records:
@@ -147,11 +153,12 @@ class ReplayFrameSource(FrameSource):
             if self.loop and self.total_frames > 0:
                 self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
                 self.current_frame_index = 0
+                self.loop_count += 1
                 ok, frame = self.cap.read()
                 if not ok or frame is None:
-                    return False, None, {"npu_active": self.npu_active, "post_process_results": [], "frame_index": -1}
+                    return False, None, {"npu_active": self.npu_active, "post_process_results": [], "frame_index": -1, "loop_count": self.loop_count}
             else:
-                return False, None, {"npu_active": self.npu_active, "post_process_results": [], "frame_index": -1}
+                return False, None, {"npu_active": self.npu_active, "post_process_results": [], "frame_index": -1, "loop_count": self.loop_count}
 
         frame_idx = self.current_frame_index
         self.current_frame_index += 1
@@ -168,8 +175,11 @@ class ReplayFrameSource(FrameSource):
         meta_dict.setdefault("npu_active", self.npu_active)
         meta_dict.setdefault("post_process_results", [])
         meta_dict.setdefault("cnn_kpi_ms", None)
-        meta_dict.setdefault("raw_has_tensor", "post_process_results" in meta_dict)
+        # raw_has_tensor: take exact value from recorded metadata if present, else default False (do not assume True)
+        if "raw_has_tensor" not in meta_dict:
+            meta_dict["raw_has_tensor"] = False
         meta_dict["frame_index"] = frame_idx
+        meta_dict["loop_count"] = self.loop_count
 
         return True, frame, meta_dict
 

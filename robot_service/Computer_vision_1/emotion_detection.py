@@ -488,6 +488,7 @@ class MediaPipeFaceTracker:
         self.target_selector = FaceTargetSelector()
         self.identity = FaceIdentity()
         self.last_landmark_us: float = 0.0
+        self.last_identity_us: float = 0.0
         self.last_sface_us: float = 0.0
 
     @staticmethod
@@ -501,15 +502,16 @@ class MediaPipeFaceTracker:
     def track(self, frame: np.ndarray, timestamp_ms: int):
         timestamp_ms = max(timestamp_ms, self.last_timestamp_ms + 1)
         self.last_timestamp_ms = timestamp_ms
-        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        image = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
 
         t_lm_0 = time.perf_counter_ns()
+        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        image = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
         result = self.landmarker.detect_for_video(image, timestamp_ms)
         self.last_landmark_us = (time.perf_counter_ns() - t_lm_0) / 1000.0
 
         if not result.face_landmarks:
             self.target_selector.reset()
+            self.last_identity_us = 0.0
             self.last_sface_us = 0.0
             return None
 
@@ -537,7 +539,8 @@ class MediaPipeFaceTracker:
                 quality if metrics["pose"] >= 0.65 else 0.0,
             ))
         identity_status, face_ids = self.identity.identify(features, timestamp_ms / 1000.0)
-        self.last_sface_us = (time.perf_counter_ns() - t_sf_0) / 1000.0
+        self.last_identity_us = (time.perf_counter_ns() - t_sf_0) / 1000.0
+        self.last_sface_us = self.last_identity_us
 
         # speaker_x is deliberately optional. A future microphone-array module
         # can pass its normalized direction here without changing selection rules.
@@ -1075,15 +1078,17 @@ def process_vision_step(
             payload = None
 
         t_total_us = (time.perf_counter_ns() - t_step_start) / 1000.0
+        t_unaccounted = max(0.0, round(t_total_us - t_gating_us, 2))
         telemetry = LatencyBreakdown(
             t_gating_us=t_gating_us,
-            t_landmark_us=0.0,
-            t_sface_us=0.0,
-            t_fer_us=0.0,
-            t_fusion_us=0.0,
-            t_gaze_us=0.0,
-            t_gesture_us=0.0,
-            t_mqtt_us=0.0,
+            t_landmark_us=None,
+            t_identity_us=None,
+            t_fer_us=None,
+            t_fusion_us=None,
+            t_gaze_us=None,
+            t_gesture_us=None,
+            t_mqtt_us=None,
+            t_unaccounted_us=t_unaccounted,
             t_total_us=t_total_us,
             frame_index=frame_index,
             is_active=False,
@@ -1108,12 +1113,12 @@ def process_vision_step(
     tracked = tracker.track(frame, int(now * 1000))
     t_tr_elapsed_us = (time.perf_counter_ns() - t_tr_0) / 1000.0
     t_landmark_us = float(getattr(tracker, "last_landmark_us", t_tr_elapsed_us))
-    t_sface_us = float(getattr(tracker, "last_sface_us", 0.0))
+    t_identity_us = float(getattr(tracker, "last_identity_us", getattr(tracker, "last_sface_us", 0.0)))
 
-    t_fer_us = 0.0
-    t_fusion_us = 0.0
-    t_gaze_us = 0.0
-    t_gesture_us = 0.0
+    t_fer_us: Optional[float] = None
+    t_fusion_us: Optional[float] = None
+    t_gaze_us: Optional[float] = None
+    t_gesture_us: Optional[float] = None
     face_detected = False
 
     if tracked is None:
@@ -1298,15 +1303,21 @@ def process_vision_step(
             )
 
     t_total_us = (time.perf_counter_ns() - t_step_start) / 1000.0
+    sum_stages = sum(
+        v for v in [t_gating_us, t_landmark_us, t_identity_us, t_fer_us, t_fusion_us, t_gaze_us, t_gesture_us]
+        if v is not None
+    )
+    t_unaccounted = max(0.0, round(t_total_us - sum_stages, 2))
     telemetry = LatencyBreakdown(
         t_gating_us=t_gating_us,
         t_landmark_us=t_landmark_us,
-        t_sface_us=t_sface_us,
+        t_identity_us=t_identity_us,
         t_fer_us=t_fer_us,
         t_fusion_us=t_fusion_us,
         t_gaze_us=t_gaze_us,
         t_gesture_us=t_gesture_us,
-        t_mqtt_us=0.0,
+        t_mqtt_us=None,
+        t_unaccounted_us=t_unaccounted,
         t_total_us=t_total_us,
         frame_index=frame_index,
         is_active=True,
@@ -1368,8 +1379,10 @@ def run(
     try:
         if camera is None:
             camera = PiCameraStream()
+        cam_w = getattr(camera, "width", FRAME_WIDTH)
+        cam_h = getattr(camera, "height", FRAME_HEIGHT)
         gating = IMX500GatingController(
-            frame_size=(FRAME_WIDTH, FRAME_HEIGHT),
+            frame_size=(cam_w, cam_h),
             min_confidence=VISION_GATING_MIN_CONF,
             min_box_ratio=VISION_GATING_MIN_BOX_RATIO,
             min_dwell_seconds=VISION_GATING_DWELL_SECONDS,
@@ -1388,6 +1401,7 @@ def run(
             )
         state = VisionRuntimeState()
         stats_started = time.monotonic()
+        last_frame_now: Optional[float] = None
 
         print(f"Bắt đầu MediaPipe + CNN FER ({CNN_FPS:g} CNN FPS). Nhấn ESC để thoát...")
         while True:
@@ -1397,6 +1411,9 @@ def run(
                 break
 
             now = time.monotonic()
+            frame_duration_s = max(0.0, now - last_frame_now) if last_frame_now is not None else 0.0
+            last_frame_now = now
+
             step = process_vision_step(
                 frame=frame,
                 metadata=metadata,
@@ -1413,6 +1430,7 @@ def run(
                 person_box_max_hz=VISION_PERSON_BOX_MAX_HZ,
                 telemetry_recorder=telemetry_recorder,
                 frame_index=state.npu_frame_count - 1,
+                frame_duration_s=frame_duration_s,
             )
             decision = step["decision"]
 

@@ -12,6 +12,7 @@ from benchmarks.benchmark_t1_accuracy_noise import (
     apply_motion_blur,
     compute_classification_metrics,
     compute_verification_roc,
+    run_t1_benchmark,
 )
 
 
@@ -32,9 +33,9 @@ def test_imagenet_c_corruptions_preserve_shape_and_dtype():
     assert brightened.dtype == np.uint8
     assert np.mean(brightened) >= np.mean(img)
 
-    noisy = apply_gaussian_noise(img, sigma=20.0)
-    assert noisy.shape == img.shape
-    assert noisy.dtype == np.uint8
+    noisy1 = apply_gaussian_noise(img, sigma=20.0, seed=42)
+    noisy2 = apply_gaussian_noise(img, sigma=20.0, seed=42)
+    assert np.array_equal(noisy1, noisy2)  # Seed gives exact reproducibility
 
     contrasted = apply_contrast(img, factor=0.5)
     assert contrasted.shape == img.shape
@@ -57,6 +58,15 @@ def test_compute_classification_metrics():
     assert metrics["neutral_rate"] == pytest.approx(1 / 6, abs=0.01)
 
 
+def test_compute_classification_metrics_handles_unexpected_labels():
+    y_true = ["neutral", "confused"]  # 'confused' is unexpected
+    y_pred = ["neutral", "neutral"]
+
+    metrics = compute_classification_metrics(y_true, y_pred)
+    assert "other" in metrics["per_class"]
+    assert metrics["samples"] == 2
+
+
 def test_compute_verification_roc():
     # 5 genuine pairs (matches=True) with high similarity
     # 5 impostor pairs (matches=False) with low similarity
@@ -65,6 +75,26 @@ def test_compute_verification_roc():
 
     roc = compute_verification_roc(similarities, matches)
     assert "tar_at_far_1pct" in roc
-    assert "tar_at_far_01pct" in roc
-    assert "best_threshold" in roc
     assert 0.0 <= roc["tar_at_far_1pct"] <= 1.0
+    assert "best_threshold_empirical" in roc
+    # Less than 1000 impostors -> tar_at_far_01pct must be None
+    assert roc["tar_at_far_01pct"] is None
+    assert "Insufficient" in roc["tar_at_far_01pct_note"]
+
+
+def test_compute_verification_roc_raises_on_missing_pairs():
+    # Missing impostor pairs must raise ValueError
+    with pytest.raises(ValueError):
+        compute_verification_roc([0.8, 0.9], [True, True])
+
+    # Missing genuine pairs must raise ValueError
+    with pytest.raises(ValueError):
+        compute_verification_roc([0.1, 0.2], [False, False])
+
+
+def test_run_t1_benchmark_synthetic(tmp_path):
+    results = run_t1_benchmark(dataset_dir=None, out_dir=tmp_path / "t1_res", max_samples=7)
+    assert "clean_baseline" in results
+    assert "motion_blur_sev1" in results
+    assert "accuracy" in results["clean_baseline"]
+    assert (tmp_path / "t1_res" / "t1_robustness_report.json").exists()

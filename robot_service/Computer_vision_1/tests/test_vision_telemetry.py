@@ -4,25 +4,32 @@ import json
 from pathlib import Path
 import pytest
 
-from vision_telemetry import LatencyBreakdown, VisionTelemetryRecorder, get_hardware_telemetry
+from vision_telemetry import (
+    HardwareSamplerThread,
+    LatencyBreakdown,
+    VisionTelemetryRecorder,
+    get_hardware_telemetry,
+)
 
 
 def test_latency_breakdown_creation():
     lb = LatencyBreakdown(
         t_gating_us=120.5,
         t_landmark_us=15400.0,
-        t_sface_us=4200.0,
+        t_identity_us=4200.0,
         t_fer_us=6300.0,
         t_fusion_us=45.0,
         t_gaze_us=30.0,
         t_gesture_us=25.0,
         t_mqtt_us=85.0,
-        t_total_us=26205.5,
+        t_unaccounted_us=100.0,
+        t_total_us=26305.5,
         frame_index=0,
         is_active=True,
         face_detected=True,
     )
-    assert lb.t_total_us == pytest.approx(26205.5)
+    assert lb.t_total_us == pytest.approx(26305.5)
+    assert lb.t_sface_us == pytest.approx(4200.0)  # alias
     assert lb.is_active is True
     assert lb.frame_index == 0
 
@@ -34,16 +41,19 @@ def test_vision_telemetry_recorder_statistics():
     for i in range(100):
         # Base latency around 20ms (20000 us), with top 2% spikes
         spike = 10000.0 if i >= 98 else 0.0
+        # FER only runs every 3 frames; on other frames, it is None
+        fer_time = (5000.0 + spike) if (i % 3 == 0) else None
+
         recorder.record_step(
             LatencyBreakdown(
                 t_gating_us=100.0,
                 t_landmark_us=10000.0 + spike,
-                t_sface_us=4000.0,
-                t_fer_us=5000.0,
+                t_identity_us=4000.0,
+                t_fer_us=fer_time,
                 t_fusion_us=50.0,
                 t_gaze_us=20.0,
                 t_gesture_us=20.0,
-                t_mqtt_us=50.0,
+                t_mqtt_us=None,
                 t_total_us=19240.0 + spike,
                 frame_index=i,
                 is_active=True,
@@ -58,16 +68,27 @@ def test_vision_telemetry_recorder_statistics():
     assert summary["idle_frames"] == 0
 
     # Total latency checks
-    total_stats = summary["stages"]["total"]
+    total_stats = summary["stages"]["total_active"]
     assert total_stats["median_p50_us"] == pytest.approx(19240.0, abs=10.0)
     assert total_stats["p99_us"] >= 29000.0  # Captured the 99th percentile spike
     assert total_stats["max_us"] == pytest.approx(29240.0, abs=10.0)
     assert total_stats["tail_jitter_us"] == pytest.approx(total_stats["p99_us"] - total_stats["median_p50_us"])
 
+    # FER was run on 34 frames out of 100 -> count must be 34, NOT 100, and median must NOT be 0!
+    fer_stats = summary["stages"]["fer"]
+    assert fer_stats["samples_ran"] == 34
+    assert fer_stats["median_p50_us"] == pytest.approx(5000.0, abs=10.0)
+
+    # MQTT was not run -> samples_ran == 0 and mean_us is None
+    mqtt_stats = summary["stages"]["mqtt"]
+    assert mqtt_stats["samples_ran"] == 0
+    assert mqtt_stats["mean_us"] is None
+
     # FPS checks
     assert "mean_fps" in summary
     assert "fps_1_percent_low" in summary
-    assert summary["mean_fps"] > 0
+    # Under 1000 frames, 0.1% low must be None
+    assert summary["fps_0_1_percent_low"] is None
 
 
 def test_telemetry_export_json_and_csv(tmp_path):
@@ -77,7 +98,7 @@ def test_telemetry_export_json_and_csv(tmp_path):
             LatencyBreakdown(
                 t_gating_us=100.0,
                 t_landmark_us=5000.0,
-                t_sface_us=2000.0,
+                t_identity_us=2000.0,
                 t_fer_us=3000.0,
                 t_fusion_us=40.0,
                 t_gaze_us=20.0,
@@ -94,7 +115,7 @@ def test_telemetry_export_json_and_csv(tmp_path):
     json_path = tmp_path / "summary.json"
     csv_path = tmp_path / "per_frame.csv"
 
-    recorder.export_json(json_path)
+    recorder.export_json(json_path, extra_metadata={"scenario": "test_scenario", "git_sha": "abc1234"})
     recorder.export_csv(csv_path)
 
     assert json_path.exists()
@@ -102,6 +123,7 @@ def test_telemetry_export_json_and_csv(tmp_path):
 
     data = json.loads(json_path.read_text(encoding="utf-8"))
     assert data["total_frames"] == 5
+    assert data["benchmark_context"]["scenario"] == "test_scenario"
     assert "stages" in data
 
     lines = csv_path.read_text(encoding="utf-8").strip().splitlines()
@@ -109,12 +131,13 @@ def test_telemetry_export_json_and_csv(tmp_path):
     assert "t_total_us" in lines[0]
 
 
-def test_hardware_telemetry_graceful_fallback():
-    hw = get_hardware_telemetry()
-    assert isinstance(hw, dict)
-    assert "cpu_percent_total" in hw
-    assert "ram_rss_mb" in hw
-    assert hw["ram_rss_mb"] > 0
-    # Temp and throttle might be None or float on non-Pi dev machine, but must not crash
-    assert "temp_c" in hw
-    assert "throttled_hex" in hw
+def test_hardware_sampler_thread():
+    sampler = HardwareSamplerThread(interval_s=0.05)
+    sampler.start()
+    import time
+    time.sleep(0.15)
+    samples = sampler.stop()
+    assert len(samples) >= 1
+    s = samples[0]
+    assert "cpu_percent_total" in s
+    assert "ram_rss_mb" in s

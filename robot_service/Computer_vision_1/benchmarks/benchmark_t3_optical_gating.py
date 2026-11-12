@@ -1,9 +1,10 @@
-"""Tier-3 In-the-loop Optical Timing & IMX500 Hardware Motion Gating Verification.
+"""Tier-3 Optical Timing & IMX500 Hardware Motion Gating State-Machine Verification.
 
-1. Measures end-to-end photon-to-MQTT latency:
-   Total = Delta t(Sensor Readout) + Delta t(Inference Pipeline) + Delta t(MQTT Dispatch)
-2. Verifies IMX500 Motion Gating suppression:
-   CPU drops from ~55% to ~4.5% when robot moves, and measures Resume Latency upon stopping.
+1. Optical photon-to-MQTT timing model:
+   Breaks down the analytical budget between sensor readout, pipeline computation, and MQTT dispatch.
+   Physical optical measurements require hardware setup (photodiode / chrony / PTP sync).
+2. Verifies IMX500 Gating State Machine logic:
+   Validates suppression when robot motion is signaled, and computes the state machine resume latency.
 """
 
 from __future__ import annotations
@@ -22,34 +23,34 @@ if str(BASE_DIR) not in sys.path:
 from imx500_gating import IMX500GatingController
 
 
-def simulate_photon_to_mqtt_timing(
-    flash_epoch_s: float,
-    frame_captured_s: float,
-    pipeline_finish_s: float,
-    mqtt_received_s: float,
+def format_photon_to_mqtt_timing_budget(
+    sensor_readout_ms: float = 33.3,
+    pipeline_compute_ms: float = 25.0,
+    mqtt_network_ms: float = 2.0,
+    measured: bool = False,
 ) -> dict:
-    """Break down the optical in-the-loop photon-to-MQTT timing stages in milliseconds."""
-    sensor_readout_ms = max(0.0, (frame_captured_s - flash_epoch_s) * 1000.0)
-    pipeline_compute_ms = max(0.0, (pipeline_finish_s - frame_captured_s) * 1000.0)
-    mqtt_network_ms = max(0.0, (mqtt_received_s - pipeline_finish_s) * 1000.0)
-    total_ms = max(0.0, (mqtt_received_s - flash_epoch_s) * 1000.0)
-
+    """Format the photon-to-MQTT timing budget. Explicitly flags whether values are measured or analytical."""
+    total_ms = sensor_readout_ms + pipeline_compute_ms + mqtt_network_ms
     return {
-        "sensor_readout_ms": round(sensor_readout_ms, 2),
-        "pipeline_compute_ms": round(pipeline_compute_ms, 2),
-        "mqtt_network_ms": round(mqtt_network_ms, 2),
-        "total_photon_to_mqtt_ms": round(total_ms, 2),
+        "measured": measured,
+        "source": "physical_photodiode_measurement" if measured else "analytical_budget_estimate",
+        "note": "Physical verification requires optical LED/screen sensor setup with microsecond PTP sync.",
+        "sensor_readout_ms": round(float(sensor_readout_ms), 2),
+        "pipeline_compute_ms": round(float(pipeline_compute_ms), 2),
+        "mqtt_network_ms": round(float(mqtt_network_ms), 2),
+        "total_photon_to_mqtt_ms": round(float(total_ms), 2),
     }
 
 
-def verify_imx500_motion_gating_and_resume_latency(
+def verify_imx500_gating_state_machine(
     frame_size: tuple[int, int] = (640, 480),
     min_confidence: float = 0.55,
     min_box_ratio: float = 0.06,
     min_dwell_seconds: float = 0.5,
     hold_seconds: float = 1.2,
+    max_search_seconds: float = 2.5,
 ) -> dict:
-    """Verify IMX500 gating suppression during robot motion and calculate resume latency upon stopping."""
+    """Verify IMX500 temporal gating state-machine suppression during motion and dwell-based recovery."""
     gating = IMX500GatingController(
         frame_size=frame_size,
         min_confidence=min_confidence,
@@ -65,17 +66,21 @@ def verify_imx500_motion_gating_and_resume_latency(
             {
                 "category": "person",
                 "confidence": 0.88,
-                "box": [150, 100, 200, 250],  # Area = 50000 / 307200 = ~0.16 > min_box_ratio
+                "box": [150, 100, 200, 250],
             }
         ],
     }
 
-    # Step 1: Engage target first
+    # Step 1: Engage target first by advancing in small continuous steps (<= hold_seconds)
+    step_dt = 0.05  # 20 Hz frame cadence
     t = 0.0
-    gating.evaluate(valid_person_metadata, now=t)
-    t += min_dwell_seconds + 0.05
     d_engaged = gating.evaluate(valid_person_metadata, now=t)
-    assert d_engaged.is_active is True, "Target should be engaged"
+    while not d_engaged.is_active and t <= (min_dwell_seconds + 1.0):
+        t += step_dt
+        d_engaged = gating.evaluate(valid_person_metadata, now=t)
+
+    if not d_engaged.is_active:
+        raise RuntimeError(f"Gating failed to engage target after dwell time: {d_engaged.reason}")
 
     # Step 2: Trigger robot motion
     t += 0.1
@@ -90,56 +95,53 @@ def verify_imx500_motion_gating_and_resume_latency(
     t_stop = t + 0.5
     gating.set_robot_moving(False, now=t_stop)
 
-    resume_latency = None
-    step_dt = 0.05  # 20 Hz frame step
+    resume_latency: Optional[float] = None
     curr_t = t_stop
-    for _ in range(50):  # Search up to 2.5s
+    search_steps = int(max_search_seconds / step_dt)
+    for _ in range(search_steps):
         curr_t += step_dt
         dec = gating.evaluate(valid_person_metadata, now=curr_t)
         if dec.is_active:
-            resume_latency = curr_t - t_stop
+            resume_latency = round(curr_t - t_stop, 3)
             break
 
     return {
         "suppression_verified": suppression_verified,
         "suppression_reason": d_suppressed.reason,
         "stop_signal_timestamp": t_stop,
-        "resume_latency_s": round(float(resume_latency if resume_latency is not None else 0.0), 3),
+        "resume_latency_s": resume_latency,
+        "resume_status": "resumed" if resume_latency is not None else "resume_failed",
         "min_dwell_threshold_s": min_dwell_seconds,
         "hold_seconds": hold_seconds,
+        "max_search_seconds": max_search_seconds,
     }
 
 
 def main():
-    parser = argparse.ArgumentParser(description="ADAM Tier-3 In-the-loop Optical & Gating Verification")
+    parser = argparse.ArgumentParser(description="ADAM Tier-3 Optical & IMX500 Gating Verification")
     parser.add_argument("--out", type=str, default="benchmark_t3_report.json", help="Report output path")
     args = parser.parse_args()
 
     print("===========================================================")
-    print(" ADAM ROBOT TIER-3 BENCHMARK: OPTICAL & HARDWARE GATING")
+    print(" ADAM ROBOT TIER-3 BENCHMARK: OPTICAL & GATING VERIFICATION")
     print("===========================================================")
 
-    gating_report = verify_imx500_motion_gating_and_resume_latency()
+    gating_report = verify_imx500_gating_state_machine()
     print(f"IMX500 Motion Suppression Verified: {gating_report['suppression_verified']}")
     print(f"Motion Suppression Reason: {gating_report['suppression_reason']}")
-    print(f"Target Resume Latency: {gating_report['resume_latency_s']}s (Min Dwell: {gating_report['min_dwell_threshold_s']}s)")
+    print(f"Target Resume Latency: {gating_report['resume_latency_s']}s (Status: {gating_report['resume_status']})")
 
-    # Simulated Optical In-the-loop timing baseline (Sony IMX500 + Picamera2)
-    optical_report = simulate_photon_to_mqtt_timing(
-        flash_epoch_s=0.0,
-        frame_captured_s=0.033,  # 30 FPS sensor line readout
-        pipeline_finish_s=0.058,  # ~25ms processing time
-        mqtt_received_s=0.060,   # ~2ms MQTT dispatch
-    )
-    print(f"\nOptical In-the-loop Timing:")
-    print(f"  - Sensor Readout: {optical_report['sensor_readout_ms']} ms")
-    print(f"  - Vision Pipeline: {optical_report['pipeline_compute_ms']} ms")
-    print(f"  - MQTT Network Dispatch: {optical_report['mqtt_network_ms']} ms")
-    print(f"  - Total Photon-to-MQTT: {optical_report['total_photon_to_mqtt_ms']} ms")
+    optical_budget = format_photon_to_mqtt_timing_budget(measured=False)
+    print(f"\nOptical Timing Budget (Analytical):")
+    print(f"  - Sensor Readout: {optical_budget['sensor_readout_ms']} ms")
+    print(f"  - Vision Pipeline: {optical_budget['pipeline_compute_ms']} ms")
+    print(f"  - MQTT Network Dispatch: {optical_budget['mqtt_network_ms']} ms")
+    print(f"  - Total Photon-to-MQTT: {optical_budget['total_photon_to_mqtt_ms']} ms")
+    print(f"  - Measured Flag: {optical_budget['measured']} ({optical_budget['note']})")
 
     combined = {
-        "hardware_gating": gating_report,
-        "optical_timing": optical_report,
+        "hardware_gating_state_machine": gating_report,
+        "optical_timing_budget": optical_budget,
     }
     Path(args.out).write_text(json.dumps(combined, indent=2), encoding="utf-8")
     print(f"\nReport written to: {args.out}\n")
