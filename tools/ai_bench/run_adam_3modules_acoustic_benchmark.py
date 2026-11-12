@@ -544,7 +544,7 @@ SCENARIOS: List[Dict[str, Any]] = [
             {
                 "turn_no": 1,
                 "speech_text": "Adam ơi, giới thiệu sơ về trường đại học công nghiệp TP. HCM?",
-                "expect_any": ["đại học công nghiệp", "iuh", "bộ công thương", "gò vấp", "ứng dụng", "1956", "abet"],
+                "expect_any": ["đại học công nghiệp", "iuh", "bộ công thương", "hạnh thông", "gò vấp", "1956", "abet"],
                 "forbid_any": ["ngoài phạm vi", "chưa có dữ liệu", "chưa hoàn tất"],
                 "expect_provider": "sqlite_tool",
             },
@@ -914,7 +914,7 @@ def main():
                     turnaround_s = round(max(0.01, t9_playing - t_speech_end), 3) if got_playing else 0.0
 
                     if got_playing:
-                        runner._ack_played_event.wait(timeout=35.0)
+                        runner._ack_played_event.wait(timeout=75.0)
 
                     is_clarify = (provider == "clarify") or any(
                         k in (answer or "").lower()

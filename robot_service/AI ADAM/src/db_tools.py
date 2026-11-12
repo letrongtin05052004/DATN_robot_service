@@ -1453,36 +1453,39 @@ def route_structured_tool_query(query: str):
             ctx = (
                 "Adam là robot trợ lý thông minh phục vụ tại Khoa Công nghệ Cơ khí, "
                 "Trường Đại học Công nghiệp TP.HCM (IUH), đặt văn phòng tại Lầu 3 Nhà X, "
-                "số 12 Nguyễn Văn Bảo, phường 4, quận Gò Vấp, TP.HCM."
+                "số 12 đường Nguyễn Văn Bảo, Phường Hạnh Thông, Quận Gò Vấp, TP.HCM."
             )
             direct = (
                 "Dạ, em là Adam, robot trợ lý thông minh phục vụ tại Khoa Công nghệ Cơ khí, "
-                "Trường Đại học Công nghiệp TP.HCM, đặt tại Lầu 3 Nhà X ạ."
+                "Trường Đại học Công nghiệp TP.HCM, đặt tại Lầu 3 Nhà X, số 12 Nguyễn Văn Bảo, Phường Hạnh Thông, Quận Gò Vấp ạ."
             )
         elif _mentions_faculty:
             ctx = (
-                "Khoa Công nghệ Cơ khí Trường Đại học Công nghiệp TP.HCM là một trong những khoa giàu truyền thống và mũi nhọn nhất "
-                "của trường từ năm 1956, đặt văn phòng tại Lầu 3 Nhà X. Khoa đào tạo 3 ngành đại học chính quy 4 năm cấp bằng Kỹ sư "
-                "gồm Công nghệ Kỹ thuật Cơ khí, Chế tạo máy và Cơ điện tử, cùng chương trình Thạc sĩ Kỹ thuật Cơ khí, sở hữu hệ thống "
-                "xưởng thực hành gia công CNC và các phòng thí nghiệm hiện đại."
+                "Khoa Công nghệ Cơ khí Trường Đại học Công nghiệp TP.HCM là một trong những khoa nòng cốt, giàu truyền thống và mũi nhọn nhất "
+                "của trường kể từ năm 1956, đặt văn phòng tại Lầu 3 Nhà X. Khoa đào tạo 3 ngành đại học chính quy 4 năm cấp bằng Kỹ sư gồm: "
+                "Công nghệ Kỹ thuật Cơ khí, Chế tạo máy và Cơ điện tử, cùng chương trình Thạc sĩ Kỹ thuật Cơ khí. Khoa sở hữu hệ thống xưởng gia công "
+                "CNC, xưởng cơ điện và các phòng thí nghiệm hiện đại về CAD/CAM, khí nén thủy lực, đo lường chính xác và tự động hóa. Đồng thời, khoa "
+                "liên kết chặt chẽ với các doanh nghiệp công nghiệp hàng đầu, giúp sinh viên thực tập từ sớm và đạt tỷ lệ có việc làm trên 95% sau khi tốt nghiệp."
             )
             direct = (
-                "Khoa Công nghệ Cơ khí Trường Đại học Công nghiệp TP.HCM là khoa nòng cốt giàu truyền thống từ năm 1956, đặt văn phòng "
-                "tại Lầu 3 Nhà X. Khoa đào tạo 3 ngành đại học chính quy cấp bằng Kỹ sư gồm: Công nghệ Kỹ thuật Cơ khí, Chế tạo máy "
-                "và Cơ điện tử, cùng chương trình Thạc sĩ, sở hữu hệ thống xưởng gia công CNC và phòng thí nghiệm hiện đại ạ."
+                "Khoa Công nghệ Cơ khí Trường Đại học Công nghiệp TP.HCM là khoa nòng cốt giàu truyền thống từ năm 1956, đặt văn phòng tại Lầu 3 Nhà X. "
+                "Khoa đào tạo 3 ngành đại học chính quy 4 năm cấp bằng Kỹ sư gồm: Công nghệ Kỹ thuật Cơ khí, Chế tạo máy và Cơ điện tử, cùng chương trình Thạc sĩ Kỹ thuật Cơ khí. "
+                "Khoa sở hữu hệ thống xưởng gia công CNC, xưởng cơ điện và phòng thí nghiệm tự động hóa hiện đại, hợp tác sâu rộng với doanh nghiệp giúp sinh viên thực tập từ sớm và đạt tỷ lệ việc làm trên 95% ạ."
             )
         else:
             ctx = (
                 "Trường Đại học Công nghiệp TP.HCM (IUH) là trường đại học công lập trọng điểm trực thuộc Bộ Công Thương, "
-                "cơ sở chính tại số 12 Nguyễn Văn Bảo, quận Gò Vấp, TP.HCM. Với bề dày truyền thống phát triển từ năm 1956, "
-                "IUH là trung tâm đào tạo đa ngành theo định hướng ứng dụng thực hành hàng đầu phía Nam, đạt chuẩn kiểm định "
-                "chất lượng giáo dục quốc gia cùng các chuẩn quốc tế uy tín như AUN-QA và ABET của Hoa Kỳ."
+                "cơ sở chính đặt tại số 12 đường Nguyễn Văn Bảo, Phường Hạnh Thông, Quận Gò Vấp, TP.HCM. Với bề dày truyền thống "
+                "phát triển từ năm 1956, IUH là một trong những trung tâm đào tạo đa ngành theo định hướng ứng dụng thực hành lớn nhất "
+                "cả nước với quy mô hơn 30.000 sinh viên. Nhà trường đi đầu về kiểm định chất lượng giáo dục quốc tế với nhiều chương trình "
+                "đạt chuẩn AUN-QA và chuẩn ABET của Hoa Kỳ. Trường sở hữu cơ sở vật chất khang trang, phòng thí nghiệm tiên tiến và liên kết "
+                "chặt chẽ với hàng nghìn doanh nghiệp uy tín đảm bảo việc làm cho sinh viên."
             )
             direct = (
                 "Trường Đại học Công nghiệp TP.HCM (IUH) là trường đại học công lập trọng điểm trực thuộc Bộ Công Thương, "
-                "cơ sở chính tại số 12 Nguyễn Văn Bảo, quận Gò Vấp. Với bề dày phát triển từ năm 1956, IUH đào tạo đa ngành "
-                "theo định hướng ứng dụng thực hành hàng đầu phía Nam, đạt các chuẩn kiểm định quốc tế uy tín như AUN-QA "
-                "và chuẩn ABET của Hoa Kỳ ạ."
+                "cơ sở chính đặt tại số 12 đường Nguyễn Văn Bảo, Phường Hạnh Thông, Quận Gò Vấp. Với bề dày truyền thống phát triển từ năm 1956, "
+                "IUH là trung tâm đào tạo đa ngành theo định hướng ứng dụng thực hành hàng đầu cả nước với quy mô hơn 30.000 sinh viên. "
+                "Trường đi đầu về kiểm định quốc tế đạt chuẩn AUN-QA và chuẩn ABET của Hoa Kỳ, sở hữu cơ sở vật chất hiện đại cùng mạng lưới liên kết doanh nghiệp sâu rộng đảm bảo việc làm cho sinh viên ạ."
             )
         return {
             "tool_name": "tra_cuu_co_so_iuh",
