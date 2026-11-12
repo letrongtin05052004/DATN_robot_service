@@ -307,7 +307,7 @@ SCENARIOS: List[Dict[str, Any]] = [
                 "turn_no": 1,
                 "speech_text": "Adam ơi, trong xưởng gia công cơ khí, người ta phân loại kho vật tư và dụng cụ cắt như thế nào?",
                 "preserve_literal_kho": True,
-                "expect_any": ["vật tư", "dụng cụ", "phôi", "dao", "vật liệu", "cơ khí", "phân loại", "chưa hoàn tất câu trả lời"],
+                "expect_any": ["vật tư", "dụng cụ", "phôi", "dao", "vật liệu", "cơ khí", "phân loại"],
                 "forbid_any": ["khoa vật tư"],
                 "check_canon_khoa": "negative",
             }

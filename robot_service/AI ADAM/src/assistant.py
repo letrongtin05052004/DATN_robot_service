@@ -3560,6 +3560,15 @@ class AdmissionAssistant:
             "truyền động", "truyen dong", "bánh răng", "banh rang",
             "hộp số", "hop so", "ổ lăn", "o lan", "vòng bi", "vong bi",
             "nhiệt luyện", "nhiet luyen", "kim loại", "kim loai",
+            "dụng cụ cắt", "dung cu cat", "kho vật tư", "kho vat tu",
+            "kho phôi", "kho phoi", "dụng cụ", "dung cu",
+            "gia công", "gia cong", "gia công cơ khí", "gia cong co khi",
+            "phay", "tiện", "tien", "khoan", "bào", "bao", "mài", "mai",
+            "phôi", "phoi", "phôi liệu", "phoi lieu",
+            "vật liệu", "vat lieu", "vật tư", "vat tu",
+            "chế tạo máy", "che tao may", "chế tạo", "che tao",
+            "dung sai", "lắp ghép", "lap ghep", "đồ gá", "do ga",
+            "băng tải", "bang tai", "biến tần", "bien tan",
         )
         return any(cue in normalized for cue in tech_cues)
 
@@ -7530,6 +7539,7 @@ class AdmissionAssistant:
         )
 
         # Bất biến D7(b) v1.2: is_cloud_allowed là chốt chặn bảo mật duy nhất
+        user_forced_local = bool(force_provider == "local")
         cloud_permitted = self.is_cloud_allowed(resolved_question, scope_decision=scope_decision)
         routing_override = force_provider
         if routing_override is None:
@@ -7719,71 +7729,82 @@ class AdmissionAssistant:
                 print(f"[LLM Router] DeepSeek lỗi ({exc}); fallback về Qwen local.")
                 self.last_provider = "local_fallback"
 
-        if use_domain_knowledge:
-            _fallback_domain = (
-                None
-                if getattr(resolution, "is_follow_up", False) or major_advice_followup or technical_safety_followup or self_reference_followup
-                else getattr(scope_decision, "matched_domain", None)
-            )
-            # ponytail: local fallback giữ cùng bộ lọc an toàn như
-            # _deepseek_messages; chỉ bỏ history khi current_domain set,
-            # không overlap nội dung VÀ không cho phép mượn ngữ cảnh.
-            prior_assistant_local = None
-            if state is not None and getattr(state, "domain_history", None):
-                for entry in reversed(state.domain_history):
-                    role, content = self._history_entry_role_content(entry)
-                    if role == "assistant" and content:
-                        prior_assistant_local = content
-                        break
-            clarification_follow_up_local = bool(
-                prior_assistant_local
-                and self._looks_like_clarification_question(prior_assistant_local)
-            )
-            if (
-                _fallback_domain is not None
-                and not clarification_follow_up_local
-                and not self._has_content_overlap_with_last_assistant(question, state)
-                and not self._allows_context_borrow(question, state)
-            ):
-                domain_messages = []
-            else:
-                domain_messages = self._verified_domain_history(
-                    state, current_domain=_fallback_domain
-                )
-            local_question = resolved_question
-            previous_assistant = ""
-            for message in reversed(domain_messages):
-                if message.get("role") == "assistant" and message.get("content"):
-                    previous_assistant = message["content"]
-                    break
-            if previous_assistant:
-                local_question = (
-                    "Lời Adam vừa nói: "
-                    + previous_assistant
-                    + "\nCâu hỏi hiện tại: "
-                    + resolved_question
-                )
-            chunks = self.mechanical_generation_chain.stream(
-                {
-                    "question": local_question,
-                }
-            )
-        else:
-            chunks = self.local_generation_chain.stream(
-                self._generation_inputs(resolved_question, context_str)
-            )
         try:
+            if use_domain_knowledge:
+                _fallback_domain = (
+                    None
+                    if getattr(resolution, "is_follow_up", False) or major_advice_followup or technical_safety_followup or self_reference_followup
+                    else getattr(scope_decision, "matched_domain", None)
+                )
+                prior_assistant_local = None
+                if state is not None and getattr(state, "domain_history", None):
+                    for entry in reversed(state.domain_history):
+                        role, content = self._history_entry_role_content(entry)
+                        if role == "assistant" and content:
+                            prior_assistant_local = content
+                            break
+                clarification_follow_up_local = bool(
+                    prior_assistant_local
+                    and self._looks_like_clarification_question(prior_assistant_local)
+                )
+                if (
+                    _fallback_domain is not None
+                    and not clarification_follow_up_local
+                    and not self._has_content_overlap_with_last_assistant(question, state)
+                    and not self._allows_context_borrow(question, state)
+                ):
+                    domain_messages = []
+                else:
+                    domain_messages = self._verified_domain_history(
+                        state, current_domain=_fallback_domain
+                    )
+                local_question = resolved_question
+                previous_assistant = ""
+                for message in reversed(domain_messages):
+                    if message.get("role") == "assistant" and message.get("content"):
+                        previous_assistant = message["content"]
+                        break
+                if previous_assistant:
+                    local_question = (
+                        "Lời Adam vừa nói: "
+                        + previous_assistant
+                        + "\nCâu hỏi hiện tại: "
+                        + resolved_question
+                    )
+                chunks = self.mechanical_generation_chain.stream(
+                    {
+                        "question": local_question,
+                    }
+                )
+            else:
+                chunks = self.local_generation_chain.stream(
+                    self._generation_inputs(resolved_question, context_str)
+                )
             response = "".join(chunk for chunk in chunks if chunk).strip()
         except LocalAnswerTruncatedError:
             _truncated_msg = "Adam chưa hoàn tất câu trả lời. Bạn hãy chia câu hỏi thành từng ý ngắn để Adam trả lời đầy đủ nhé."
+            _has_major_entity = any(m in normalize_text(resolved_question) for m in self._get_db_majors() if m and len(m) >= 4)
+            _edu_cues = (
+                "dao tao", "cap bang", "bang cap", "bang ky su", "nam dai hoc", "may nam",
+                "tuyen sinh", "diem chuan", "chuong trinh", "hoc gi", "khoa co", "sinh vien",
+                "tot nghiep", "mon hoc", "hoc phi", "chi tieu", "nganh nao", "chon nganh", "mon chuyen nganh"
+            )
+            _is_internal_confidential = bool(
+                requires_verified_internal_source(resolved_question)
+                or _is_iuh_curriculum_query(resolved_question)
+                or (_has_major_entity and any(c in normalize_text(resolved_question) for c in _edu_cues))
+                or any(r in normalize_text(resolved_question) for r in self._get_db_rooms() if r and len(r) >= 4)
+                or any(s in normalize_text(resolved_question) for s in self._get_db_staff() if s and len(s) >= 4)
+                or self._history_contains_internal_data(state)
+            )
             _can_rescue_on_cloud = bool(
                 cloud_permitted
-                and routing_override != "local"
+                and not _is_internal_confidential
+                and not user_forced_local
                 and self.last_provider != "local_fallback"
                 and getattr(self, "deepseek", None) is not None
                 and self.deepseek.available
                 and getattr(self.model_router, "mode", "local_first") != "local_only"
-                and not self._history_contains_internal_data(state)
             )
             if _can_rescue_on_cloud:
                 try:
@@ -7792,10 +7813,11 @@ class AdmissionAssistant:
                         "(Lưu ý: Tóm tắt câu trả lời hoàn chỉnh chỉ trong 1 đến 2 câu ngắn gọn, "
                         "tối đa 35 từ, chọn 3-4 ý tiêu biểu nhất, không liệt kê số thứ tự.)"
                     )
+                    _rescue_ctx = context_str if (cloud_permitted and not _is_internal_confidential) else ""
                     rescue_messages = self._deepseek_messages(
                         rescue_question,
-                        context_str,
-                        use_domain_knowledge=use_domain_knowledge,
+                        _rescue_ctx,
+                        use_domain_knowledge=use_domain_knowledge or not _is_internal_confidential,
                         state=state if not self._history_contains_internal_data(state) else None,
                         topic_recall_after_refusal=topic_recall_after_refusal,
                         current_domain=None,
@@ -7805,8 +7827,8 @@ class AdmissionAssistant:
                         rescue_resp = self._safe_accumulator_answer(resolved_question, rescue_raw)
                         rescue_guard = self.output_guard.validate(
                             rescue_resp,
-                            context_str,
-                            allow_domain_knowledge=use_domain_knowledge,
+                            _rescue_ctx,
+                            allow_domain_knowledge=True,
                         )
                         lang_check = validate_vietnamese_text(rescue_resp)
                         print(
@@ -7815,7 +7837,7 @@ class AdmissionAssistant:
                         )
                         if rescue_guard.allowed and lang_check.allowed:
                             self.last_provider = "deepseek_truncation_rescue"
-                            if use_domain_knowledge or remember_major_context:
+                            if use_domain_knowledge or remember_major_context or not _is_internal_confidential:
                                 self._remember_domain_exchange(
                                     state, resolved_question, rescue_resp
                                 )
