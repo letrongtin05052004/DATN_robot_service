@@ -46,6 +46,8 @@ def record_reference_video(
 
     start_time = time.monotonic()
     frame_count = 0
+    time_source: Optional[str] = None
+    base_sensor_ts: Optional[float] = None
     try:
         while True:
             elapsed = time.monotonic() - start_time
@@ -61,10 +63,17 @@ def record_reference_video(
             frame_count += 1
 
             if meta_file is not None and isinstance(metadata, dict):
-                # Prefer exact hardware sensor capture timestamp when available from Picamera2
-                sensor_ts = metadata.get("SensorTimestamp")
-                if sensor_ts is not None and isinstance(sensor_ts, (int, float)):
-                    frame_ts = round(float(sensor_ts) / 1e9, 6)
+                # Lock onto a single uniform clock source for the entire recording session
+                raw_sensor_ts = metadata.get("SensorTimestamp")
+                if time_source is None:
+                    if raw_sensor_ts is not None and isinstance(raw_sensor_ts, (int, float)):
+                        time_source = "sensor"
+                        base_sensor_ts = float(raw_sensor_ts)
+                    else:
+                        time_source = "wall"
+
+                if time_source == "sensor" and raw_sensor_ts is not None and base_sensor_ts is not None:
+                    frame_ts = round((float(raw_sensor_ts) - base_sensor_ts) / 1e9, 6)
                 else:
                     frame_ts = round(t_captured, 6)
 

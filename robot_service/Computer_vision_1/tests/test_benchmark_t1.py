@@ -152,3 +152,38 @@ def test_evaluate_sface_verification_directory_prealigned(tmp_path):
     assert "n_impostor" in report
     assert report["n_genuine"] > 0
     assert report["n_impostor"] > 0
+
+
+def test_evaluate_sface_verification_directory_production_mediapipe_real_face(tmp_path):
+    import shutil
+
+    ident_dir = tmp_path / "sface_real_dataset"
+    p1 = ident_dir / "person_a"
+    p1.mkdir(parents=True)
+    p2 = ident_dir / "person_b"
+    p2.mkdir(parents=True)
+
+    real_img_src = Path("robot_service/Computer_vision_1/.venv/lib/python3.12/site-packages/matplotlib/mpl-data/sample_data/grace_hopper.jpg")
+    if not real_img_src.exists():
+        pytest.skip("Reference face image grace_hopper.jpg not present in venv.")
+
+    # Person A: 2 images of same person (original + horizontally mirrored)
+    shutil.copy(str(real_img_src), str(p1 / "img1.jpg"))
+    img_bgr = cv2.imread(str(real_img_src))
+    cv2.imwrite(str(p1 / "img2.jpg"), cv2.flip(img_bgr, 1))
+
+    # Person B: darker variant
+    cv2.imwrite(str(p2 / "img1.jpg"), (img_bgr * 0.8).astype(np.uint8))
+
+    report = evaluate_sface_verification_directory(
+        dataset_dir=ident_dir,
+        max_images_per_person=2,
+        alignment_mode="production_mediapipe",
+    )
+
+    assert report["alignment_mode"] == "production_mediapipe"
+    assert report["n_images_evaluated"] == 3
+    assert report["n_images_skipped"] == 0
+    assert report["n_genuine"] == 1
+    assert report["n_impostor"] == 2
+    assert "best_threshold_empirical" in report

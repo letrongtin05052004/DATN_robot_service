@@ -411,16 +411,16 @@ class PiCameraStream(FrameSource):
                 print(f"Error reading frame from Picamera2: {exc}")
                 return False, None, {"npu_active": self.npu_active, "post_process_results": []}
 
-            return (
-                True,
-                frame,
-                {
-                    "npu_active": self.npu_active,
-                    "post_process_results": detections,
-                    "cnn_kpi_ms": cnn_kpi_ms,
-                    "raw_has_tensor": "CnnOutputTensor" in raw_meta,
-                },
-            )
+            meta_out = {
+                "npu_active": self.npu_active,
+                "post_process_results": detections,
+                "cnn_kpi_ms": cnn_kpi_ms,
+                "raw_has_tensor": "CnnOutputTensor" in raw_meta,
+            }
+            if "SensorTimestamp" in raw_meta:
+                meta_out["SensorTimestamp"] = raw_meta["SensorTimestamp"]
+
+            return True, frame, meta_out
 
         if self.cap is not None:
             try:

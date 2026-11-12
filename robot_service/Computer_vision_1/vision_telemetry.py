@@ -149,7 +149,7 @@ _LAST_PROC_STAT: Optional[tuple[float, float, float, float]] = None
 def _read_proc_cpu_percent() -> tuple[float, float]:
     """Read (cpu_system_percent, cpu_process_percent) directly from Linux kernel /proc."""
     global _LAST_PROC_STAT
-    now = time.time()
+    now = time.monotonic()
     try:
         stat_parts = Path("/proc/self/stat").read_text().split()
         utime = float(stat_parts[13])
@@ -294,12 +294,16 @@ class HardwareSamplerThread(threading.Thread):
     def __init__(self, interval_s: float = 1.0):
         super().__init__(daemon=True)
         self.interval_s = float(interval_s)
+        self._stop_event = threading.Event()
         self.running = threading.Event()
         self.samples: list[dict] = []
         self._lock = threading.Lock()
         self._proc = psutil.Process() if _HAS_PSUTIL and psutil is not None else None
 
     def run(self):
+        if self._stop_event.is_set():
+            return
+
         # Prime once so the initial 0.0 measurement is discarded
         if self._proc is not None:
             try:
@@ -309,15 +313,16 @@ class HardwareSamplerThread(threading.Thread):
         get_hardware_telemetry(proc=self._proc, prime_only=True)
 
         self.running.set()
-        while self.running.is_set():
+        while not self._stop_event.is_set():
             time.sleep(self.interval_s)
-            if not self.running.is_set():
+            if self._stop_event.is_set():
                 break
             sample = get_hardware_telemetry(proc=self._proc)
             with self._lock:
                 self.samples.append(sample)
 
     def stop(self, timeout: float = 2.0) -> list[dict]:
+        self._stop_event.set()
         self.running.clear()
         if self.is_alive():
             self.join(timeout=timeout)

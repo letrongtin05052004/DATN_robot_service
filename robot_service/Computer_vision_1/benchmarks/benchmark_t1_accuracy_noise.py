@@ -227,7 +227,7 @@ def evaluate_sface_verification_directory(
     """Evaluate SFace verification ROC curve using exact production pipeline (MediaPipe landmarks + alignCrop + quality gate).
 
     Supported alignment_modes:
-      - 'production_mediapipe': Runs MediaPipe Landmarker, extracts landmarks, runs FaceIdentity.feature with alignCrop.
+      - 'production_mediapipe': Runs MediaPipe Landmarker in static IMAGE mode, picks largest primary face, runs FaceIdentity.feature with alignCrop.
       - 'prealigned_112x112': For pre-aligned datasets strictly matching 112x112 resolution. Rejects non-112x112 images.
     """
     d_path = Path(dataset_dir)
@@ -240,11 +240,18 @@ def evaluate_sface_verification_directory(
     if face_id_module.recognizer is None:
         raise RuntimeError("SFace recognizer model could not be loaded.")
 
-    tracker = None
+    static_landmarker = None
     if alignment_mode == "production_mediapipe":
-        tracker = runtime.MediaPipeFaceTracker(
-            model_path=runtime.MEDIAPIPE_MODEL, output_face_blendshapes=False
+        # Static IMAGE mode ensures completely independent per-image inference without cross-image ROI tracking drift
+        base_options = mp.tasks.BaseOptions(model_asset_path=str(runtime.MEDIAPIPE_MODEL))
+        options = mp.tasks.vision.FaceLandmarkerOptions(
+            base_options=base_options,
+            running_mode=mp.tasks.vision.RunningMode.IMAGE,
+            num_faces=runtime.MAX_TRACKED_FACES,
+            min_face_detection_confidence=0.5,
+            min_face_presence_confidence=0.5,
         )
+        static_landmarker = mp.tasks.vision.FaceLandmarker.create_from_options(options)
 
     person_dirs = sorted([p for p in d_path.iterdir() if p.is_dir()])
     person_features: dict[str, list[np.ndarray]] = {}
@@ -256,6 +263,7 @@ def evaluate_sface_verification_directory(
         "no_face_detected": 0,
         "low_quality": 0,
         "invalid_resolution": 0,
+        "extraction_error": 0,
     }
 
     try:
@@ -271,11 +279,10 @@ def evaluate_sface_verification_directory(
                     continue
 
                 feat_vector = None
-                if alignment_mode == "production_mediapipe" and tracker is not None:
-                    # Run MediaPipe face detection to get exact landmarks and quality metrics
+                if alignment_mode == "production_mediapipe" and static_landmarker is not None:
                     rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
                     mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
-                    det_result = tracker.landmarker.detect_for_video(mp_img, timestamp_ms=int(total_evaluated * 33))
+                    det_result = static_landmarker.detect(mp_img)
 
                     if not det_result.face_landmarks:
                         total_skipped += 1
@@ -283,23 +290,49 @@ def evaluate_sface_verification_directory(
                         continue
 
                     h, w = img.shape[:2]
-                    landmarks = det_result.face_landmarks[0]
-                    xs = np.array([pt.x * w for pt in landmarks])
-                    ys = np.array([pt.y * h for pt in landmarks])
-                    box = tracker._box_from_corners(
-                        max(0.0, float(xs.min())), max(0.0, float(ys.min())),
-                        min(w - 1.0, float(xs.max())), min(h - 1.0, float(ys.max()))
-                    )
-                    eye_r = tracker._point(landmarks, tracker.RIGHT_EYE, w, h)
-                    eye_l = tracker._point(landmarks, tracker.LEFT_EYE, w, h)
-                    quality, metrics = tracker._quality(img, box, box, landmarks, eye_r, eye_l, w, h)
+                    # Select largest primary face to prevent false identity swaps on multi-person images
+                    best_landmarks = None
+                    best_area = -1.0
+                    best_box = (0, 0, 1, 1)
 
-                    feat_vector = face_id_module.feature(
-                        frame=img,
-                        landmarks=landmarks,
-                        box=box,
-                        quality=quality if metrics["pose"] >= 0.65 else 0.0,
-                    )
+                    for candidate_landmarks in det_result.face_landmarks:
+                        xs = np.array([pt.x * w for pt in candidate_landmarks])
+                        ys = np.array([pt.y * h for pt in candidate_landmarks])
+                        x1 = max(0.0, float(xs.min()))
+                        y1 = max(0.0, float(ys.min()))
+                        x2 = min(w - 1.0, float(xs.max()))
+                        y2 = min(h - 1.0, float(ys.max()))
+                        area = max(0.0, x2 - x1) * max(0.0, y2 - y1)
+                        if area > best_area:
+                            best_area = area
+                            best_landmarks = candidate_landmarks
+                            best_box = (
+                                int(round(x1)),
+                                int(round(y1)),
+                                max(1, int(round(x2)) - int(round(x1))),
+                                max(1, int(round(y2)) - int(round(y1))),
+                            )
+
+                    if best_landmarks is None:
+                        total_skipped += 1
+                        skipped_reasons["no_face_detected"] += 1
+                        continue
+
+                    eye_r = runtime.MediaPipeFaceTracker._point(best_landmarks, runtime.MediaPipeFaceTracker.RIGHT_EYE, w, h)
+                    eye_l = runtime.MediaPipeFaceTracker._point(best_landmarks, runtime.MediaPipeFaceTracker.LEFT_EYE, w, h)
+                    quality, metrics = runtime.MediaPipeFaceTracker._quality(img, best_box, best_box, best_landmarks, eye_r, eye_l, w, h)
+
+                    try:
+                        feat_vector = face_id_module.feature(
+                            frame=img,
+                            landmarks=best_landmarks,
+                            box=best_box,
+                            quality=quality if metrics["pose"] >= 0.65 else 0.0,
+                        )
+                    except Exception:
+                        feat_vector = None
+                        skipped_reasons["extraction_error"] += 1
+
                     if feat_vector is None:
                         total_skipped += 1
                         skipped_reasons["low_quality"] += 1
@@ -314,7 +347,7 @@ def evaluate_sface_verification_directory(
                         feat_vector = face_id_module.recognizer.feature(img).ravel()
                     except Exception:
                         total_skipped += 1
-                        skipped_reasons["low_quality"] += 1
+                        skipped_reasons["extraction_error"] += 1
                         continue
                 else:
                     raise ValueError(f"Unknown alignment_mode: {alignment_mode}")
@@ -327,8 +360,8 @@ def evaluate_sface_verification_directory(
             if features:
                 person_features[p_dir.name] = features
     finally:
-        if tracker is not None:
-            tracker.close()
+        if static_landmarker is not None:
+            static_landmarker.close()
 
     # Generate genuine and impostor similarity pairs
     similarities: list[float] = []
