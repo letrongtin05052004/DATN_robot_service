@@ -21,21 +21,9 @@ class FrameSource(ABC):
     """Abstract base class for all frame acquisition sources."""
 
     def __init__(self, width: int = 640, height: int = 480):
-        self._width = int(width)
-        self._height = int(height)
-        self._npu_active = False
-
-    @property
-    def width(self) -> int:
-        return self._width
-
-    @property
-    def height(self) -> int:
-        return self._height
-
-    @property
-    def npu_active(self) -> bool:
-        return self._npu_active
+        self.width = int(width)
+        self.height = int(height)
+        self.npu_active = False
 
     @abstractmethod
     def read_with_metadata(self) -> tuple[bool, Optional[np.ndarray], dict]:
@@ -112,9 +100,9 @@ class ReplayFrameSource(FrameSource):
                 or r.get("cnn_kpi_ms") is not None
                 for r in self.metadata_records
             )
-            self._npu_active = has_npu
+            self.npu_active = has_npu
         else:
-            self._npu_active = False
+            self.npu_active = False
 
     def _load_metadata(self, path: Path) -> None:
         raw_text = path.read_text(encoding="utf-8").strip()
@@ -142,7 +130,7 @@ class ReplayFrameSource(FrameSource):
 
     def read_with_metadata(self) -> tuple[bool, Optional[np.ndarray], dict]:
         if self.cap is None or not self.cap.isOpened():
-            return False, None, {"npu_active": self._npu_active, "post_process_results": [], "frame_index": -1}
+            return False, None, {"npu_active": self.npu_active, "post_process_results": [], "frame_index": -1}
 
         # Real-time throttling if requested
         if self.realtime_mode:
@@ -161,9 +149,9 @@ class ReplayFrameSource(FrameSource):
                 self.current_frame_index = 0
                 ok, frame = self.cap.read()
                 if not ok or frame is None:
-                    return False, None, {"npu_active": self._npu_active, "post_process_results": [], "frame_index": -1}
+                    return False, None, {"npu_active": self.npu_active, "post_process_results": [], "frame_index": -1}
             else:
-                return False, None, {"npu_active": self._npu_active, "post_process_results": [], "frame_index": -1}
+                return False, None, {"npu_active": self.npu_active, "post_process_results": [], "frame_index": -1}
 
         frame_idx = self.current_frame_index
         self.current_frame_index += 1
@@ -177,7 +165,7 @@ class ReplayFrameSource(FrameSource):
             meta_dict = dict(self.metadata_records[wrapped_idx])
 
         # Ensure required keys exist
-        meta_dict.setdefault("npu_active", self._npu_active)
+        meta_dict.setdefault("npu_active", self.npu_active)
         meta_dict.setdefault("post_process_results", [])
         meta_dict.setdefault("cnn_kpi_ms", None)
         meta_dict.setdefault("raw_has_tensor", "post_process_results" in meta_dict)
@@ -192,3 +180,11 @@ class ReplayFrameSource(FrameSource):
             except Exception:
                 pass
             self.cap = None
+
+
+def __getattr__(name: str):
+    if name == "LiveCameraSource":
+        import emotion_detection
+        return emotion_detection.PiCameraStream
+    raise AttributeError(f"module '{__name__}' has no attribute '{name}'")
+

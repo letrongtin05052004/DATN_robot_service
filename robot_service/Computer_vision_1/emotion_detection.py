@@ -24,6 +24,8 @@ import paho.mqtt.client as mqtt
 
 from gaze_tracking import FaceTargetSelector, GazeSignalProcessor
 from face_identity import FaceIdentity
+from frame_source import FrameSource
+from vision_telemetry import LatencyBreakdown, VisionTelemetryRecorder
 from imx500_gating import (
     GatingDecision,
     IMX500GatingController,
@@ -281,12 +283,11 @@ def decode_imx500_detections(
     return detections
 
 
-class PiCameraStream:
+class PiCameraStream(FrameSource):
     """Keep the project's optimized Picamera2 -> GStreamer -> webcam order."""
 
     def __init__(self, width: int = FRAME_WIDTH, height: int = FRAME_HEIGHT):
-        self.width = width
-        self.height = height
+        super().__init__(width=width, height=height)
         self.picam2 = None
         self.cap = None
         self.use_picam2 = False
@@ -458,6 +459,9 @@ class PiCameraStream:
         self.npu_active = False
 
 
+LiveCameraSource = PiCameraStream
+
+
 class MediaPipeFaceTracker:
     """Detect multiple faces, retain one stable target and align it for FER."""
 
@@ -483,6 +487,8 @@ class MediaPipeFaceTracker:
         self.last_timestamp_ms = -1
         self.target_selector = FaceTargetSelector()
         self.identity = FaceIdentity()
+        self.last_landmark_us: float = 0.0
+        self.last_sface_us: float = 0.0
 
     @staticmethod
     def _point(landmarks, indices, width, height):
@@ -497,9 +503,14 @@ class MediaPipeFaceTracker:
         self.last_timestamp_ms = timestamp_ms
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         image = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
+
+        t_lm_0 = time.perf_counter_ns()
         result = self.landmarker.detect_for_video(image, timestamp_ms)
+        self.last_landmark_us = (time.perf_counter_ns() - t_lm_0) / 1000.0
+
         if not result.face_landmarks:
             self.target_selector.reset()
+            self.last_sface_us = 0.0
             return None
 
         height, width = frame.shape[:2]
@@ -514,6 +525,7 @@ class MediaPipeFaceTracker:
                 min(height - 1.0, float(candidate_ys.max())),
             ))
 
+        t_sf_0 = time.perf_counter_ns()
         features = []
         for candidate_landmarks, candidate_box in zip(result.face_landmarks, candidate_boxes):
             eye_r = self._point(candidate_landmarks, self.RIGHT_EYE, width, height)
@@ -525,6 +537,7 @@ class MediaPipeFaceTracker:
                 quality if metrics["pose"] >= 0.65 else 0.0,
             ))
         identity_status, face_ids = self.identity.identify(features, timestamp_ms / 1000.0)
+        self.last_sface_us = (time.perf_counter_ns() - t_sf_0) / 1000.0
 
         # speaker_x is deliberately optional. A future microphone-array module
         # can pass its normalized direction here without changing selection rules.
@@ -1008,13 +1021,19 @@ def process_vision_step(
     state: Optional[VisionRuntimeState] = None,
     idle_mqtt_interval: float = VISION_IDLE_MQTT_INTERVAL,
     person_box_max_hz: float = 10.0,
+    telemetry_recorder: Optional[VisionTelemetryRecorder] = None,
+    frame_index: int = 0,
+    frame_duration_s: float = 0.0,
 ) -> dict:
     """Execute one gated vision pipeline step (NPU gate -> optional MediaPipe + FER)."""
+    t_step_start = time.perf_counter_ns()
     if state is None:
         state = VisionRuntimeState()
 
     state.npu_frame_count += 1
+    t_gate_0 = time.perf_counter_ns()
     decision = gating.evaluate(metadata, now)
+    t_gating_us = (time.perf_counter_ns() - t_gate_0) / 1000.0
 
     person_box_interval = 1.0 / max(0.1, float(person_box_max_hz))
     if (
@@ -1055,16 +1074,47 @@ def process_vision_step(
         else:
             payload = None
 
+        t_total_us = (time.perf_counter_ns() - t_step_start) / 1000.0
+        telemetry = LatencyBreakdown(
+            t_gating_us=t_gating_us,
+            t_landmark_us=0.0,
+            t_sface_us=0.0,
+            t_fer_us=0.0,
+            t_fusion_us=0.0,
+            t_gaze_us=0.0,
+            t_gesture_us=0.0,
+            t_mqtt_us=0.0,
+            t_total_us=t_total_us,
+            frame_index=frame_index,
+            is_active=False,
+            face_detected=False,
+            timestamp_ns=t_step_start,
+            frame_duration_s=frame_duration_s,
+        )
+        if telemetry_recorder is not None:
+            telemetry_recorder.record_step(telemetry)
+
         return {
             "gated_idle": True,
             "should_publish_detection": should_publish_detection,
             "payload": payload,
             "person_box_payload": person_box_payload,
             "decision": decision,
+            "telemetry": telemetry,
         }
 
     state.frame_count += 1
+    t_tr_0 = time.perf_counter_ns()
     tracked = tracker.track(frame, int(now * 1000))
+    t_tr_elapsed_us = (time.perf_counter_ns() - t_tr_0) / 1000.0
+    t_landmark_us = float(getattr(tracker, "last_landmark_us", t_tr_elapsed_us))
+    t_sface_us = float(getattr(tracker, "last_sface_us", 0.0))
+
+    t_fer_us = 0.0
+    t_fusion_us = 0.0
+    t_gaze_us = 0.0
+    t_gesture_us = 0.0
+    face_detected = False
 
     if tracked is None:
         payload = empty_payload()
@@ -1081,6 +1131,7 @@ def process_vision_step(
         else:
             state.last_face_seen = False
     else:
+        face_detected = True
         box, aligned_frame, aligned_box, face_quality, quality_metrics, extras = tracked
         x, y, w, h = box
         should_run_cnn = (not state.last_face_seen) or (
@@ -1091,13 +1142,16 @@ def process_vision_step(
         if should_run_cnn and face_quality >= FACE_QUALITY_THRESHOLD:
             # Supplying MediaPipe's rectangle bypasses FER's Haar detector while
             # retaining FER's exact crop/gray/resize/normalize/CNN pipeline.
+            t_fer_0 = time.perf_counter_ns()
             probabilities, tta_used = classify_with_adaptive_tta(
                 fer_detector, aligned_frame, aligned_box
             )
+            t_fer_us = (time.perf_counter_ns() - t_fer_0) / 1000.0
             if probabilities:
                 state.blendshape_probabilities = None
                 state.fusion_applied = False
                 if fusion is not None:
+                    t_fu_0 = time.perf_counter_ns()
                     (
                         probabilities,
                         state.blendshape_probabilities,
@@ -1108,6 +1162,7 @@ def process_vision_step(
                         quality_metrics.get("pose", 1.0),
                         face_quality,
                     )
+                    t_fusion_us = (time.perf_counter_ns() - t_fu_0) / 1000.0
                 state.raw_probabilities = probabilities
                 state.raw_emotion = max(
                     state.raw_probabilities, key=state.raw_probabilities.get
@@ -1136,7 +1191,9 @@ def process_vision_step(
         raw_face_y = np.clip(
             ((y + h / 2) - frame_height / 2) / (frame_height / 2), -1.0, 1.0
         )
+        t_gz_0 = time.perf_counter_ns()
         gaze = gaze_processor.update(float(raw_face_x), float(raw_face_y), now)
+        t_gaze_us = (time.perf_counter_ns() - t_gz_0) / 1000.0
         payload = {
             "face_detected": True,
             "face_x": round(gaze.x, 4),
@@ -1203,11 +1260,13 @@ def process_vision_step(
         }
 
         # Gesture detection from blendshapes
+        t_gt_0 = time.perf_counter_ns()
         gesture_events = (
             gesture_detector.update(extras["blendshapes"], now)
             if gesture_detector is not None
             else []
         )
+        t_gesture_us = (time.perf_counter_ns() - t_gt_0) / 1000.0
         if gesture_events:
             latest_event = gesture_events[-1]
             payload["gesture"] = latest_event.gesture.name.lower()
@@ -1238,16 +1297,40 @@ def process_vision_step(
                 2,
             )
 
+    t_total_us = (time.perf_counter_ns() - t_step_start) / 1000.0
+    telemetry = LatencyBreakdown(
+        t_gating_us=t_gating_us,
+        t_landmark_us=t_landmark_us,
+        t_sface_us=t_sface_us,
+        t_fer_us=t_fer_us,
+        t_fusion_us=t_fusion_us,
+        t_gaze_us=t_gaze_us,
+        t_gesture_us=t_gesture_us,
+        t_mqtt_us=0.0,
+        t_total_us=t_total_us,
+        frame_index=frame_index,
+        is_active=True,
+        face_detected=face_detected,
+        timestamp_ns=t_step_start,
+        frame_duration_s=frame_duration_s,
+    )
+    if telemetry_recorder is not None:
+        telemetry_recorder.record_step(telemetry)
+
     return {
         "gated_idle": False,
         "should_publish_detection": True,
         "payload": payload,
         "person_box_payload": person_box_payload,
         "decision": decision,
+        "telemetry": telemetry,
     }
 
 
-def run():
+def run(
+    camera: Optional[FrameSource] = None,
+    telemetry_recorder: Optional[VisionTelemetryRecorder] = None,
+):
     # Keep the existing FER CNN and all preprocessing inside detect_emotions().
     fer_detector = FER(
         cascade_file=str(BASE_DIR / "haarcascade_frontalface_default.xml"),
@@ -1280,11 +1363,11 @@ def run():
     from gesture_detector import GestureDetector
     gesture_detector = GestureDetector()
 
-    camera = None
     client = None
     mqtt_connected = False
     try:
-        camera = PiCameraStream()
+        if camera is None:
+            camera = PiCameraStream()
         gating = IMX500GatingController(
             frame_size=(FRAME_WIDTH, FRAME_HEIGHT),
             min_confidence=VISION_GATING_MIN_CONF,
@@ -1328,6 +1411,8 @@ def run():
                 state=state,
                 idle_mqtt_interval=VISION_IDLE_MQTT_INTERVAL,
                 person_box_max_hz=VISION_PERSON_BOX_MAX_HZ,
+                telemetry_recorder=telemetry_recorder,
+                frame_index=state.npu_frame_count - 1,
             )
             decision = step["decision"]
 

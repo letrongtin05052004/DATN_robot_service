@@ -562,3 +562,41 @@ def test_active_gate_preserves_tta_fusion_and_resets_gesture_when_face_lost_in_h
     assert tracker.target_selector.reset_calls == 1
     assert gesture_detector.last_seq == 0
 
+
+def test_process_vision_step_records_microsecond_telemetry():
+    from vision_telemetry import VisionTelemetryRecorder
+
+    frame = np.zeros((480, 640, 3), dtype=np.uint8)
+    gating = IMX500GatingController(frame_size=(640, 480), npu_active=False)
+    tracker = _FakeTracker(tracked_result=None)
+    fer = _FakeFER()
+    smoother = emotion_detection.EmotionSmoother()
+    gaze_processor = GazeSignalProcessor()
+    gesture_detector = GestureDetector()
+    state = emotion_detection.VisionRuntimeState()
+    recorder = VisionTelemetryRecorder()
+
+    step = emotion_detection.process_vision_step(
+        frame=frame,
+        metadata={"npu_active": False, "post_process_results": []},
+        now=1.0,
+        gating=gating,
+        tracker=tracker,
+        fer_detector=fer,
+        fusion=None,
+        smoother=smoother,
+        gaze_processor=gaze_processor,
+        gesture_detector=gesture_detector,
+        state=state,
+        telemetry_recorder=recorder,
+        frame_index=42,
+    )
+
+    assert "telemetry" in step
+    telemetry = step["telemetry"]
+    assert telemetry.frame_index == 42
+    assert telemetry.t_total_us > 0.0
+    assert telemetry.t_gating_us >= 0.0
+    assert len(recorder.records) == 1
+    assert recorder.records[0] == telemetry
+
