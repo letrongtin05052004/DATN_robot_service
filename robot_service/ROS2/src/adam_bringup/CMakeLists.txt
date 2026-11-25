@@ -41,6 +41,10 @@ if(BUILD_TESTING)
     NAME test_contract_and_benchmark
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/test_contract_and_benchmark.py"
   )
+  add_test(
+    NAME test_adam_spine_bridge
+    COMMAND ${Python3_EXECUTABLE} -m pytest "${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/test_adam_spine_bridge.py" -v
+  )
 endif()
 
 ament_package()

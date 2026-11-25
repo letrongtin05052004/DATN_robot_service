@@ -53,7 +53,6 @@ static void watchdog(void*) {
 }
 static bool enqueue(const char *line,bool telemetry=false) {
     unsigned next=(tx_tail+1)%8;
-    // Reserve two slots for command ACKs; telemetry is expendable, never mixed.
     unsigned used=(tx_tail+8-tx_head)%8;
     if(next==tx_head || (telemetry&&used>=4)){tx_dropped++;return false;}
     size_t n=strlen(line);
@@ -65,7 +64,6 @@ static void pump_tx() {
     if(tx_head==tx_tail)return;
     int available=Serial.availableForWrite();if(available<=0)return;
     size_t n=min((size_t)available,(size_t)(tx_len[tx_head]-tx_offset));
-    if(n>64)n=64;
     size_t wrote=Serial.write((uint8_t*)tx[tx_head]+tx_offset,n);
     tx_offset+=wrote;
     if(tx_offset==tx_len[tx_head]){tx_offset=0;tx_head=(tx_head+1)%8;}

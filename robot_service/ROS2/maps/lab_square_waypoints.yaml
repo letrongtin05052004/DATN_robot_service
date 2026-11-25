@@ -1,0 +1,39 @@
+schema_version: 2
+frame_id: map
+map_id: lab_square_map
+units:
+  position: m
+  yaw: rad
+source_map: /home/tinle/DATN/robot_service/ROS2/maps/lab_square_map.yaml
+source_map_sha256: e3e32c4c522be1ad1041d183bb3a693d585683f3e5f365f21687240bce7a72e2
+waypoints:
+  home:
+    name: Trạm xuất phát Homing
+    pose:
+    - 0.0
+    - 0.0
+    - 0.0
+    clearance_m: 0.674
+    amcl_cov:
+    - 0.0
+    - 0.0
+  diem_1:
+    name: Trạm Lab 1 (X00.01A)
+    pose:
+    - 0.1923
+    - -3.7304
+    - -0.0061
+    clearance_m: 0.981
+    amcl_cov:
+    - 0.00085
+    - 0.0003
+  diem_2:
+    name: Trạm Lab 2 (X00.02A)
+    pose:
+    - 2.1232
+    - -3.2122
+    - 1.5828
+    clearance_m: 1.444
+    amcl_cov:
+    - 0.00081
+    - 0.00214

@@ -6,6 +6,9 @@
   <xacro:arg name="sim_wheel_radius" default="0.050"/>
   <xacro:arg name="sim_fused_odometry" default="false"/>
   <xacro:arg name="use_ros2_control" default="false"/>
+  <xacro:arg name="lidar_x" default="0.125"/>
+  <xacro:arg name="lidar_y" default="0.000"/>
+  <xacro:arg name="lidar_yaw" default="0.000"/>
 
   <!-- Include sub-files -->
   <xacro:include filename="$(find adam_description)/urdf/materials.xacro"/>
@@ -21,8 +24,8 @@
   <xacro:property name="ground_clearance" value="0.050"/>  <!-- Axle height above ground -->
 
   <!-- Lidar Properties (RPLidar A1M8) -->
-  <xacro:property name="lidar_offset_x" value="0.125"/>    <!-- 125mm forward of drive axle -->
-  <xacro:property name="lidar_offset_y" value="0.000"/>    <!-- Centered laterally -->
+  <xacro:property name="lidar_offset_x" value="$(arg lidar_x)"/>    <!-- forward of drive axle -->
+  <xacro:property name="lidar_offset_y" value="$(arg lidar_y)"/>    <!-- lateral offset -->
   <xacro:property name="lidar_offset_z" value="0.195"/>    <!-- 195mm above drive axle in waist slot -->
 
   <!-- ==================== BASE FOOTPRINT ==================== -->
@@ -218,7 +221,7 @@
   <joint name="lidar_joint" type="fixed">
     <parent link="base_link"/>
     <child link="laser_link"/>
-    <origin xyz="${lidar_offset_x} ${lidar_offset_y} ${lidar_offset_z}" rpy="0 0 0"/>
+    <origin xyz="${lidar_offset_x} ${lidar_offset_y} ${lidar_offset_z}" rpy="0 0 $(arg lidar_yaw)"/>
   </joint>
 
   <link name="laser_link">

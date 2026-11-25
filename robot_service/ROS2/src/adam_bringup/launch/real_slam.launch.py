@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Launch file to run live 2D SLAM Mapping from real RPLiDAR on Raspberry Pi 5."""
+"""Launch file to run live 2D SLAM Mapping from real Robot ADAM hardware via Pi 5."""
 
 import os
 from ament_index_python.packages import get_package_share_directory
@@ -7,12 +7,14 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description():
     bringup_dir = get_package_share_directory("adam_bringup")
+    description_dir = get_package_share_directory("adam_description")
     slam_toolbox_dir = get_package_share_directory("slam_toolbox")
 
     spine_host_arg = DeclareLaunchArgument(
@@ -20,72 +22,71 @@ def generate_launch_description():
         default_value="192.168.1.121",
         description="IP address of Raspberry Pi 5 running adam_spine",
     )
-
     rviz_arg = DeclareLaunchArgument(
         "rviz",
         default_value="true",
         description="Launch RViz2 for live SLAM map visualization",
     )
+    wheel_radius_arg = DeclareLaunchArgument(
+        "wheel_radius_m",
+        default_value="0.0507",
+        description="Effective drive wheel radius (m)",
+    )
+    track_width_arg = DeclareLaunchArgument(
+        "track_width_m",
+        default_value="0.399",
+        description="Effective wheel track separation (m)",
+    )
 
-    # 1. Static TF transforms: odom -> base_footprint -> base_link -> laser_frame
-    tf_odom_to_base = Node(
-        package="tf2_ros",
-        executable="static_transform_publisher",
-        name="tf_odom_to_base",
-        arguments=[
-            "--x", "0.0", "--y", "0.0", "--z", "0.0",
-            "--roll", "0.0", "--pitch", "0.0", "--yaw", "0.0",
-            "--frame-id", "odom",
-            "--child-frame-id", "base_footprint",
-        ],
+    # 1. Canonical static TF tree from URDF (base_footprint -> base_link -> laser_link -> laser_frame)
+    urdf_file = os.path.join(description_dir, "urdf", "adam.urdf.xacro")
+    robot_description = ParameterValue(
+        Command(["xacro ", urdf_file, " use_ros2_control:=false lidar_x:=0.165 lidar_y:=0.020"]),
+        value_type=str,
+    )
+    robot_state_publisher = Node(
+        package="robot_state_publisher",
+        executable="robot_state_publisher",
+        name="robot_state_publisher",
+        parameters=[{
+            "robot_description": robot_description,
+            "use_sim_time": False,
+        }],
         output="screen",
     )
 
-    tf_base_to_link = Node(
-        package="tf2_ros",
-        executable="static_transform_publisher",
-        name="tf_base_to_link",
-        arguments=[
-            "--x", "0.0", "--y", "0.0", "--z", "0.0",
-            "--roll", "0.0", "--pitch", "0.0", "--yaw", "0.0",
-            "--frame-id", "base_footprint",
-            "--child-frame-id", "base_link",
-        ],
-        output="screen",
-    )
-
-    tf_link_to_laser = Node(
-        package="tf2_ros",
-        executable="static_transform_publisher",
-        name="tf_link_to_laser",
-        arguments=[
-            "--x", "0.0", "--y", "0.0", "--z", "0.28",
-            "--roll", "0.0", "--pitch", "0.0", "--yaw", "0.0",
-            "--frame-id", "base_link",
-            "--child-frame-id", "laser_frame",
-        ],
-        output="screen",
-    )
-
-    # 2. Adam Spine Bridge Node (publishes /scan and /scan_filtered from Pi 5)
+    # 2. Single-socket Spine Bridge Node (/scan, /scan_filtered, /odom, /joint_states, TF odom->base_footprint, /cmd_vel)
     bridge_node = Node(
         package="adam_bringup",
         executable="adam_spine_bridge.py",
         name="adam_spine_bridge",
         parameters=[{
+            "use_sim_time": False,
             "spine_host": LaunchConfiguration("spine_host"),
             "spine_port": 9090,
             "frame_id": "laser_frame",
+            "wheel_radius_m": LaunchConfiguration("wheel_radius_m"),
+            "track_width_m": LaunchConfiguration("track_width_m"),
+            "publish_odom_tf": True,
             "box_filter_enabled": True,
-            "box_min_x": -0.22,
-            "box_max_x": 0.22,
-            "box_min_y": -0.20,
-            "box_max_y": 0.20,
+            "box_in_base_frame": True,
+            "self_filter_radius_m": 0.27,
+            "fov_min_deg": -108.0,
+            "fov_max_deg": 108.0,
+            "scan_min_range_m": 0.15,
+            "lidar_x": 0.165,
+            "lidar_y": 0.020,
+            "box_min_x": -0.27,
+            "box_max_x": 0.27,
+            "box_min_y": -0.27,
+            "box_max_y": 0.27,
+            "scan_yaw_offset_deg": 180,
+            "invert_scan_angles": True,
         }],
         output="screen",
     )
 
-    # 3. SLAM Toolbox Online Async Node
+    # 3. SLAM Toolbox Online Async Node (publishes map -> odom)
     slam_params_file = os.path.join(bringup_dir, "config", "real", "real_slam.yaml")
     slam_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -104,6 +105,7 @@ def generate_launch_description():
         executable="rviz2",
         name="rviz2",
         arguments=["-d", rviz_config_path],
+        parameters=[{"use_sim_time": False}],
         condition=IfCondition(LaunchConfiguration("rviz")),
         output="screen",
     )
@@ -111,9 +113,9 @@ def generate_launch_description():
     return LaunchDescription([
         spine_host_arg,
         rviz_arg,
-        tf_odom_to_base,
-        tf_base_to_link,
-        tf_link_to_laser,
+        wheel_radius_arg,
+        track_width_arg,
+        robot_state_publisher,
         bridge_node,
         slam_launch,
         rviz_node,

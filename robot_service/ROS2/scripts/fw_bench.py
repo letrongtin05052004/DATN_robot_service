@@ -220,6 +220,7 @@ def run_bench_test(
     soak_seconds: float = 0.0,
     confirm_on_blocks: bool = False,
     confirm_on_floor: bool = False,
+    floor_step7_only: bool = False,
 ) -> dict[str, Any]:
     CYAN = "\033[96m"
     GREEN = "\033[92m"
@@ -241,6 +242,7 @@ def run_bench_test(
     raw_sock.settimeout(2.0)
     try:
         raw_sock.connect((host, port))
+        raw_sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         print(f"[{GREEN}OK{RESET}] Đã kết nối tới adam_spine tại {host}:{port}")
     except Exception as e:
         print(f"[{RED}FAIL{RESET}] Không thể kết nối tới adam_spine tại {host}:{port}: {e}")
@@ -257,6 +259,101 @@ def run_bench_test(
             client.send_cmd(0.0, 0.0)
             client.read_latest_state(0.03)
             time.sleep(0.02)
+
+    def run_step7_floor_gyro(enabled: bool) -> None:
+        print("\n[7/7] [TRÊN SÀN - BƯỚC CUỐI] Quay CCW ~30 độ tốc độ thấp kiểm tra dấu Gyro Z...")
+        if not enabled:
+            results["tests"]["floor_ccw_gyro"] = {
+                "status": "SKIPPED_ON_BLOCKS",
+                "confirmation_source": "skipped",
+                "pass": False,
+            }
+            print(f"      {YELLOW}BỎ QUA (chưa chạy trên sàn) -> Chưa đủ điều kiện PASS tổng thể cho Nav2{RESET}")
+            return
+        floor_confirmed = False
+        floor_source = "unverified"
+        if sys.stdin.isatty():
+            try:
+                ans = input(
+                    "      [ĐẶT XE XUỐNG SÀN TRỐNG] Gõ [FLOOR] và nhấn Enter khi xe đã đặt an toàn trên sàn: "
+                ).strip().upper()
+                if ans == "FLOOR":
+                    floor_confirmed = True
+                    floor_source = "tty"
+            except EOFError:
+                pass
+        elif confirm_on_floor:
+            floor_confirmed = True
+            floor_source = "cli"
+
+        if not floor_confirmed:
+            results["tests"]["floor_ccw_gyro"] = {
+                "status": "ABORTED_FLOOR_NOT_CONFIRMED",
+                "confirmation_source": floor_source,
+                "pass": False,
+            }
+            print(f"      {RED}HỦY BƯỚC SÀN: Chưa xác nhận đặt xe xuống sàn (--confirm-on-floor hoặc TTY) -> FAIL{RESET}")
+            return
+
+        w_turn = 2.0  # 2.0 rad/s -> v = 0.10 m/s per wheel -> omega = 0.50 rad/s (~28.6 deg/s)
+        t_start = time.monotonic()
+        prev_t = t_start
+        turn_vl: list[float] = []
+        turn_vr: list[float] = []
+        turn_gz: list[float] = []
+        integrated_yaw_rad = 0.0
+        while True:
+            now_t = time.monotonic()
+            elapsed = now_t - t_start
+            if elapsed >= 1.2:
+                break
+            client.send_cmd(-w_turn, w_turn)
+            st = client.read_latest_state(0.05)
+            if st:
+                dt = now_t - prev_t
+                prev_t = now_t
+                integrated_yaw_rad += st["gyro_z"] * dt
+                if elapsed >= 0.4:
+                    turn_vl.append(st["vel_l"])
+                    turn_vr.append(st["vel_r"])
+                    turn_gz.append(st["gyro_z"])
+            time.sleep(0.02)
+        settle_zero(0.6)
+
+        mean_t_vl = sum(turn_vl) / len(turn_vl) if turn_vl else 0.0
+        mean_t_vr = sum(turn_vr) / len(turn_vr) if turn_vr else 0.0
+        mean_t_gz = sum(turn_gz) / len(turn_gz) if turn_gz else 0.0
+        yaw_deg = math.degrees(integrated_yaw_rad)
+        floor_gyro_pass = len(turn_gz) >= 8 and evaluate_floor_ccw_gyro_check(
+            mean_t_vl, mean_t_vr, mean_t_gz, yaw_deg, w_turn
+        )
+        results["tests"]["floor_ccw_gyro"] = {
+            "mean_vl": mean_t_vl,
+            "mean_vr": mean_t_vr,
+            "mean_gyro_z": mean_t_gz,
+            "integrated_yaw_deg": yaw_deg,
+            "confirmation_source": floor_source,
+            "pass": floor_gyro_pass,
+        }
+        print(
+            f"      CCW Turn: L={mean_t_vl:.2f}, R={mean_t_vr:.2f}, Gyro Z={mean_t_gz:.3f} rad/s, "
+            f"Yaw={yaw_deg:.1f} deg (source={floor_source}) -> {GREEN + 'PASS' if floor_gyro_pass else RED + 'FAIL'}{RESET}"
+        )
+
+    if floor_step7_only:
+        results["mode"] = "floor_step7_only"
+        settle_zero(0.2)
+        run_step7_floor_gyro(True)
+        raw_sock.close()
+        all_pass = bool(results["tests"]) and all(t.get("pass", False) for t in results["tests"].values())
+        results["status"] = "PASS" if all_pass else "FAIL"
+        print("\n" + "=" * 80)
+        if all_pass:
+            print(f"   KẾT LUẬN STEP 7 TRÊN SÀN: {BOLD}{GREEN}PASS{RESET}")
+        else:
+            print(f"   KẾT LUẬN STEP 7 TRÊN SÀN: {BOLD}{RED}FAIL{RESET}")
+        print("=" * 80 + "\n")
+        return results
 
     # 1. Forward step (+0.20 m/s for 2.0s, evaluate steady-state window 0.8s..2.0s)
     print(f"\n[1/7] [KÊ BÁNH] Chạy thử tiến thẳng (+0.20 m/s = {w_target:.2f} rad/s)...")
@@ -442,19 +539,68 @@ def run_bench_test(
     t_estop = time.monotonic()
     client.send_line("ESTOP")
     estop_time_ms: float | None = None
-    while time.monotonic() - t_estop < 0.5:
+    filtered_vel_ms: float | None = None
+    prev_st_t = t_estop
+    prev_pos_l = estop_pre_pos_l = 0.0
+    prev_pos_r = estop_pre_pos_r = 0.0
+    has_prev_pos = False
+    still_streak = 0
+    candidate_stop_ms: float | None = None
+    while time.monotonic() - t_estop < 0.6:
         st = client.wait_next_fresh_state(0.05)
-        if st and abs(st["vel_l"]) < 0.15 and abs(st["vel_r"]) < 0.15:
-            estop_time_ms = (time.monotonic() - t_estop) * 1000.0
+        if not st:
+            continue
+        now_s = time.monotonic()
+        if estop_time_ms is None:
+            if st.get("esp_state") != "IDLE":
+                prev_pos_l = st["pos_l"]
+                prev_pos_r = st["pos_r"]
+                prev_st_t = now_s
+                has_prev_pos = True
+                still_streak = 0
+                candidate_stop_ms = None
+            elif not has_prev_pos:
+                prev_pos_l = st["pos_l"]
+                prev_pos_r = st["pos_r"]
+                prev_st_t = now_s
+                has_prev_pos = True
+            else:
+                dt_s = now_s - prev_st_t
+                if dt_s >= 0.015:
+                    inst_vl = abs(st["pos_l"] - prev_pos_l) / dt_s
+                    inst_vr = abs(st["pos_r"] - prev_pos_r) / dt_s
+                    if inst_vl < 0.15 and inst_vr < 0.15:
+                        if still_streak == 0:
+                            candidate_stop_ms = (now_s - t_estop) * 1000.0
+                        still_streak += 1
+                        if still_streak >= 2:
+                            estop_time_ms = candidate_stop_ms
+                    else:
+                        still_streak = 0
+                        candidate_stop_ms = None
+                    prev_pos_l = st["pos_l"]
+                    prev_pos_r = st["pos_r"]
+                    prev_st_t = now_s
+
+        if filtered_vel_ms is None and abs(st["vel_l"]) < 0.15 and abs(st["vel_r"]) < 0.15:
+            filtered_vel_ms = (now_s - t_estop) * 1000.0
+        estop_pre_pos_l = st["pos_l"]
+        estop_pre_pos_r = st["pos_r"]
+        if estop_time_ms is not None and filtered_vel_ms is not None:
             break
 
-    # Verify ESTOP stays latched for > 0.4s even while streaming non-zero CMD
+    # Verify ESTOP stays latched for > 0.45s even while streaming non-zero CMD
     latched_while_cmd = True
     t_latch_check = time.monotonic()
     while time.monotonic() - t_latch_check < 0.45:
         client.send_cmd(w_target, w_target)
         st = client.read_latest_state(0.05)
-        if st and (abs(st["vel_l"]) > 0.25 or abs(st["vel_r"]) > 0.25):
+        if st and (
+            abs(st["vel_l"]) > 0.25
+            or abs(st["vel_r"]) > 0.25
+            or abs(st["pos_l"] - estop_pre_pos_l) > 0.05
+            or abs(st["pos_r"] - estop_pre_pos_r) > 0.05
+        ):
             latched_while_cmd = False
         time.sleep(0.02)
 
@@ -468,14 +614,16 @@ def run_bench_test(
     results["tests"]["estop_cutoff_and_latch"] = {
         "reached_motion": estop_reached_motion,
         "cutoff_time_ms": estop_time_ms,
+        "filtered_vel_cutoff_ms": filtered_vel_ms,
         "latched_while_cmd": latched_while_cmd,
         "limit_ms": 250.0,
         "pass": estop_pass,
     }
     estop_str = f"{estop_time_ms:.1f} ms" if estop_time_ms is not None else "TIMEOUT"
+    filt_str = f"{filtered_vel_ms:.1f} ms" if filtered_vel_ms is not None else "TIMEOUT"
     print(
-        f"      Thời gian phanh '!': {estop_str} (<= 250ms), Chốt giữ={latched_while_cmd} -> "
-        f"{GREEN + 'PASS' if estop_pass else RED + 'FAIL'}{RESET}"
+        f"      Thời gian phanh '!': {estop_str} (encoder dừng + IDLE, <= 250ms; lọc RPM={filt_str}), "
+        f"Chốt giữ={latched_while_cmd} -> {GREEN + 'PASS' if estop_pass else RED + 'FAIL'}{RESET}"
     )
 
     # 6. Round-trip latency & zero-drop health check (plus optional soak test) WHILE STILL ON BLOCKS
@@ -574,83 +722,7 @@ def run_bench_test(
         )
 
     # 7. LAST STEP: On-Floor CCW ~30 deg Low-Speed Turn Gyro Z sign verification
-    print("\n[7/7] [TRÊN SÀN - BƯỚC CUỐI] Quay CCW ~30 độ tốc độ thấp kiểm tra dấu Gyro Z...")
-    if not run_floor_gyro:
-        results["tests"]["floor_ccw_gyro"] = {
-            "status": "SKIPPED_ON_BLOCKS",
-            "confirmation_source": "skipped",
-            "pass": False,
-        }
-        print(f"      {YELLOW}BỎ QUA (chưa chạy trên sàn) -> Chưa đủ điều kiện PASS tổng thể cho Nav2{RESET}")
-    else:
-        floor_confirmed = False
-        floor_source = "unverified"
-        if sys.stdin.isatty():
-            try:
-                ans = input(
-                    "      [ĐẶT XE XUỐNG SÀN TRỐNG] Gõ [FLOOR] và nhấn Enter khi xe đã đặt an toàn trên sàn: "
-                ).strip().upper()
-                if ans == "FLOOR":
-                    floor_confirmed = True
-                    floor_source = "tty"
-            except EOFError:
-                pass
-        elif confirm_on_floor:
-            floor_confirmed = True
-            floor_source = "cli"
-
-        if not floor_confirmed:
-            results["tests"]["floor_ccw_gyro"] = {
-                "status": "ABORTED_FLOOR_NOT_CONFIRMED",
-                "confirmation_source": floor_source,
-                "pass": False,
-            }
-            print(f"      {RED}HỦY BƯỚC SÀN: Chưa xác nhận đặt xe xuống sàn (--confirm-on-floor hoặc TTY) -> FAIL{RESET}")
-        else:
-            w_turn = 2.0  # 2.0 rad/s -> v = 0.10 m/s per wheel -> omega = 0.50 rad/s (~28.6 deg/s)
-            t_start = time.monotonic()
-            prev_t = t_start
-            turn_vl: list[float] = []
-            turn_vr: list[float] = []
-            turn_gz: list[float] = []
-            integrated_yaw_rad = 0.0
-            while True:
-                now_t = time.monotonic()
-                elapsed = now_t - t_start
-                if elapsed >= 1.2:
-                    break
-                client.send_cmd(-w_turn, w_turn)
-                st = client.read_latest_state(0.05)
-                if st:
-                    dt = now_t - prev_t
-                    prev_t = now_t
-                    integrated_yaw_rad += st["gyro_z"] * dt
-                    if elapsed >= 0.4:
-                        turn_vl.append(st["vel_l"])
-                        turn_vr.append(st["vel_r"])
-                        turn_gz.append(st["gyro_z"])
-                time.sleep(0.02)
-            settle_zero(0.6)
-
-            mean_t_vl = sum(turn_vl) / len(turn_vl) if turn_vl else 0.0
-            mean_t_vr = sum(turn_vr) / len(turn_vr) if turn_vr else 0.0
-            mean_t_gz = sum(turn_gz) / len(turn_gz) if turn_gz else 0.0
-            yaw_deg = math.degrees(integrated_yaw_rad)
-            floor_gyro_pass = len(turn_gz) >= 8 and evaluate_floor_ccw_gyro_check(
-                mean_t_vl, mean_t_vr, mean_t_gz, yaw_deg, w_turn
-            )
-            results["tests"]["floor_ccw_gyro"] = {
-                "mean_vl": mean_t_vl,
-                "mean_vr": mean_t_vr,
-                "mean_gyro_z": mean_t_gz,
-                "integrated_yaw_deg": yaw_deg,
-                "confirmation_source": floor_source,
-                "pass": floor_gyro_pass,
-            }
-            print(
-                f"      CCW Turn: L={mean_t_vl:.2f}, R={mean_t_vr:.2f}, Gyro Z={mean_t_gz:.3f} rad/s, "
-                f"Yaw={yaw_deg:.1f} deg (source={floor_source}) -> {GREEN + 'PASS' if floor_gyro_pass else RED + 'FAIL'}{RESET}"
-            )
+    run_step7_floor_gyro(run_floor_gyro)
 
     raw_sock.close()
 
@@ -695,6 +767,13 @@ def main() -> None:
         help="Skip Step 7 on-floor CCW Gyro Z check (overall status remains FAIL until floor test is run).",
     )
     parser.add_argument(
+        "--floor-step7",
+        "--floor-step7-only",
+        dest="floor_step7_only",
+        action="store_true",
+        help="Run ONLY Step 7 on-floor CCW ~30 deg Gyro Z spin-in-place check (skips Steps 1-6).",
+    )
+    parser.add_argument(
         "--soak",
         type=float,
         default=0.0,
@@ -710,6 +789,7 @@ def main() -> None:
         soak_seconds=args.soak,
         confirm_on_blocks=args.confirm_on_blocks,
         confirm_on_floor=args.confirm_on_floor,
+        floor_step7_only=args.floor_step7_only,
     )
     if args.json_out:
         with open(args.json_out, "w", encoding="utf-8") as f:

@@ -31,7 +31,7 @@ Visualization Manager:
         Z: 0
       Plane: XY
       Plane Cell Count: 20
-      Reference Frame: laser_frame
+      Reference Frame: odom
       Value: true
     - Class: rviz_default_plugins/TF
       Enabled: true
@@ -92,7 +92,7 @@ Visualization Manager:
       Class: rviz_default_plugins/LaserScan
       Color: 50; 255; 50
       Color Transformer: FlatColor
-      Decay Time: 0
+      Decay Time: 5
       Enabled: true
       Invert Rainbow: false
       Max Color: 255; 255; 255
@@ -118,7 +118,7 @@ Visualization Manager:
   Enabled: true
   Global Options:
     Background Color: 30; 30; 35
-    Fixed Frame: laser_frame
+    Fixed Frame: odom
     Frame Rate: 30
   Name: root
   Tools:
@@ -152,6 +152,6 @@ Visualization Manager:
       Name: Current View
       Near Clip Distance: 0.01
       Pitch: 1.1
-      Target Frame: laser_frame
+      Target Frame: odom
       Value: Orbit (rviz)
       Yaw: 0.78
