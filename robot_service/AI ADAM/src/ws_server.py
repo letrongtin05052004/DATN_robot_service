@@ -72,6 +72,21 @@ class RobotWebSocketServer:
         self._server: Optional[Server] = None
         self._running = False
         self._action_callbacks = []
+        self._latest_battery_payload: dict = {
+            "type": "battery",
+            "v": 1,
+            "seq": 0,
+            "boot": "",
+            "status": "unknown",
+            "percent": None,
+            "percent_state": "unknown",
+            "voltage_v": None,
+            "warning": 0,
+            "charging": None,
+            "charging_source": "none",
+            "charging_basis": None,
+            "age_ms": None,
+        }
 
     def register_action_callback(self, cb: Callable[[str, dict], None]):
         """Đăng ký callback nhận hành động từ Tablet (ví dụ wake_up, stop_speaking)."""
@@ -114,6 +129,9 @@ class RobotWebSocketServer:
                 "message": "Connected to AI ADAM Robot Backend"
             }
             await websocket.send(json.dumps(init_payload, ensure_ascii=False))
+            with self._clients_lock:
+                bat_snapshot = dict(self._latest_battery_payload)
+            await websocket.send(json.dumps(bat_snapshot, ensure_ascii=False))
         except Exception as e:
             safe_print(f"[WS Server] Lỗi gửi tin khởi tạo: {e}")
 
@@ -461,6 +479,17 @@ class RobotWebSocketServer:
         if session_id is not None:
             payload["session_id"] = str(session_id)
         self.broadcast_sync(payload)
+
+    def send_battery(self, payload: dict):
+        """Lưu snapshot pin mới nhất (để replay khi Tablet kết nối) và broadcast."""
+        if not isinstance(payload, dict):
+            return
+        data = dict(payload)
+        data["type"] = "battery"
+        data.setdefault("v", 1)
+        with self._clients_lock:
+            self._latest_battery_payload = dict(data)
+        self.broadcast_sync(data)
 
     def stop(self):
         """Dừng server nhẹ nhàng."""

@@ -1,0 +1,1751 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADAM Ops Console — Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   ADAM Ops Console — demo UI (self-contained, simulated data)
+   Palette: neutral graphite, 1 accent, status colors reserved.
+   ============================================================ */
+:root{
+  /* IUH identity — white/blue, gold used sparingly */
+  --iuh-blue:#153E90; --iuh-navy:#0E2A63; --iuh-blue-soft:#E8F0FE; --iuh-gold:#F5A800; --iuh-gold-soft:#FEF3C7;
+  --bg:#F3F6FA; --panel:#FFFFFF; --panel-2:#F8FAFC; --panel-3:#EEF3FA; --sunken:#F1F5F9;
+  --line:#D8E0EC; --line-2:#C3CEDD; --row:#E9EEF5;
+  --text:#0F172A; --text-2:#475569; --text-3:#64748B;
+  --accent:var(--iuh-blue); --accent-dim:var(--iuh-blue-soft);
+  /* status — reserved, never decorative */
+  --ok:#15803D; --ok-soft:#DCFCE7; --warn:#B45309; --warn-soft:#FFFBEB; --crit:#DC2626; --crit-ink:#B91C1C; --crit-soft:#FEF2F2; --stale:#94A3B8;
+  --estop:#DC2626; --estop-h:#B91C1C;
+  /* categorical series (validated light reference steps) */
+  --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100; --s5:#e87ba4;
+  --sans:"Be Vietnam Pro","Roboto","Open Sans","Noto Sans","Segoe UI","Ubuntu",Arial,sans-serif;
+  --mono:var(--sans);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 var(--sans);-webkit-font-smoothing:antialiased;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.4}
+:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.dim{color:var(--text-2)} .dim3{color:var(--text-3)}
+.hidden{display:none!important}
+kbd{font:500 12px var(--mono);border:1px solid var(--line-2);border-bottom-width:2px;padding:0 4px;border-radius:2px;color:var(--text-2);background:var(--panel-2)}
+
+/* generic controls */
+.btn{background:var(--panel-2);border:1px solid var(--line-2);border-radius:3px;padding:7px 14px;font-size:13.5px;line-height:1.2;white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--panel-3);border-color:#9FB0C8}
+.btn.primary{background:var(--iuh-blue);border-color:var(--iuh-blue);color:#fff}
+.btn.primary:hover:not(:disabled){background:var(--iuh-navy);border-color:var(--iuh-navy)}
+.btn.danger{border-color:#F3B4B4;color:var(--crit-ink);background:#fff}
+.btn.danger:hover:not(:disabled){background:var(--crit-soft);border-color:var(--crit)}
+.btn.sm{padding:5px 10px;font-size:13px}
+.btn.on{background:var(--iuh-blue-soft);border-color:var(--iuh-blue);color:var(--iuh-blue)}
+.inp{background:#fff;border:1px solid var(--line-2);border-radius:3px;padding:7px 10px;font-size:13.5px;min-width:0}
+.inp:focus{border-color:var(--accent);outline:none}
+select.inp{padding:4px 6px}
+.seg{display:inline-flex;border:1px solid var(--line-2);border-radius:2px;overflow:hidden}
+.seg button{background:transparent;border:0;border-right:1px solid var(--line-2);padding:6px 14px;font-size:13px;font-weight:600;letter-spacing:.05em;color:var(--text-2)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--iuh-blue);color:#fff}
+.chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text-2);cursor:pointer;user-select:none}
+.chk input{accent-color:var(--accent);margin:0}
+input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;width:100%;height:18px}
+input[type=range]::-webkit-slider-runnable-track{height:3px;background:var(--line-2)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:16px;margin-top:-6.5px;background:var(--text);border-radius:1px}
+input[type=range]::-moz-range-track{height:3px;background:var(--line-2)}
+input[type=range]::-moz-range-thumb{width:10px;height:16px;background:var(--text);border:0;border-radius:1px}
+
+/* status primitives: always icon/shape + text, never color alone */
+.st{display:inline-flex;align-items:center;gap:5px;font:500 12.5px var(--mono);letter-spacing:.04em}
+.st::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--stale)}
+.st.ok{color:var(--ok)}.st.ok::before{background:var(--ok)}
+.st.warn{color:var(--warn)}.st.warn::before{background:var(--warn);border-radius:0;transform:rotate(45deg) scale(.9)}
+.st.fail{color:var(--crit-ink)}.st.fail::before{background:var(--crit);border-radius:1px}
+.st.stale{color:var(--text-3)}.st.stale::before{background:transparent;border:1px solid var(--stale)}
+.st.info{color:var(--iuh-blue)}.st.info::before{background:var(--accent)}
+
+/* ============================ LOGIN ============================ */
+.login{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(380px,.85fr);background:var(--bg)}
+.login-left{padding:56px 64px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:28px;overflow:auto}
+.brand-lg{font-size:24px;font-weight:600;letter-spacing:.02em;display:flex;align-items:center;gap:12px}
+/* logo PNG has wide transparent margins: crop to the mark */
+.logo{position:relative;overflow:hidden;flex:none;width:44px;height:44px}
+.logo img{position:absolute;left:50%;top:50%;width:212%;height:212%;transform:translate(-50%,-50%)}
+.brand-name{color:var(--iuh-blue);font-weight:700;letter-spacing:.02em}
+.brand-name small{display:block;font-size:12px;font-weight:500;letter-spacing:.04em;color:var(--text-3)}
+.login-sub{color:var(--text-2);font-size:14px;margin-top:-18px}
+.preflight{border:1px solid var(--line);background:var(--panel);max-width:640px}
+.pf-head{padding:9px 14px;border-bottom:1px solid var(--line);font-size:13px;font-weight:600;letter-spacing:.08em;color:var(--text-2);display:flex;justify-content:space-between}
+.pf-row{display:grid;grid-template-columns:190px 1fr 84px;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line);align-items:center}
+.pf-row:last-child{border-bottom:0}
+.pf-row .n{font-weight:500}
+.pf-row .d{font:13.5px var(--mono);color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-foot{padding:9px 14px;border-top:1px solid var(--line);font:13.5px var(--mono);color:var(--text-2)}
+.login-note{font-size:13.5px;color:var(--text-3);max-width:640px;line-height:1.6}
+.login-right{display:flex;align-items:center;justify-content:center;padding:40px;background:var(--panel)}
+.login-card{width:100%;max-width:380px;display:flex;flex-direction:column;gap:14px}
+.login-card h2{margin:0;font-size:18px;font-weight:600}
+.login-card label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--text-2);letter-spacing:.04em;text-transform:uppercase}
+.login-card .inp{padding:9px 10px;font-size:14px}
+.pw-wrap{position:relative;display:flex;align-items:center}
+.pw-wrap .inp{width:100%;padding-right:42px}
+.pw-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:32px;height:32px;border:0;background:transparent;color:var(--text-3);display:flex;align-items:center;justify-content:center;border-radius:3px;padding:0}
+.pw-eye:hover{color:var(--iuh-blue);background:var(--iuh-blue-soft)}
+.pw-eye svg{width:18px;height:18px}
+.login-card .btn.primary{padding:10px;font-size:14px;font-weight:600}
+.login-err{color:var(--crit-ink);font-size:13.5px;min-height:16px}
+.quick{border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:8px}
+.quick .row{display:flex;gap:8px}
+.quick .row .btn{flex:1;text-align:left;padding:8px 10px}
+.quick .row .btn small{display:block;color:var(--text-3);font:13px var(--mono);margin-top:2px}
+
+/* ============================ APP SHELL ============================ */
+#app{display:flex;flex-direction:column;height:100vh;min-height:0}
+#app>header,#app>.estop-banner,#app>.subbar,#app>.statusbar{flex:none}
+#app>main{flex:1 1 auto;min-height:0;position:relative}
+.top{height:60px;display:flex;align-items:stretch;background:var(--panel);border-bottom:1px solid var(--line);min-width:0}
+.hsec{display:flex;align-items:center;gap:12px;padding:0 16px;border-right:1px solid var(--line);white-space:nowrap}
+.brand{font-weight:600;letter-spacing:.03em;gap:9px;box-shadow:inset 0 -3px 0 var(--iuh-gold);padding:0 22px}
+.brand-full-logo{height:48px;width:auto;display:block;object-fit:contain}
+.robot-id{display:flex;flex-direction:column;justify-content:center;gap:2px;line-height:1.25}
+.robot-id b{font-size:13.5px;font-weight:600}
+.robot-id span{font:12.5px var(--mono);color:var(--text-3)}
+.links{gap:6px;overflow:hidden;flex:1;min-width:0;padding:0 12px}
+.link{flex:1 1 0;min-width:92px;max-width:132px;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:5px 10px;border:1px solid var(--line);border-radius:3px;background:var(--panel-2)}
+.link .v{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.link .st{font-size:12px}
+.link .v{font:12.5px var(--mono);color:var(--text-3);margin-top:1px}
+.bat{gap:10px}
+.bat-icon{width:40px;height:19px;border:1.5px solid var(--text-2);border-radius:2px;position:relative;padding:1.5px}
+.bat-icon::after{content:"";position:absolute;right:-4px;top:4px;width:2.5px;height:6px;background:var(--text-2);border-radius:0 1px 1px 0}
+.bat-fill{height:100%;background:var(--text);transition:width .4s}
+.bat.low .bat-fill{background:var(--warn)} .bat.crit .bat-fill{background:var(--crit)}
+.bat-txt{display:flex;flex-direction:column;gap:2px;line-height:1.2}
+.bat-txt b{font:600 14px var(--mono)}
+.bat-txt span{font:12.5px var(--mono);color:var(--text-3)}
+.bat.stale .bat-txt b{color:var(--text-3);text-decoration:line-through}
+.user{display:flex;flex-direction:column;justify-content:center;gap:2px;line-height:1.25}
+.user b{font-size:13.5px;font-weight:500}
+.user span{font:12.5px var(--mono);color:var(--text-3)}
+.clock{font:13.5px var(--mono);color:var(--text-2)}
+.estop-btn{background:var(--estop);color:#fff;border:0;width:156px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:600;letter-spacing:.12em;font-size:17px;flex:none}
+.estop-btn:hover{background:var(--estop-h)}
+.estop-btn small{font:500 12px var(--mono);letter-spacing:.06em;opacity:.85}
+body.estop .estop-btn{background:#7F1D1D;box-shadow:inset 0 0 0 3px #FCA5A5}
+
+.estop-banner{display:flex;align-items:center;gap:16px;background:var(--crit-soft);border-bottom:1px solid #FECACA;color:#7F1D1D;padding:0 14px 0 0;min-height:48px}
+.hazard{align-self:stretch;width:22px;background:repeating-linear-gradient(45deg,#e0a100 0 6px,#111 6px 12px)}
+.estop-banner b{letter-spacing:.06em}
+.hold{position:relative;overflow:hidden;margin-left:auto;min-width:190px}
+.hold .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(220,38,38,.18)}
+.hold span{position:relative}
+
+.subbar{height:42px;display:flex;align-items:stretch;background:var(--panel);border-bottom:1px solid var(--line)}
+.tab{background:none;border:0;border-right:1px solid var(--line);padding:0 20px;color:var(--text-2);font-size:13.5px;font-weight:500;display:flex;align-items:center;gap:8px}
+.tab.on{color:var(--iuh-blue);font-weight:600;background:var(--panel-2);box-shadow:inset 0 -3px 0 var(--iuh-gold)}
+.tab .badge{font:12px var(--mono);padding:0 5px;border-radius:2px;background:var(--crit-soft);color:var(--crit-ink);border:1px solid #FECACA}
+.subbar .right{margin-left:auto;display:flex;align-items:center;gap:12px;padding:0 12px;font-size:13px;color:var(--text-2)}
+.lease{font:12.5px var(--mono);padding:2px 7px;border:1px solid var(--line-2);border-radius:2px}
+.lease.have{border-color:#BBD0F5;background:var(--iuh-blue-soft);color:var(--iuh-blue)}
+.lease.view{border-color:#F5D58A;background:var(--warn-soft);color:var(--warn)}
+
+main{min-height:0;position:relative}
+.ws{position:absolute;inset:0;padding:8px;min-height:0}
+.statusbar{height:30px;display:flex;gap:22px;align-items:center;padding:0 12px;background:var(--panel);border-top:1px solid var(--line);font:12.5px var(--mono);color:var(--text-3);white-space:nowrap;overflow:hidden}
+.statusbar b{color:var(--text-2);font-weight:500}
+
+/* panels */
+.panel{background:var(--panel);border:1px solid var(--line);display:flex;flex-direction:column;min-height:0;min-width:0}
+.ph{height:40px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid var(--line);font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text);white-space:nowrap;overflow:hidden}
+.ph .sp{flex:1}
+.ph .meta{font:12.5px var(--mono);font-weight:400;letter-spacing:0;text-transform:none;color:var(--text-3)}
+.pb{padding:12px 14px;min-height:0}
+.scroll{overflow:auto}
+.sec-t{font-size:12.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);margin:12px 0 6px;display:flex;align-items:center;gap:8px}
+.sec-t::after{content:"";flex:1;height:1px;background:var(--line)}
+.sec-t:first-child{margin-top:0}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0;font-size:13.5px}
+.kv dt{color:var(--text-3)} .kv dd{margin:0;text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+/* ============================ OPERATE ============================ */
+.operate{display:grid;grid-template-columns:340px minmax(0,1fr) 400px;gap:8px}
+.col{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}
+#ctrlPanel{flex:1}
+#eventsPanel{height:220px;flex:none}
+
+/* D-pad (inverted-T like the keyboard) */
+.dpad{display:grid;grid-template-columns:repeat(3,84px);grid-template-rows:repeat(2,70px);gap:8px;justify-content:center;margin:4px 0 8px;touch-action:none;user-select:none}
+.key{background:var(--panel-2);border:1px solid var(--line-2);border-bottom-width:3px;border-radius:3px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--text-2);transition:background .05s,border-color .05s,transform .05s}
+.key svg{width:24px;height:24px}
+.key small{font:12px var(--mono);color:var(--text-3)}
+.key.on{background:var(--iuh-blue-soft);border-color:var(--iuh-blue);color:var(--iuh-blue);transform:translateY(1px);border-bottom-width:2px}
+.key.on small{color:var(--iuh-blue)}
+.key.ignored.on{background:var(--warn-soft);border-color:var(--warn);color:var(--warn)}
+.k-up{grid-column:2;grid-row:1}.k-left{grid-column:1;grid-row:2}.k-down{grid-column:2;grid-row:2}.k-right{grid-column:3;grid-row:2}
+.deadman{display:flex;align-items:center;justify-content:space-between;gap:8px;font:13px var(--mono);color:var(--text-3);border:1px solid var(--line);padding:7px 10px;border-radius:3px}
+.deadman.live{border-color:var(--iuh-blue);background:var(--iuh-blue-soft);color:var(--iuh-blue)}
+.slider-row{display:grid;grid-template-columns:60px 1fr 98px;align-items:center;gap:10px;font-size:13.5px;margin:2px 0}
+.slider-row .mono{text-align:right}
+.gauge{margin:6px 0 2px}
+.gauge .gl{display:flex;justify-content:space-between;font-size:13px;color:var(--text-3)}
+.gauge .gl .mono{color:var(--text)}
+.gtrack{position:relative;height:12px;background:var(--sunken);border:1px solid var(--line);margin-top:3px}
+.gtrack::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--text-3)}
+.gfill{position:absolute;top:1px;bottom:1px;background:var(--iuh-blue)}
+.gcmd{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--text);margin-left:-1px}
+.wheels{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.wheel{border:1px solid var(--line);padding:7px 10px;font-size:13px;color:var(--text-3)}
+.wheel b{display:block;font:500 16px var(--mono);color:var(--text)}
+
+/* AUTO panel */
+.goal-list{display:flex;flex-direction:column;border:1px solid var(--line)}
+.goal{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line)}
+.goal:last-child{border-bottom:0}
+.goal.active{background:var(--iuh-blue-soft);box-shadow:inset 3px 0 0 var(--iuh-gold)}
+.goal .nm{font:500 13.5px var(--mono)}
+.goal .lb{font-size:13px;color:var(--text-3)}
+.goal .ds{font:13px var(--mono);color:var(--text-2)}
+.navstate{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.prog{height:8px;background:var(--sunken);border:1px solid var(--line);margin:6px 0 8px;position:relative}
+.prog i{position:absolute;left:0;top:0;bottom:0;background:var(--accent);width:0}
+.btnrow{display:flex;gap:6px;margin-top:8px}
+.btnrow .btn{flex:1}
+table.mini{width:100%;border-collapse:collapse;font-size:13px}
+table.mini td,table.mini th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left;font-weight:400}
+table.mini th{color:var(--text-3);font-size:12px;letter-spacing:.05em;text-transform:uppercase}
+table.mini td.r,table.mini th.r{text-align:right}
+
+.events{font:13px var(--mono);overflow:auto;flex:1}
+.ev{display:grid;grid-template-columns:76px 46px 1fr;gap:8px;padding:3px 12px;border-bottom:1px solid var(--row)}
+.ev .t{color:var(--text-3)}
+.lv-INFO{color:var(--text-3)} .lv-WARN{color:var(--warn);font-weight:600} .lv-ERR{color:var(--crit-ink);font-weight:600}
+
+/* map */
+#mapPanel{flex:1}
+.mapwrap{position:relative;flex:1;min-height:0;background:#EEF2F7}
+#map{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+.mapfoot{height:32px;flex:none;display:flex;align-items:center;gap:16px;padding:0 10px;border-top:1px solid var(--line);font:13px var(--mono);color:var(--text-3);white-space:nowrap;overflow:hidden}
+.mapfoot b{color:var(--text);font-weight:400}
+.maphint{position:absolute;left:10px;top:8px;font:13px var(--mono);color:var(--text-3);pointer-events:none;background:rgba(255,255,255,.92);padding:3px 8px;border:1px solid var(--line);color:var(--text-2)}
+.cm-alert{position:absolute;right:10px;top:8px;font:600 13px var(--mono);padding:4px 8px;border:1px solid #FECACA;background:var(--crit-soft);color:var(--crit-ink);pointer-events:none}
+.charts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;height:172px;flex:none}
+.chart{position:relative;flex:1;min-height:0}
+.chart canvas{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;gap:10px;align-items:center;font-size:12.5px;color:var(--text-2);font-weight:400;letter-spacing:0;text-transform:none}
+.sw{display:inline-block;width:10px;height:3px;border-radius:1px;vertical-align:middle;margin-right:4px}
+
+/* camera + media */
+#camPanel{flex:none}
+.camwrap{position:relative;aspect-ratio:4/3;background:#0B111E;border-bottom:1px solid var(--line)}
+.camwrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:zoom-in}
+.ovr{display:flex;flex-wrap:wrap;gap:6px 14px;padding:10px 12px}
+#mediaPanel{flex:1}
+.dev{display:grid;grid-template-columns:1fr auto;gap:8px 12px;padding:12px 14px;border-bottom:1px solid var(--line);align-items:center}
+.dev:last-child{border-bottom:0}
+.dev .name{display:flex;align-items:center;gap:8px;font-weight:500}
+.dev .sub{grid-column:1/-1;font:13px var(--mono);color:var(--text-3);display:flex;justify-content:space-between;gap:8px}
+.tgl{position:relative;width:64px;height:28px;border:1px solid var(--line-2);background:var(--sunken);border-radius:3px;font:600 12px var(--mono);color:var(--text-3);padding:0}
+.tgl::after{content:"OFF";position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.tgl.on{border-color:#86C9A0;background:var(--ok-soft);color:var(--ok)}
+.tgl.on::after{content:"LIVE"}
+.meter{grid-column:1/-1;display:grid;grid-template-columns:repeat(24,1fr);gap:2px;height:10px}
+.meter i{background:#E2E8F0}
+.meter i.l{background:var(--iuh-blue)}.meter i.m{background:var(--warn)}.meter i.h{background:var(--crit)}
+.ttsrow{grid-column:1/-1;display:flex;gap:6px}
+.ttsrow .inp{flex:1}
+
+/* ============================ DIAG ============================ */
+.diag{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:minmax(0,1.1fr) minmax(0,1fr);gap:8px}
+#logPanel{grid-column:1/-1}
+table.health{width:100%;border-collapse:collapse;font-size:13.5px}
+table.health th{position:sticky;top:0;background:var(--panel);z-index:1;text-align:left;white-space:nowrap;font-size:12px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);padding:8px 12px;border-bottom:1px solid var(--line-2)}
+table.health td{padding:6px 12px;border-bottom:1px solid var(--row);white-space:nowrap}
+table.health td.v{font-family:var(--mono);text-align:right;font-variant-numeric:tabular-nums}
+table.health td.th{font:13px var(--mono);color:var(--text-3)}
+table.health tr.grp td{background:var(--panel-2);font-size:12.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--text-2);padding:4px 10px}
+table.health canvas{width:140px;height:24px;display:block}
+table.health tr.stale td.v{color:var(--text-3)}
+.sumline{display:flex;gap:14px;font:13px var(--mono);font-weight:400;letter-spacing:0;text-transform:none}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.act{border:1px solid var(--line);background:var(--panel-2);padding:10px 12px;text-align:left;border-radius:2px;display:flex;flex-direction:column;gap:2px}
+.act:hover:not(:disabled){border-color:var(--iuh-blue);background:var(--iuh-blue-soft)}
+.act b{font-size:13.5px;font-weight:500}
+.act span{font:12.5px var(--mono);color:var(--text-3)}
+.act-out{margin-top:8px;border:1px solid var(--line);background:var(--panel-2);font:13px var(--mono);padding:6px 8px;min-height:60px;color:var(--text-2);white-space:pre-wrap}
+.faultbox{margin-top:10px;border:1px dashed #E0B860;background:var(--warn-soft);padding:8px 10px;display:flex;align-items:center;gap:10px;font-size:13.5px}
+.faultbox .tag{font:600 12px var(--mono);color:var(--warn);letter-spacing:.05em}
+.faultbox select{flex:1}
+.logbar{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.logbar .inp{width:240px}
+.logbar .sp{flex:1}
+.loglist{flex:1;overflow:auto;font:13px var(--mono);background:var(--panel-2);color:var(--text)}
+.lg{display:grid;grid-template-columns:110px 50px 70px 1fr;gap:10px;padding:2px 12px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.lg:hover{background:var(--panel-3)}
+.lg .t{color:var(--text-3)} .lg .s{color:var(--text-2)}
+.lg.WARN{background:#FFFBEB} .lg.ERR{background:#FEF2F2}
+mark{background:var(--iuh-gold-soft);color:inherit;outline:1px solid #F5D58A}
+.paused-note{font:13px var(--mono);color:var(--warn)}
+
+/* ============================ AI ============================ */
+.ai{display:grid;grid-template-areas:"tiles tiles tiles" "turns detail cost";grid-template-columns:minmax(0,1fr) 400px 430px;grid-template-rows:auto minmax(0,1fr);gap:8px}
+.ai>.tiles{grid-area:tiles} #aiTurns{grid-area:turns} #aiDetail{grid-area:detail} #costPanel{grid-area:cost}
+.tiles{grid-column:1/-1;display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.tile{background:var(--panel);border:1px solid var(--line);padding:12px 16px}
+.tile .l{font-size:12.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);font-weight:600}
+.tile .n{font:500 30px var(--mono);margin-top:4px;font-variant-numeric:tabular-nums}
+.tile .n small{font-size:13.5px;color:var(--text-2);margin-left:3px}
+.tile .d{font:13px var(--mono);color:var(--text-3);margin-top:2px}
+table.turns{width:100%;border-collapse:collapse;font-size:13.5px}
+table.turns th{position:sticky;top:0;background:var(--panel);text-align:left;white-space:nowrap;font-size:12px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);padding:8px 10px;border-bottom:1px solid var(--line-2);z-index:1}
+table.turns td{padding:8px 10px;border-bottom:1px solid var(--row);vertical-align:middle}
+table.turns tr{cursor:pointer}
+table.turns tbody tr:hover{background:var(--panel-2)}
+table.turns tr.sel{background:var(--iuh-blue-soft);box-shadow:inset 3px 0 0 var(--iuh-blue)}
+table.turns td.r{text-align:right;font-family:var(--mono)}
+.utt{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill{font:12.5px var(--mono);padding:1px 6px;border:1px solid var(--line-2);border-radius:2px;color:var(--text-2);white-space:nowrap}
+.pill.fb{border-color:#F5D58A;background:var(--warn-soft);color:var(--warn)}
+.wf{display:flex;gap:2px;height:12px;width:200px;background:transparent}
+.wf i{display:block;height:100%;border-radius:0}
+.wf i:first-child{border-radius:2px 0 0 2px}
+.wf i:last-child{border-radius:0 2px 2px 0}
+.wf-axis{display:flex;justify-content:space-between;width:200px;font:12px var(--mono);color:var(--text-3);font-weight:400;letter-spacing:0}
+.detail h4{margin:0 0 4px;font-size:12.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3)}
+.quote{border-left:2px solid var(--line-2);padding:4px 10px;margin:4px 0 12px;font-size:14px}
+.stage{display:grid;grid-template-columns:12px 70px 1fr 76px;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.stage .bar{height:8px;background:var(--sunken);position:relative}
+.stage .bar i{position:absolute;top:0;bottom:0}
+.stage .sw{width:10px;height:10px;margin:0}
+.src{font:13px var(--mono);display:grid;grid-template-columns:1fr auto auto;gap:10px;padding:5px 0;border-bottom:1px solid var(--row)}
+.injbar{display:flex;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.injbar .inp{flex:1}
+
+/* overlays */
+.modal{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;z-index:50}
+.modal .box{width:min(1120px,94vw);background:var(--panel);border:1px solid var(--line-2);display:flex;flex-direction:column}
+.modal .camwrap{aspect-ratio:4/3;max-height:76vh;width:100%}
+.modal .camwrap canvas{cursor:default}
+.help{position:fixed;right:170px;top:64px;width:380px;background:var(--panel);border:1px solid var(--line-2);z-index:40;padding:10px 12px;font-size:13.5px}
+.help table{width:100%;border-collapse:collapse}
+.help td{padding:5px 0;border-bottom:1px solid var(--line)}
+.help td:last-child{text-align:right}
+.toasts{position:fixed;right:12px;bottom:34px;display:flex;flex-direction:column;gap:6px;z-index:60;pointer-events:none}
+.toast{background:var(--panel-3);border:1px solid var(--line-2);border-left:3px solid var(--accent);padding:7px 12px;font-size:13.5px;max-width:380px;animation:tin .15s ease-out}
+.toast.warn{border-left-color:var(--warn)} .toast.err{border-left-color:var(--crit)} .toast.ok{border-left-color:var(--ok)}
+@keyframes tin{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+#tip{position:fixed;z-index:70;pointer-events:none;background:#fff;box-shadow:0 4px 14px rgba(15,23,42,.14);border:1px solid var(--line-2);padding:7px 10px;font:13px var(--mono);color:var(--text);min-width:120px}
+#tip .r{display:flex;justify-content:space-between;gap:12px}
+
+@media (max-width:1600px){
+  .operate{grid-template-columns:300px minmax(0,1fr) 350px}
+  .ai{grid-template-areas:"tiles tiles" "turns detail" "turns cost";grid-template-columns:minmax(0,1fr) 430px;grid-template-rows:auto minmax(0,1fr) minmax(0,1.3fr)}
+  .link{min-width:84px}
+  .robot-id{display:none}
+}
+@media (max-width:1280px){
+  .operate{grid-template-columns:280px minmax(0,1fr)}
+  .operate .col.right{grid-column:1/-1;flex-direction:row}
+  .operate .col.right>.panel{flex:1}
+  .ws{overflow:auto;position:absolute}
+  .operate{grid-auto-rows:minmax(560px,auto)}
+  .tiles{grid-template-columns:repeat(3,1fr)}
+  .ai{grid-template-areas:"tiles" "turns" "detail" "cost";grid-template-columns:1fr;grid-template-rows:auto minmax(340px,1fr) minmax(300px,auto) auto}
+  .login{grid-template-columns:1fr}.login-left{display:none}
+}
+
+/* ---- IUH light theme refinements ---- */
+.panel{box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.ph{background:var(--panel-2)}
+.top{border-bottom:1px solid var(--line);box-shadow:0 1px 0 rgba(15,23,42,.03)}
+.statusbar{background:var(--iuh-navy);border-top:0;color:#AFC1E6}
+.statusbar b{color:#fff}
+.estop-btn{box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+.login-left{background:var(--bg)}
+.login-right{background:#fff;border-left:3px solid var(--iuh-blue)}
+.pf-head{background:var(--panel-2)}
+.key{background:#fff;box-shadow:0 1px 0 rgba(15,23,42,.04)}
+.key.on{box-shadow:none}
+.tile{border-top:3px solid var(--iuh-blue)}
+.camwrap canvas{background:#0B111E}
+.modal .box{box-shadow:0 20px 50px rgba(15,23,42,.3)}
+.goal .nm{color:var(--iuh-blue)}
+
+/* ---- DeepSeek cost panel ---- */
+.cost .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.kpi{border:1px solid var(--line);background:var(--panel-2);padding:8px 10px;min-width:0}
+.kpi .l{font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--text-3);display:flex;justify-content:space-between;align-items:center;gap:4px;min-height:22px}
+.kpi .l .btn{padding:1px 7px;font-size:12px}
+.kpi .n{font:600 19px var(--mono);color:var(--text);margin-top:2px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.kpi .d{font:12px var(--mono);color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.budget-row{display:flex;align-items:center;gap:8px}
+.budget-row .grow{flex:1}
+.cap-inp{width:92px;text-align:right}
+.bbar{position:relative;height:12px;background:var(--sunken);border:1px solid var(--line);margin:8px 0 5px}
+.bbar>i{position:absolute;left:0;top:0;bottom:0;transition:width .3s}
+.bbar .tick{position:absolute;top:-4px;bottom:-4px;width:1px;background:var(--text-3)}
+.btxt{font:12.5px var(--mono);color:var(--text-2);line-height:1.5}
+#llmSeg{display:flex;width:100%}
+#llmSeg button{flex:1;font-family:var(--mono);text-transform:none;letter-spacing:0}
+.optrow{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:10px 0 6px}
+.optrow .t{font-weight:500;font-size:13.5px}
+.tgl.onoff::after{content:"TẮT"}
+.tgl.onoff.on::after{content:"BẬT"}
+.lock-note{margin-top:4px;padding:7px 10px;font:12.5px var(--mono);border:1px solid #FECACA;background:var(--crit-soft);color:var(--crit-ink);line-height:1.45}
+.lock-note.warn{border-color:#F5D58A;background:var(--warn-soft);color:var(--warn)}
+.lock-note.info{border-color:#BBD0F5;background:var(--iuh-blue-soft);color:var(--iuh-blue)}
+table.tok{width:100%;border-collapse:collapse;font-size:13px}
+table.tok td,table.tok th{padding:5px 6px;border-bottom:1px solid var(--row);text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+table.tok th{font:600 12px var(--sans);color:var(--text-3);text-transform:uppercase;letter-spacing:.05em}
+table.tok td:first-child,table.tok th:first-child{text-align:left;font-family:var(--sans)}
+table.tok tr.sum td{font-weight:600;border-bottom:0}
+.cbars{position:relative;display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;height:100px;margin-top:22px;border-bottom:1px solid var(--line-2)}
+.cbars .b{position:relative;background:#A9C1EA;border-radius:4px 4px 0 0;min-height:2px;cursor:default}
+.cbars .b:hover{background:#7F9FD6}
+.cbars .b.today{background:var(--iuh-blue)}
+.cbars .b span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font:12px var(--mono);color:var(--text);white-space:nowrap;margin-bottom:3px}
+.capline{position:absolute;left:0;right:0;border-top:1.5px dashed var(--crit);pointer-events:none;z-index:1}
+.capline em{position:absolute;left:0;bottom:2px;font:normal 12px var(--mono);color:var(--crit-ink);background:rgba(255,255,255,.9);padding:0 3px}
+.cdays{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;font:12px var(--mono);color:var(--text-3);text-align:center;margin-top:4px}
+.cdays .today{color:var(--iuh-blue);font-weight:600}
+.cost .foot{font-size:12px;color:var(--text-3);margin-top:10px;line-height:1.5}
+.tokcell{font:12.5px var(--mono);white-space:nowrap}
+.pill.loc{border-color:#BBD0F5;background:var(--iuh-blue-soft);color:var(--iuh-blue)}
+.pill.ds{border-color:#C3CEDD;background:#fff;color:var(--text)}
+.pill.tpl{border-color:#FECACA;background:var(--crit-soft);color:var(--crit-ink)}
+</style>
+</head>
+<body>
+
+<!-- ============================ LOGIN ============================ -->
+<div id="login" class="login">
+  <div class="login-left">
+    <div class="brand-lg"><span class="logo" style="width:64px;height:64px"><img src="iuh_logo.png" alt="IUH"></span><span class="brand-name" style="font-size:26px">ADAM Operations Console<small style="font-size:14px">Trường Đại học Công nghiệp TP.HCM · IUH</small></span></div>
+    <div class="login-sub">Robot hướng dẫn khuôn viên · ROS 2 Jazzy · Nav2 RPP + collision_monitor · ops-console 0.3.0-demo</div>
+    <div class="preflight">
+      <div class="pf-head"><span>KIỂM TRA LIÊN KẾT</span><span class="mono dim3" id="pfTime">—</span></div>
+      <div id="pfList"></div>
+      <div class="pf-foot" id="pfFoot">Đang dò các node…</div>
+    </div>
+    <div class="login-note">
+      Bản demo chạy offline — toàn bộ telemetry, LiDAR, camera và AI pipeline là <b>dữ liệu giả lập</b> nhưng mô phỏng đúng tên topic/node thật của ADAM.
+      Ở bản thật, mật khẩu được kiểm tra tại gateway (bcrypt + cookie HttpOnly), không phải trên trình duyệt.
+      Chỉ một phiên giữ <b>quyền điều khiển</b> (control lease) tại một thời điểm; E-STOP luôn khả dụng với mọi vai trò.
+    </div>
+  </div>
+  <div class="login-right">
+    <form class="login-card" id="loginForm" autocomplete="off">
+      <h2>Đăng nhập trạm vận hành</h2>
+      <label>Tên đăng nhập<input class="inp" id="lgUser" value="operator"></label>
+      <label>Mật khẩu<div class="pw-wrap"><input class="inp" id="lgPass" type="password" placeholder="adam2026"><button type="button" class="pw-eye" id="pwToggle" aria-label="Hiện mật khẩu" title="Hiện mật khẩu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button></div></label>
+      <div class="login-err" id="lgErr"></div>
+      <button class="btn primary" type="submit" id="lgBtn">Đăng nhập</button>
+      <div class="quick">
+        <div class="dim3" style="font-size:13px;letter-spacing:.05em;text-transform:uppercase">Đăng nhập nhanh (demo)</div>
+        <div class="row">
+          <button type="button" class="btn" data-quick="operator">Operator<small>operator / adam2026</small></button>
+          <button type="button" class="btn" data-quick="viewer">Viewer<small>viewer / viewer</small></button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ============================ APP ============================ -->
+<div id="app" class="hidden">
+  <header class="top">
+    <div class="hsec brand"><img class="brand-full-logo" src="iuh_logo_full.png" alt="Industrial University of Ho Chi Minh City"></div>
+    <div class="hsec links" id="links"></div>
+    <div class="hsec">
+      <div class="seg" id="modeSeg"><button data-mode="MANUAL" class="on">MANUAL</button><button data-mode="AUTO">AUTO</button></div>
+    </div>
+    <div class="hsec bat" id="bat" title="robot/system/battery">
+      <div class="bat-icon"><div class="bat-fill" id="batFill"></div></div>
+      <div class="bat-txt"><b id="batPct">--%</b><span id="batSub">--.-- V</span></div>
+    </div>
+    <div class="hsec clock" id="clock">--:--:--</div>
+    <div class="hsec user"><b id="uName">-</b><span id="uRole">-</span></div>
+    <div class="hsec" style="gap:6px"><button class="btn sm" id="helpBtn" title="Phím tắt (?)">?</button><button class="btn sm" id="logoutBtn">Đăng xuất</button></div>
+    <button class="estop-btn" id="estopBtn" title="Dừng khẩn cấp (Space)">E-STOP<small>SPACE</small></button>
+  </header>
+
+  <div class="estop-banner hidden" id="estopBanner">
+    <div class="hazard"></div>
+    <div><b>E-STOP ĐANG KHÓA</b> <span class="mono" id="estopWhy" style="margin-left:8px;color:var(--crit-ink)"></span></div>
+    <span class="mono" style="font-size:13px;color:#991B1B">cmd_vel = 0 · Nav2 tạm dừng · ESP32 STOP</span>
+    <button class="btn danger hold" id="resetBtn"><div class="fill" id="resetFill"></div><span>GIỮ 1 GIÂY ĐỂ RESET</span></button>
+  </div>
+
+  <nav class="subbar">
+    <button class="tab on" data-tab="operate">Vận hành <kbd>1</kbd></button>
+    <button class="tab" data-tab="diag">Chẩn đoán <span class="badge hidden" id="diagBadge">0</span> <kbd>2</kbd></button>
+    <button class="tab" data-tab="ai">AI Pipeline <kbd>3</kbd></button>
+    <div class="right">
+      <span id="leaseChip" class="lease have">CONTROL: operator</span>
+      <span class="mono" id="rttTxt">RTT -- ms</span>
+    </div>
+  </nav>
+
+  <main>
+    <!-- ======== OPERATE ======== -->
+    <section class="ws operate" id="ws-operate">
+      <div class="col">
+        <div class="panel" id="ctrlPanel">
+          <div class="ph">Điều khiển <span class="sp"></span><span class="meta" id="ctrlMeta">MANUAL · /cmd_vel_teleop</span></div>
+          <div class="pb scroll" style="flex:1">
+            <!-- MANUAL -->
+            <div id="manualBox">
+              <div class="dpad" id="dpad">
+                <button class="key k-up" data-k="up" aria-label="Tiến"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M5 12l7-7 7 7"/></svg><small>W / ↑</small></button>
+                <button class="key k-left" data-k="left" aria-label="Quay trái"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><small>A / ←</small></button>
+                <button class="key k-down" data-k="down" aria-label="Lùi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M19 12l-7 7-7-7"/></svg><small>S / ↓</small></button>
+                <button class="key k-right" data-k="right" aria-label="Quay phải"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg><small>D / →</small></button>
+              </div>
+              <div class="deadman" id="deadman"><span>DEADMAN · nhả phím → 0</span><span id="dmTxt">idle</span></div>
+              <div class="sec-t" style="margin-top:12px">Giới hạn tốc độ</div>
+              <div class="slider-row"><span class="dim">v_lin</span><input type="range" id="vmax" min="0.05" max="0.40" step="0.01" value="0.20"><span class="mono" id="vmaxTxt">0.20 m/s</span></div>
+              <div class="slider-row"><span class="dim">w_ang</span><input type="range" id="wmax" min="0.2" max="1.5" step="0.05" value="0.80"><span class="mono" id="wmaxTxt">0.80 rad/s</span></div>
+              <div class="sec-t">Vận tốc thực tế <span class="mono dim3" style="font-weight:400;letter-spacing:0;text-transform:none">│ vạch trắng = lệnh</span></div>
+              <div class="gauge"><div class="gl"><span>v (m/s)</span><span class="mono" id="gvTxt">0.00</span></div><div class="gtrack"><div class="gfill" id="gvFill"></div><div class="gcmd" id="gvCmd"></div></div></div>
+              <div class="gauge"><div class="gl"><span>ω (rad/s)</span><span class="mono" id="gwTxt">0.00</span></div><div class="gtrack"><div class="gfill" id="gwFill"></div><div class="gcmd" id="gwCmd"></div></div></div>
+              <div class="wheels">
+                <div class="wheel">Bánh trái (M1)<b id="wL">0 mm/s</b></div>
+                <div class="wheel">Bánh phải (M2)<b id="wR">0 mm/s</b></div>
+              </div>
+            </div>
+            <!-- AUTO -->
+            <div id="autoBox" class="hidden">
+              <div class="sec-t">Teachpoints <span class="mono dim3" style="font-weight:400;letter-spacing:0;text-transform:none">lab_square_waypoints.yaml</span></div>
+              <div class="goal-list" id="goalList"></div>
+              <div class="dim3" style="font-size:13px;margin-top:5px">Hoặc kéo chuột trên bản đồ để đặt <span class="mono">2D Goal Pose</span>. Chọn đích khác khi đang chạy = preempt.</div>
+              <div class="sec-t">Tiến trình Nav2</div>
+              <div class="navstate"><span class="st" id="navSt">IDLE</span><span class="mono dim" id="navGoal">—</span></div>
+              <div class="prog"><i id="navProg"></i></div>
+              <dl class="kv">
+                <dt>Còn lại</dt><dd id="nRem">—</dd>
+                <dt>Đã đi</dt><dd id="nTrav">—</dd>
+                <dt>Thời gian / ETA</dt><dd id="nTime">—</dd>
+                <dt>Recoveries / StopCircle</dt><dd id="nRec">0 / 0</dd>
+                <dt>Controller</dt><dd>RPP · 20 Hz</dd>
+              </dl>
+              <div class="btnrow">
+                <button class="btn danger needs-op" id="cancelBtn">CANCEL</button>
+                <button class="btn primary needs-op hidden" id="resumeBtn">RESUME</button>
+              </div>
+              <div class="sec-t">Lưu teachpoint tại vị trí hiện tại</div>
+              <div style="display:flex;gap:6px"><input class="inp mono" id="tpName" placeholder="diem_3" style="flex:1"><button class="btn needs-op" id="tpSave">Lưu</button></div>
+              <div class="sec-t">Kết quả gần đây</div>
+              <table class="mini"><thead><tr><th>Đích</th><th>Kết quả</th><th class="r">t (s)</th><th class="r">sai số</th></tr></thead><tbody id="navHist"><tr><td colspan="4" class="dim3">chưa có</td></tr></tbody></table>
+            </div>
+          </div>
+        </div>
+        <div class="panel" id="eventsPanel">
+          <div class="ph">Sự kiện <span class="sp"></span><span class="meta">WARN/ERR + thao tác</span></div>
+          <div class="events" id="events"></div>
+        </div>
+      </div>
+
+      <div class="col">
+        <div class="panel" id="mapPanel">
+          <div class="ph">Bản đồ · /map <span class="meta">lab_square_map 2.5 cm</span><span class="sp"></span>
+            <label class="chk"><input type="checkbox" data-layer="scan" checked>LiDAR /scan2</label>
+            <label class="chk"><input type="checkbox" data-layer="cost" checked>Costmap</label>
+            <label class="chk"><input type="checkbox" data-layer="path" checked>Path</label>
+            <label class="chk"><input type="checkbox" data-layer="trail" checked>Vệt</label>
+            <label class="chk"><input type="checkbox" data-layer="truth">Ground truth (sim)</label>
+          </div>
+          <div class="mapwrap">
+            <canvas id="map"></canvas>
+            <div class="maphint" id="mapHint">MANUAL · lái bằng WASD / mũi tên</div>
+            <div class="cm-alert hidden" id="cmAlert">collision_monitor: STOP</div>
+          </div>
+          <div class="mapfoot">
+            <span>pose <b id="fPose">0.000, 0.000, 0.0°</b></span>
+            <span>AMCL σ <b id="fCov">0.03 m</b></span>
+            <span>min range <b id="fMin">-- m</b></span>
+            <span>cursor <b id="fCur">—</b></span>
+          </div>
+        </div>
+        <div class="charts">
+          <div class="panel"><div class="ph">Vận tốc tuyến tính <span class="sp"></span><span class="legend"><span><i class="sw" style="background:var(--iuh-blue)"></i>lệnh</span><span><i class="sw" style="background:var(--s2)"></i>đo</span></span></div><div class="chart"><canvas id="chV"></canvas></div></div>
+          <div class="panel"><div class="ph">Điện áp pin <span class="meta">V</span><span class="sp"></span><span class="meta" id="chBTxt"></span></div><div class="chart"><canvas id="chB"></canvas></div></div>
+          <div class="panel"><div class="ph">Khoảng trống phía trước <span class="meta">m · ±30°</span><span class="sp"></span><span class="meta" id="chFTxt"></span></div><div class="chart"><canvas id="chF"></canvas></div></div>
+        </div>
+      </div>
+
+      <div class="col right">
+        <div class="panel" id="camPanel">
+          <div class="ph">Camera · IMX500 <span class="sp"></span><span class="meta" id="camMeta">-- fps</span><button class="btn sm" id="camExpand" title="Toàn màn hình (C)">Phóng to</button></div>
+          <div class="camwrap"><canvas id="cam"></canvas></div>
+          <div class="ovr" id="ovrBox">
+            <label class="chk"><input type="checkbox" data-ov="all" checked><b style="color:var(--text)">AI overlay</b></label>
+            <label class="chk"><input type="checkbox" data-ov="person" checked>Person</label>
+            <label class="chk"><input type="checkbox" data-ov="face" checked>Face</label>
+            <label class="chk"><input type="checkbox" data-ov="id" checked>Face ID</label>
+            <label class="chk"><input type="checkbox" data-ov="emo" checked>Cảm xúc</label>
+            <label class="chk"><input type="checkbox" data-ov="gaze" checked>Gaze</label>
+          </div>
+        </div>
+        <div class="panel" id="mediaPanel">
+          <div class="ph">Phần cứng & Media <span class="sp"></span><span class="meta">MQTT robot/audio/*</span></div>
+          <div class="scroll" style="flex:1">
+            <div class="dev">
+              <div class="name">Micro INMP441 <span class="st ok" id="micSt">LISTENING</span></div>
+              <button class="tgl on" id="micT" aria-label="Bật/tắt micro"></button>
+              <div class="meter" id="micM"></div>
+              <div class="sub"><span id="micSub">VAD adaptive · floor −52 dBFS</span><span id="micDb">−∞ dB</span></div>
+            </div>
+            <div class="dev">
+              <div class="name">Loa ALSA <span class="st ok" id="spkSt">IDLE</span></div>
+              <button class="tgl on" id="spkT" aria-label="Bật/tắt loa"></button>
+              <div class="meter" id="spkM"></div>
+              <div class="slider-row" style="grid-column:1/-1;grid-template-columns:52px 1fr 40px"><span class="dim">Âm lượng</span><input type="range" id="vol" min="0" max="100" value="70"><span class="mono" id="volTxt">70%</span></div>
+              <div class="ttsrow"><input class="inp" id="ttsIn" value="Xin chào, tôi là robot ADAM."><button class="btn" id="ttsBtn">Phát thử</button></div>
+            </div>
+            <div class="dev">
+              <div class="name">Camera CSI <span class="st ok" id="camSt">STREAMING</span></div>
+              <button class="tgl on" id="camT" aria-label="Bật/tắt camera"></button>
+              <div class="sub"><span>Picamera2 → lores 640×480 MJPEG :8090</span><span id="camKb">-- kB/f</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======== DIAG ======== -->
+    <section class="ws diag hidden" id="ws-diag">
+      <div class="panel">
+        <div class="ph">Ma trận sức khỏe subsystem <span class="sp"></span><span class="sumline" id="healthSum"></span></div>
+        <div class="scroll" style="flex:1">
+          <table class="health"><thead><tr><th>Chỉ số</th><th style="text-align:right">Giá trị</th><th>Ngưỡng</th><th>Trạng thái</th><th>30 s</th></tr></thead><tbody id="healthBody"></tbody></table>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="ph">Quick debug actions <span class="sp"></span><span class="meta">mọi thao tác được ghi audit log</span></div>
+        <div class="pb scroll" style="flex:1">
+          <div class="actions">
+            <button class="act" data-act="ping"><b>Ping ESP32</b><span>PING → PONG qua adam_spine</span></button>
+            <button class="act needs-op" data-act="costmap"><b>Reset costmap</b><span>clear_entirely_*_costmap</span></button>
+            <button class="act" data-act="tts"><b>Test TTS</b><span>robot/audio/output → ack</span></button>
+            <button class="act needs-op" data-act="mqtt"><b>Reconnect MQTT</b><span>paho reconnect + resubscribe</span></button>
+            <button class="act needs-op" data-act="imu"><b>Hiệu chỉnh IMU</b><span>MPU6050 gyro bias (đứng yên 2 s)</span></button>
+            <button class="act" data-act="bundle"><b>Export diagnostic bundle</b><span>.json: health + logs + AI turns</span></button>
+          </div>
+          <div class="act-out" id="actOut">Chọn một thao tác…</div>
+          <div class="faultbox">
+            <span class="tag">DEMO ONLY</span>
+            <span class="dim" style="white-space:nowrap">Tiêm lỗi</span>
+            <select class="inp" id="faultSel">
+              <option value="none">Không — hệ thống bình thường</option>
+              <option value="esp">ESP32 mất serial ($T timeout)</option>
+              <option value="mqtt">MQTT broker down</option>
+              <option value="temp">Pi 5 quá nhiệt (throttle)</option>
+              <option value="qwen">Ollama Qwen timeout → DeepSeek</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="panel" id="logPanel">
+        <div class="ph">Live log console <span class="sp"></span><span class="meta" id="logCount">0 dòng</span></div>
+        <div class="logbar">
+          <div class="seg" id="srcSeg"></div>
+          <label class="chk"><input type="checkbox" data-lv="INFO" checked>INFO</label>
+          <label class="chk"><input type="checkbox" data-lv="WARN" checked>WARN</label>
+          <label class="chk"><input type="checkbox" data-lv="ERR" checked>ERR</label>
+          <input class="inp mono" id="logQ" placeholder="tìm kiếm… (regex /…/)">
+          <span class="paused-note hidden" id="pausedNote"></span>
+          <span class="sp"></span>
+          <button class="btn sm" id="logPause">Tạm dừng</button>
+          <button class="btn sm" id="logClear">Xóa view</button>
+          <button class="btn sm" id="logDl">Tải .log</button>
+        </div>
+        <div class="loglist" id="logList"></div>
+      </div>
+    </section>
+
+    <!-- ======== AI ======== -->
+    <section class="ws ai hidden" id="ws-ai">
+      <div class="tiles" id="aiTiles"></div>
+      <div class="panel" id="aiTurns">
+        <div class="ph">Lượt hội thoại <span class="sp"></span>
+          <span class="legend"><span><i class="sw" style="background:var(--s1)"></i>STT</span><span><i class="sw" style="background:var(--s2)"></i>RAG</span><span><i class="sw" style="background:var(--s3)"></i>LLM</span><span><i class="sw" style="background:var(--s4)"></i>TTS (first audio)</span></span>
+        </div>
+        <div class="injbar"><input class="inp" id="injIn" placeholder="Giả lập câu nói (text inject)… vd: So sánh ngành Điện tử và Tự động hóa"><button class="btn" id="injBtn">Gửi</button></div>
+        <div class="scroll" style="flex:1">
+          <table class="turns"><thead><tr><th>Giờ</th><th>Câu nói (STT)</th><th>Intent</th><th>RAG</th><th>LLM</th><th>Token / Chi phí</th><th style="text-align:right">Tổng</th><th><div class="wf-axis"><span>0</span><span>1s</span><span>2s</span><span>3s</span><span>4s</span><span>5s</span></div></th></tr></thead><tbody id="turnBody"></tbody></table>
+        </div>
+      </div>
+      <div class="panel" id="aiDetail">
+        <div class="ph">Chi tiết lượt <span class="sp"></span><span class="meta" id="detId">—</span></div>
+        <div class="pb scroll detail" id="detail" style="flex:1"><span class="dim3">Chọn một lượt để xem.</span></div>
+      </div>
+      <div class="panel cost" id="costPanel">
+        <div class="ph">Chi phí API DeepSeek <span class="sp"></span><span class="meta" id="costModel">deepseek-flash · USD</span></div>
+        <div class="pb scroll" style="flex:1">
+          <div class="kpis">
+            <div class="kpi"><div class="l">Số dư <button class="btn sm" id="balBtn" title="Đồng bộ GET /user/balance">↻</button></div><div class="n" id="cBal">$—</div><div class="d" id="cBalT">/user/balance</div></div>
+            <div class="kpi"><div class="l">Hôm nay</div><div class="n" id="cToday">$—</div><div class="d" id="cTodayV">—</div></div>
+            <div class="kpi"><div class="l">Tháng này</div><div class="n" id="cMonth">$—</div><div class="d" id="cMonthV">—</div></div>
+          </div>
+          <div class="sec-t">Hạn mức ngày</div>
+          <div class="budget-row"><span class="st" id="cBudSt">—</span><span class="grow"></span><label class="dim" for="capIn" style="font-size:13px">Hạn mức $</label><input class="inp mono cap-inp needs-op" id="capIn" type="number" min="0.005" max="50" step="0.005" value="0.045"><span class="dim" style="font-size:13px">/ ngày</span></div>
+          <div class="bbar"><i id="cBudFill"></i><span class="tick" style="left:70%" title="ngưỡng cảnh báo 70%"></span></div>
+          <div class="btxt" id="cBudTxt">—</div>
+          <div class="sec-t">Định tuyến LLM <span class="mono dim3" style="font-weight:400;letter-spacing:0;text-transform:none">LLM_ROUTING_MODE</span></div>
+          <div class="seg" id="llmSeg"><button data-llm="local_first" class="needs-op on">local_first</button><button data-llm="local_only" class="needs-op">local_only</button><button data-llm="cloud_first" class="needs-op">cloud_first</button></div>
+          <div class="optrow"><span class="t">Tự chuyển <span class="mono">local_only</span> khi chạm hạn mức</span><button class="tgl onoff on needs-op" id="guardT" aria-label="Bật/tắt bảo vệ ngân sách"></button></div>
+          <div class="lock-note hidden" id="lockNote"></div>
+          <div class="sec-t">Token hôm nay · đơn giá tham chiếu</div>
+          <table class="tok"><thead><tr><th>Loại</th><th>Token</th><th>$ / 1M</th><th>Chi phí</th></tr></thead><tbody id="tokBody"></tbody></table>
+          <div class="btxt" id="saveTxt" style="margin-top:8px"></div>
+          <div class="sec-t">Chi phí 7 ngày gần nhất</div>
+          <div class="cbars" id="cBars"></div><div class="cdays" id="cDays"></div>
+          <div class="btnrow" style="margin-top:12px"><button class="btn" id="csvBtn">Xuất báo cáo .csv</button><button class="btn danger needs-op" id="resetDayBtn">Reset bộ đếm ngày</button></div>
+          <div class="foot">Đơn giá là <b>giá tham chiếu</b> cấu hình trong demo — đối chiếu bảng giá DeepSeek hiện hành trước khi đưa vào báo cáo. Số dư hiển thị là ước tính sau lượt cuối; giá trị chính thức lấy từ <span class="mono">GET /user/balance</span>.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="statusbar" id="statusbar"></footer>
+</div>
+
+<div class="modal hidden" id="camModal">
+  <div class="box">
+    <div class="ph">Camera · IMX500 · xem trực tiếp <span class="sp"></span><span class="meta" id="camMeta2"></span>
+      <button class="btn sm" id="snapBtn">Chụp PNG</button><button class="btn sm" id="camClose">Đóng (Esc)</button></div>
+    <div class="camwrap"><canvas id="camBig"></canvas></div>
+    <div class="ovr" id="ovrBox2"></div>
+  </div>
+</div>
+
+<div class="help hidden" id="help">
+  <div class="ph" style="padding:0;border:0;height:24px">Phím tắt</div>
+  <table>
+    <tr><td>Lái tay (giữ phím)</td><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / mũi tên</td></tr>
+    <tr><td>E-STOP</td><td><kbd>Space</kbd></td></tr>
+    <tr><td>Đổi MANUAL / AUTO</td><td><kbd>M</kbd></td></tr>
+    <tr><td>Vận hành / Chẩn đoán / AI</td><td><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></td></tr>
+    <tr><td>Camera toàn màn hình</td><td><kbd>C</kbd></td></tr>
+    <tr><td>Đóng hộp thoại</td><td><kbd>Esc</kbd></td></tr>
+  </table>
+  <div class="dim3" style="font-size:13px;margin-top:8px">Khi con trỏ đang ở ô nhập liệu, phím tắt bị vô hiệu (Space gõ dấu cách) — dùng nút E-STOP trên header.</div>
+</div>
+<div class="toasts" id="toasts"></div>
+<div id="tip" class="hidden"></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   Helpers
+   ===================================================================== */
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a};
+const pad=(n,l=2)=>String(n).padStart(l,'0');
+const deg=r=>r*180/Math.PI;
+const tstamp=(d=new Date())=>`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(),3)}`;
+const hms=(d=new Date())=>`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const DPR=()=>Math.min(window.devicePixelRatio||1,2);
+function sizeCanvas(c){const r=c.getBoundingClientRect(),d=DPR();const w=Math.max(1,Math.round(r.width*d)),h=Math.max(1,Math.round(r.height*d));if(c.width!==w||c.height!==h){c.width=w;c.height=h}const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);return {x,w:r.width,h:r.height}}
+function download(name,text,type='text/plain'){const b=new Blob([text],{type});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function toast(msg,kind=''){const t=document.createElement('div');t.className='toast '+kind;t.textContent=msg;$('#toasts').appendChild(t);setTimeout(()=>t.remove(),3200)}
+const T0=performance.now();
+
+/* =====================================================================
+   State
+   ===================================================================== */
+const S={
+  user:null, role:null, mode:'MANUAL', estop:false, estopWhy:'', fault:'none', tab:'operate',
+  vmax:0.20, wmax:0.80,
+  keys:new Set(),
+  robot:{x:0.8,y:2.5,yaw:0,v:0,w:0,vc:0,wc:0,vl:0,vr:0},
+  trail:[], cmZone:null, cmSince:0,
+  nav:{state:'IDLE',goal:null,path:[],idx:0,t0:0,traveled:0,recoveries:0,stops:0,stopT:0,phase:'track',plen:0},
+  navHist:[],
+  bat:{v:23.12,charging:false,dockT:0},
+  media:{mic:true,spk:true,cam:true,vol:70,spkUntil:0,micSpeechUntil:0},
+  ov:{all:true,person:true,face:true,id:true,emo:true,gaze:true},
+  layers:{scan:true,cost:true,path:true,trail:true,truth:false},
+  cnt:{seq:0,tx:0},
+  lidar:new Float32Array(180), frontMin:9, rearMin:9,
+  camFps:14.8, rtt:18, mqttOkAt:performance.now(), tAge:20,
+  aiTurns:[], selTurn:null, busyAI:false,
+};
+
+/* =====================================================================
+   World (meters) — lab_square_map simplified
+   ===================================================================== */
+const W={w:7.0,h:5.0,rects:[[2.0,3.2,3.4,4.0,'bàn'],[5.6,0,7.0,0.6,'tủ'],[4.4,2.0,4.8,2.4,'cột'],[1.0,1.0,1.5,1.4,'thùng'],[0,4.4,0.9,5.0,'kệ']]};
+const TP={
+  home:{x:0.8,y:2.5,yaw:0,label:'Trạm sạc'},
+  diem_1:{x:5.8,y:4.0,yaw:Math.PI/2,label:'Phòng khách'},
+  diem_2:{x:6.0,y:1.4,yaw:-Math.PI/2,label:'Bàn tiếp tân'},
+};
+const PEOPLE=[
+  {id:'A',name:'Tín',idc:0.91,x:3.8,y:1.0,dir:1,spd:0.28,pause:0,r:0.2,emo:'happy',walk:true,face:1},
+  {id:'B',name:null,idc:0.0,x:6.5,y:2.7,r:0.2,emo:'neutral',walk:false,face:-1},
+];
+const SEGS=[[0,0,W.w,0],[W.w,0,W.w,W.h],[W.w,W.h,0,W.h],[0,W.h,0,0]];
+for(const r of W.rects){SEGS.push([r[0],r[1],r[2],r[1]],[r[2],r[1],r[2],r[3]],[r[2],r[3],r[0],r[3]],[r[0],r[3],r[0],r[1]])}
+const ROBOT_R=0.22, BASE=0.32;
+
+function dRect(x,y,r){const dx=Math.max(r[0]-x,0,x-r[2]),dy=Math.max(r[1]-y,0,y-r[3]);return Math.hypot(dx,dy)}
+function clearance(x,y,people){let d=Math.min(x,y,W.w-x,W.h-y);for(const r of W.rects)d=Math.min(d,dRect(x,y,r));if(people)for(const p of PEOPLE)d=Math.min(d,Math.hypot(x-p.x,y-p.y)-p.r);return d}
+function rayDist(ox,oy,a,max){
+  const dx=Math.cos(a),dy=Math.sin(a);let best=max;
+  for(const s of SEGS){const ex=s[2]-s[0],ey=s[3]-s[1];const den=dx*ey-dy*ex;if(Math.abs(den)<1e-9)continue;
+    const t=((s[0]-ox)*ey-(s[1]-oy)*ex)/den,u=((s[0]-ox)*dy-(s[1]-oy)*dx)/den;if(t>0&&t<best&&u>=0&&u<=1)best=t}
+  for(const p of PEOPLE){const fx=ox-p.x,fy=oy-p.y,b=fx*dx+fy*dy,c=fx*fx+fy*fy-p.r*p.r,disc=b*b-c;if(disc>=0){const t=-b-Math.sqrt(disc);if(t>0&&t<best)best=t}}
+  return best;
+}
+
+/* ---------- A* global planner on 10 cm grid (inflated) ---------- */
+const RES=0.1,GW=70,GH=50,STATIC_CLR=new Float32Array(GW*GH);
+for(let j=0;j<GH;j++)for(let i=0;i<GW;i++)STATIC_CLR[j*GW+i]=clearance((i+.5)*RES,(j+.5)*RES,false);
+function plan(sx,sy,gx,gy,dyn){
+  const N=GW*GH,blocked=new Uint8Array(N),pen=new Float32Array(N);
+  for(let k=0;k<N;k++){let c=STATIC_CLR[k];if(dyn){const x=(k%GW+.5)*RES,y=(Math.floor(k/GW)+.5)*RES;
+      for(const p of PEOPLE)c=Math.min(c,Math.hypot(x-p.x,y-p.y)-p.r-0.15)}
+    blocked[k]=c<0.25?1:0;pen[k]=c<0.6?(0.6-c)*8:0}
+  const cell=(x,y)=>[clamp(Math.floor(x/RES),0,GW-1),clamp(Math.floor(y/RES),0,GH-1)];
+  const [si,sj]=cell(sx,sy),[gi,gj]=cell(gx,gy),s=sj*GW+si,g=gj*GW+gi;
+  if(blocked[g])return null;
+  const G=new Float32Array(N).fill(Infinity),came=new Int32Array(N).fill(-1),closed=new Uint8Array(N);
+  const heap=[];const push=(f,k)=>{heap.push([f,k]);let i=heap.length-1;while(i>0){const p=(i-1)>>1;if(heap[p][0]<=heap[i][0])break;[heap[p],heap[i]]=[heap[i],heap[p]];i=p}};
+  const pop=()=>{const top=heap[0],last=heap.pop();if(heap.length){heap[0]=last;let i=0;for(;;){const l=2*i+1,r=l+1;let m=i;if(l<heap.length&&heap[l][0]<heap[m][0])m=l;if(r<heap.length&&heap[r][0]<heap[m][0])m=r;if(m===i)break;[heap[m],heap[i]]=[heap[i],heap[m]];i=m}}return top};
+  const h=(i,j)=>{const dx=Math.abs(i-gi),dy=Math.abs(j-gj);return RES*(Math.max(dx,dy)+0.414*Math.min(dx,dy))};
+  G[s]=0;push(h(si,sj),s);
+  const nb=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[1,-1,1.414],[-1,1,1.414],[-1,-1,1.414]];
+  while(heap.length){const [,k]=pop();if(closed[k])continue;closed[k]=1;if(k===g)break;
+    const i=k%GW,j=(k-i)/GW;
+    for(const [di,dj,c] of nb){const ni=i+di,nj=j+dj;if(ni<0||nj<0||ni>=GW||nj>=GH)continue;const nk=nj*GW+ni;
+      if(blocked[nk]&&Math.hypot((ni+.5)*RES-sx,(nj+.5)*RES-sy)>0.35)continue;
+      const ng=G[k]+c*RES*(1+pen[nk]);if(ng<G[nk]){G[nk]=ng;came[nk]=k;push(ng+h(ni,nj),nk)}}}
+  if(!closed[g])return null;
+  const pts=[];for(let k=g;k!==-1;k=came[k])pts.push([(k%GW+.5)*RES,(Math.floor(k/GW)+.5)*RES]);
+  pts.reverse();const out=[[sx,sy]];for(let i=2;i<pts.length-1;i+=2)out.push(pts[i]);out.push([gx,gy]);return out;
+}
+const pathLen=(p,from=0)=>{let L=0;for(let i=Math.max(1,from);i<p.length;i++)L+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);return L};
+
+/* =====================================================================
+   Logging
+   ===================================================================== */
+const LOGS=[];const SRCS=['ALL','ESP32','ROS2','VISION','AUDIO','AI','SYS'];
+const LF={src:'ALL',lv:{INFO:true,WARN:true,ERR:true},q:'',paused:false,pending:0};
+function log(src,lv,msg){
+  const e={t:Date.now(),ts:tstamp(),src,lv,msg};LOGS.push(e);if(LOGS.length>3000)LOGS.shift();
+  if(lv!=='INFO'||src==='SYS')addEvent(e);
+  if(lv==='ERR'&&S.tab!=='diag'){const b=$('#diagBadge');b.textContent=(+b.textContent||0)+1;b.classList.remove('hidden')}
+  if(!S.user)return;
+  if(matchLog(e)){if(LF.paused){LF.pending++;$('#pausedNote').textContent=`${LF.pending} dòng mới (đang tạm dừng)`;$('#pausedNote').classList.remove('hidden')}else appendLog(e)}
+  $('#logCount').textContent=`${LOGS.length} dòng`;
+}
+function qRe(){const q=LF.q.trim();if(!q)return null;try{if(q.length>2&&q.startsWith('/')&&q.endsWith('/'))return new RegExp(q.slice(1,-1),'gi')}catch(_){}return new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi')}
+function matchLog(e){if(LF.src!=='ALL'&&e.src!==LF.src)return false;if(!LF.lv[e.lv])return false;const r=qRe();if(r){r.lastIndex=0;return r.test(e.msg)||r.test(e.src)}return true}
+function logRow(e){const r=qRe();let m=esc(e.msg);if(r)m=m.replace(r,x=>`<mark>${x}</mark>`);
+  return `<div class="lg ${e.lv}"><span class="t">${e.ts}</span><span class="lv-${e.lv}">${e.lv}</span><span class="s">${e.src}</span><span>${m}</span></div>`}
+function appendLog(e){const L=$('#logList');const atBottom=L.scrollHeight-L.scrollTop-L.clientHeight<30;L.insertAdjacentHTML('beforeend',logRow(e));while(L.childElementCount>800)L.firstElementChild.remove();if(atBottom)L.scrollTop=L.scrollHeight}
+function renderLogs(){const L=$('#logList');L.innerHTML=LOGS.filter(matchLog).slice(-800).map(logRow).join('');L.scrollTop=L.scrollHeight;LF.pending=0;$('#pausedNote').classList.add('hidden')}
+function addEvent(e){const E=$('#events');E.insertAdjacentHTML('afterbegin',`<div class="ev"><span class="t">${e.ts.slice(0,8)}</span><span class="lv-${e.lv}">${e.lv==='INFO'?'·':e.lv}</span><span>${esc(e.src==='SYS'?e.msg:e.src+': '+e.msg)}</span></div>`);while(E.childElementCount>40)E.lastElementChild.remove()}
+
+/* =====================================================================
+   Login
+   ===================================================================== */
+const USERS={operator:{pw:'adam2026',role:'OPERATOR',name:'operator'},viewer:{pw:'viewer',role:'VIEWER',name:'viewer (hội đồng)'}};
+const PF=[
+  ['Gateway HTTP','adam-laptop.local:8080 · FastAPI','12 ms'],
+  ['WebSocket telemetry','ws://adam-laptop.local:8080/ws','OK'],
+  ['ROS 2 graph','Nav2 lifecycle active · 9/9 node','OK'],
+  ['Pi 5 · adam_spine','100.64.12.7 (Tailscale) · 31 ms','OK'],
+  ['ESP32 DUAL-C8-A1','$T 50.0 Hz · esp_fault 0x00','OK'],
+  ['MQTT broker','mosquitto :1883 · 14 topic','OK'],
+  ['AI Core','robot_backend :8008 · qwen2.5:3b','OK'],
+  ['Tablet (Flutter)','ws :8765 · 1 client','OK'],
+];
+function runPreflight(){
+  $('#pfList').innerHTML=PF.map((p,i)=>`<div class="pf-row"><span class="n">${p[0]}</span><span class="d">${p[1]}</span><span class="st stale" id="pf${i}">…</span></div>`).join('');
+  $('#pfTime').textContent=hms();
+  PF.forEach((p,i)=>setTimeout(()=>{const el=$('#pf'+i);el.className='st ok';el.textContent=p[2]},260+i*170));
+  setTimeout(()=>{$('#pfFoot').innerHTML=`<span class="st ok">READY</span>&nbsp; ADAM-01 sẵn sàng · ${PF.length}/${PF.length} liên kết OK · pin 75% · E-STOP phần cứng: nhả`},300+PF.length*170);
+}
+function doLogin(u,p){
+  const acc=USERS[u];
+  if(!acc||acc.pw!==p){$('#lgErr').textContent='Sai tên đăng nhập hoặc mật khẩu.';log('SYS','WARN',`login failed user="${u}"`);return}
+  S.user=u;S.role=acc.role;
+  $('#login').classList.add('hidden');$('#app').classList.remove('hidden');
+  $('#uName').textContent=acc.name;$('#uRole').textContent=acc.role+' · session 8h';
+  const lc=$('#leaseChip');
+  if(acc.role==='OPERATOR'){lc.className='lease have';lc.textContent='CONTROL: '+u}else{lc.className='lease view';lc.textContent='VIEW ONLY · E-STOP khả dụng'}
+  $$('.needs-op').forEach(b=>b.disabled=acc.role!=='OPERATOR');
+  $$('#dpad .key').forEach(b=>b.disabled=acc.role!=='OPERATOR');
+  log('SYS','INFO',`login ok user=${u} role=${acc.role}${acc.role==='OPERATOR'?' · control lease acquired':''}`);
+  renderLogs();renderGoals();renderTurns();renderTiles();renderCost();
+  ui10();ui1();sampleHealth();
+  requestAnimationFrame(()=>{onResize();chV.draw();chB.draw();chF.draw();requestAnimationFrame(onResize)});
+}
+function logout(){
+  releaseAll('logout');if(S.nav.state==='NAVIGATING')cancelNav('logout');
+  log('SYS','INFO',`logout user=${S.user} · control lease released`);
+  S.user=null;$('#app').classList.add('hidden');$('#login').classList.remove('hidden');$('#lgPass').value='';$('#lgPass').type='password';setPwEye(false);$('#lgErr').textContent='';runPreflight();
+}
+function setPwEye(show){
+  const b=$('#pwToggle');if(!b)return;
+  b.setAttribute('aria-label',show?'Ẩn mật khẩu':'Hiện mật khẩu');
+  b.title=show?'Ẩn mật khẩu':'Hiện mật khẩu';
+  b.innerHTML=show
+    ?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-6.5 0-10-7-10-7a21.8 21.8 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c6.5 0 10 7 10 7a21.8 21.8 0 0 1-3.17 4.49"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="2" y1="2" x2="22" y2="22"/></svg>'
+    :'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+}
+$('#pwToggle').addEventListener('click',()=>{const p=$('#lgPass'),s=p.type==='password';p.type=s?'text':'password';setPwEye(s);p.focus()});
+$('#loginForm').addEventListener('submit',e=>{e.preventDefault();doLogin($('#lgUser').value.trim(),$('#lgPass').value)});
+$$('[data-quick]').forEach(b=>b.addEventListener('click',()=>{const u=b.dataset.quick;$('#lgUser').value=u;$('#lgPass').value=USERS[u].pw;doLogin(u,USERS[u].pw)}));
+$('#logoutBtn').addEventListener('click',logout);
+
+/* =====================================================================
+   Header: links, battery, mode, E-STOP
+   ===================================================================== */
+const LINKS=['ESP32','PI5','ROS2','MQTT','AI','TABLET'];
+$('#links').innerHTML=LINKS.map(n=>`<div class="link" id="ln-${n}"><span class="st ok">${n}</span><span class="v">--</span></div>`).join('');
+function setLink(n,cls,val,title){const el=$('#ln-'+n);el.firstElementChild.className='st '+cls;el.lastElementChild.textContent=val;if(title)el.title=title}
+
+function setMode(m,why){
+  if(m===S.mode)return;
+  if(S.role!=='OPERATOR'){toast('Tài khoản viewer không có quyền đổi chế độ','warn');return}
+  if(m==='AUTO'){releaseAll('mode→AUTO')}
+  if(m==='MANUAL'&&['NAVIGATING','PLANNING','WAITING','PAUSED'].includes(S.nav.state))cancelNav('chuyển sang MANUAL');
+  S.mode=m;$$('#modeSeg button').forEach(b=>b.classList.toggle('on',b.dataset.mode===m));
+  $('#manualBox').classList.toggle('hidden',m!=='MANUAL');$('#autoBox').classList.toggle('hidden',m!=='AUTO');
+  $('#ctrlMeta').textContent=m==='MANUAL'?'MANUAL · /cmd_vel_teleop':'AUTO · /navigate_to_pose';
+  $('#mapHint').textContent=m==='MANUAL'?'MANUAL · lái bằng WASD / mũi tên':'AUTO · kéo chuột để đặt 2D Goal Pose';
+  log('SYS','INFO',`mode → ${m}${why?' ('+why+')':''} · twist_mux priority ${m==='MANUAL'?'teleop':'nav2'}`);
+}
+$$('#modeSeg button').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
+
+function engageEstop(why){
+  if(S.estop)return;
+  S.estop=true;S.estopWhy=why;document.body.classList.add('estop');
+  releaseAll('estop');
+  if(['NAVIGATING','PLANNING','WAITING'].includes(S.nav.state)){S.nav.state='PAUSED';log('ROS2','WARN',`bt_navigator: goal ${S.nav.goal.name} paused by E-STOP`)}
+  $('#estopBanner').classList.remove('hidden');$('#estopWhy').textContent=`${why} · ${hms()} · ${S.user}`;
+  log('ESP32','ERR',`E-STOP latched (${why}) → adam_spine ESTOP, motors coast-brake, PI integrators reset`);
+}
+function resetEstop(){
+  if(!S.estop)return;
+  if(S.fault==='esp'){toast('Không thể RESET: mất liên kết ESP32','err');return}
+  S.estop=false;document.body.classList.remove('estop');$('#estopBanner').classList.add('hidden');
+  log('ESP32','INFO','E-STOP reset by '+S.user+' → state IDLE, awaiting cmd');
+  if(S.nav.state==='PAUSED'){toast('Nav2 đang tạm dừng — bấm RESUME để tiếp tục','warn')}
+}
+$('#estopBtn').addEventListener('click',()=>engageEstop('nút E-STOP'));
+(function(){let t=null,st=0;const b=$('#resetBtn'),f=$('#resetFill');
+  const stop=()=>{cancelAnimationFrame(t);t=null;f.style.width='0'};
+  b.addEventListener('pointerdown',e=>{e.preventDefault();st=performance.now();const step=()=>{const p=(performance.now()-st)/1000;f.style.width=Math.min(100,p*100)+'%';if(p>=1){stop();resetEstop()}else t=requestAnimationFrame(step)};t=requestAnimationFrame(step)});
+  ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,stop));
+})();
+
+/* =====================================================================
+   Input: keyboard + pointer, deadman semantics
+   ===================================================================== */
+const KEYMAP={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'};
+let lastWarnAuto=0;
+function press(k){
+  if(S.keys.has(k))return;S.keys.add(k);
+  const el=$(`#dpad [data-k="${k}"]`);el.classList.add('on');
+  const ok=canDriveManual();el.classList.toggle('ignored',!ok);
+  if(!ok&&performance.now()-lastWarnAuto>2500){lastWarnAuto=performance.now();
+    toast(S.role!=='OPERATOR'?'VIEW ONLY — không có quyền điều khiển':S.estop?'E-STOP đang khóa — giữ RESET để mở':S.mode==='AUTO'?'Đang ở AUTO — nhấn M để chuyển MANUAL':'ESP32 mất liên kết','warn')}
+}
+function release(k){S.keys.delete(k);const el=$(`#dpad [data-k="${k}"]`);el.classList.remove('on','ignored')}
+function releaseAll(why){if(S.keys.size&&why)log('SYS','INFO',`teleop zero (${why})`);[...S.keys].forEach(release)}
+const canDriveManual=()=>S.role==='OPERATOR'&&!S.estop&&S.mode==='MANUAL'&&S.fault!=='esp';
+const isTyping=e=>{const t=(e.target&&e.target.tagName||'').toLowerCase();return t==='input'||t==='textarea'||t==='select'};
+document.addEventListener('keydown',e=>{
+  if(!S.user)return;const typing=isTyping(e);
+  if(e.code==='Space'&&!typing){e.preventDefault();if(!e.repeat)engageEstop('phím SPACE');return}
+  if(e.code==='Escape'){closeModal();$('#help').classList.add('hidden');if(typing)e.target.blur();return}
+  if(typing)return;
+  const k=KEYMAP[e.code];if(k){e.preventDefault();press(k);return}
+  if(e.repeat)return;
+  if(e.code==='KeyM')setMode(S.mode==='MANUAL'?'AUTO':'MANUAL','phím M');
+  else if(e.code==='Digit1')setTab('operate');else if(e.code==='Digit2')setTab('diag');else if(e.code==='Digit3')setTab('ai');
+  else if(e.code==='KeyC')openModal();
+  else if(e.key==='?')$('#help').classList.toggle('hidden');
+});
+document.addEventListener('keyup',e=>{if(e.code==='Space'&&!isTyping(e))e.preventDefault();const k=KEYMAP[e.code];if(k)release(k)});
+window.addEventListener('blur',()=>releaseAll('cửa sổ mất focus'));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAll('tab bị ẩn')});
+$$('#dpad .key').forEach(b=>{const k=b.dataset.k;
+  b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);press(k)});
+  ['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>release(k)));
+  b.addEventListener('contextmenu',e=>e.preventDefault());
+});
+$('#vmax').addEventListener('input',e=>{S.vmax=+e.target.value;$('#vmaxTxt').textContent=S.vmax.toFixed(2)+' m/s'});
+$('#wmax').addEventListener('input',e=>{S.wmax=+e.target.value;$('#wmaxTxt').textContent=S.wmax.toFixed(2)+' rad/s'});
+$('#helpBtn').addEventListener('click',()=>$('#help').classList.toggle('hidden'));
+
+/* tabs */
+function setTab(t){S.tab=t;$$('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));$$('.ws').forEach(w=>w.classList.toggle('hidden',w.id!=='ws-'+t));
+  if(t==='diag'){$('#diagBadge').textContent='0';$('#diagBadge').classList.add('hidden');const L=$('#logList');L.scrollTop=L.scrollHeight}
+  requestAnimationFrame(onResize)}
+$$('.tab').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
+
+/* =====================================================================
+   Navigation (simulated Nav2: A* planner + RPP-like tracker)
+   ===================================================================== */
+function goTo(name,pose){
+  if(S.role!=='OPERATOR'){toast('VIEW ONLY','warn');return false}
+  if(S.estop){toast('E-STOP đang khóa','err');return false}
+  if(S.fault==='esp'){toast('ESP32 mất liên kết — không thể chạy','err');return false}
+  if(S.mode!=='AUTO')setMode('AUTO','goal mới');
+  const g=pose||TP[name];if(!g)return false;
+  const N=S.nav,prev=N.goal&&['NAVIGATING','PLANNING','WAITING','PAUSED'].includes(N.state)?N.goal.name:null;
+  if(prev)log('ROS2','INFO',`bt_navigator: preempt goal ${prev} → ${name}`);
+  Object.assign(N,{state:'PLANNING',goal:{name,x:g.x,y:g.y,yaw:g.yaw},path:[],idx:0,t0:performance.now(),traveled:0,recoveries:0,stops:0,stopT:0,phase:'track'});
+  log('ROS2','INFO',`navigate_to_pose: goal ${name} (${g.x.toFixed(2)}, ${g.y.toFixed(2)}, ${deg(g.yaw).toFixed(0)}°) accepted`);
+  setTimeout(()=>{if(N.state!=='PLANNING'||N.goal.name!==name)return;replan(false)},180);
+  renderGoals();return true;
+}
+function replan(dyn){
+  const N=S.nav,R=S.robot,t=performance.now();
+  const p=plan(R.x,R.y,N.goal.x,N.goal.y,dyn);const ms=(performance.now()-t+rnd(8,20)).toFixed(0);
+  if(!p){if(!dyn){navFinish('ABORTED','không tìm được đường');return}log('ROS2','WARN','planner_server: no path with dynamic obstacle, waiting');return}
+  N.path=p;N.idx=0;N.plen=pathLen(p);N.state='NAVIGATING';N.phase='track';
+  log('ROS2','INFO',`planner_server: ComputePathToPose ${dyn?'(replan, dynamic layer) ':''}OK ${p.length} poses, ${N.plen.toFixed(2)} m, ${ms} ms`);
+}
+function cancelNav(why){const N=S.nav;if(!N.goal||['IDLE','SUCCEEDED','CANCELED','ABORTED'].includes(N.state))return;
+  log('ROS2','WARN',`navigate_to_pose: goal ${N.goal.name} CANCELED (${why})`);navFinish('CANCELED',why)}
+function navFinish(res,info){
+  const N=S.nav,R=S.robot;N.state=res;
+  const e=N.goal?Math.hypot(N.goal.x-R.x,N.goal.y-R.y):0;
+  const t=(performance.now()-N.t0)/1000;
+  S.navHist.unshift({g:N.goal?N.goal.name:'-',res,t,e});S.navHist=S.navHist.slice(0,6);
+  if(res==='SUCCEEDED')log('ROS2','INFO',`navigate_to_pose: ${N.goal.name} SUCCEEDED in ${t.toFixed(1)} s · err ${(e*100).toFixed(1)} cm / ${Math.abs(deg(wrap(N.goal.yaw-R.yaw))).toFixed(1)}° · recoveries ${N.recoveries}`);
+  if(res==='ABORTED')log('ROS2','ERR',`navigate_to_pose: ${N.goal.name} ABORTED — ${info}`);
+  N.path=[];renderGoals();renderNavHist();
+}
+function navCmd(){
+  const N=S.nav,R=S.robot,g=N.goal;if(N.state!=='NAVIGATING'&&N.state!=='WAITING')return {v:0,w:0};
+  const dg=Math.hypot(g.x-R.x,g.y-R.y);
+  if(N.phase==='align'||dg<0.07){N.phase='align';const e=wrap(g.yaw-R.yaw);if(Math.abs(e)<0.05){navFinish('SUCCEEDED');return {v:0,w:0}}return {v:0,w:clamp(1.6*e,-0.6,0.6)}}
+  const P=N.path;if(!P.length)return {v:0,w:0};
+  let best=N.idx,bd=1e9;for(let i=N.idx;i<Math.min(P.length,N.idx+20);i++){const d=Math.hypot(P[i][0]-R.x,P[i][1]-R.y);if(d<bd){bd=d;best=i}}N.idx=best;
+  if(bd>0.6){log('ROS2','WARN','controller_server: robot off path ('+bd.toFixed(2)+' m) → replan');replan(true);return {v:0,w:0}}
+  let tgt=P[P.length-1];for(let i=N.idx;i<P.length;i++){if(Math.hypot(P[i][0]-R.x,P[i][1]-R.y)>=0.35){tgt=P[i];break}}
+  const a=wrap(Math.atan2(tgt[1]-R.y,tgt[0]-R.x)-R.yaw);
+  if(Math.abs(a)>0.85)return {v:0,w:Math.sign(a)*0.7};
+  let v=0.26*(1-0.5*Math.abs(a));v=Math.min(v,0.06+dg*0.45);
+  const ld=Math.max(0.15,Math.hypot(tgt[0]-R.x,tgt[1]-R.y));
+  return {v,w:clamp(2*v*Math.sin(a)/ld,-0.9,0.9)};
+}
+
+/* =====================================================================
+   Physics + sensors (sim step)
+   ===================================================================== */
+let lastCmLog=0;
+function stepSim(dt){
+  const R=S.robot,N=S.nav;
+  // people
+  for(const p of PEOPLE){if(!p.walk)continue;
+    if(p.pause>0){p.pause-=dt;continue}
+    const ny=p.y+p.dir*p.spd*dt;
+    if(Math.hypot(p.x-R.x,ny-R.y)<0.6){p.blockT=(p.blockT||0)+dt;if(p.blockT>2){p.dir*=-1;p.blockT=0}continue} // yield, then turn back (avoid deadlock)
+    p.blockT=0;
+    p.y=ny;if(p.y>3.0||p.y<0.9){p.dir*=-1;p.pause=rnd(1.5,3.5);p.emo=pick(['happy','neutral','neutral','surprise'])}}
+  // lidar
+  let fm=9,rm=9;
+  for(let i=0;i<180;i++){const a=i*2*Math.PI/180;const d=rayDist(R.x,R.y,R.yaw+a,8)+rnd(-0.008,0.008);S.lidar[i]=d;
+    const rel=wrap(a);if(Math.abs(rel)<0.52)fm=Math.min(fm,d);if(Math.abs(wrap(rel-Math.PI))<0.52)rm=Math.min(rm,d)}
+  S.frontMin=fm;S.rearMin=rm;
+  // command source
+  let tv=0,tw=0;
+  if(!S.estop&&S.fault!=='esp'){
+    if(S.mode==='MANUAL'&&canDriveManual()){const k=S.keys;tv=(k.has('up')?S.vmax:0)+(k.has('down')?-S.vmax*0.6:0);tw=(k.has('left')?S.wmax:0)+(k.has('right')?-S.wmax:0)}
+    else if(S.mode==='AUTO'){const c=navCmd();tv=c.v;tw=c.w}
+  }
+  // collision_monitor (StopCircle / SlowdownCircle)
+  let zone=null;
+  if(tv>0&&fm<0.34){tv=0;zone='STOP'}else if(tv>0&&fm<0.60){tv=Math.min(tv,0.08);zone='SLOW'}
+  if(tv<0&&rm<0.32){tv=0;zone='STOP'}
+  if(zone==='STOP'&&S.cmZone!=='STOP'){if(N.state==='NAVIGATING'||N.state==='WAITING')N.stops++;
+    if(performance.now()-lastCmLog>1500){lastCmLog=performance.now();log('ROS2','WARN',`collision_monitor: StopCircle triggered (min_range ${Math.min(fm,rm).toFixed(2)} m)`)}}
+  S.cmZone=zone;
+  // nav waiting → replan with dynamic layer (recovery)
+  if(N.state==='NAVIGATING'||N.state==='WAITING'){
+    if(zone==='STOP'||S.hardBlock){N.stopT+=dt;if(N.stopT>1.6){N.stopT=0;N.recoveries++;N.state='WAITING';log('ROS2','WARN',`bt_navigator: recovery #${N.recoveries} (wait + replan around obstacle)`);replan(true)}}
+    else N.stopT=0;
+    if(N.recoveries>6)navFinish('ABORTED','quá số recovery');
+  }
+  R.vc=tv;R.wc=tw;
+  const av=(S.estop||S.fault==='esp')?3.0:0.6,aw=(S.estop||S.fault==='esp')?8:2.5;
+  R.v+=clamp(R.vc-R.v,-av*dt,av*dt);R.w+=clamp(R.wc-R.w,-aw*dt,aw*dt);
+  const nx=R.x+R.v*Math.cos(R.yaw)*dt,ny=R.y+R.v*Math.sin(R.yaw)*dt;
+  S.hardBlock=false;if(clearance(nx,ny,true)>0.205){R.x=nx;R.y=ny;if(N.state==='NAVIGATING')N.traveled+=Math.abs(R.v)*dt}else{R.v=0;S.hardBlock=Math.abs(R.vc)>0.01}
+  R.yaw=wrap(R.yaw+R.w*dt);
+  R.vl=R.v-R.w*BASE/2+rnd(-.003,.003);R.vr=R.v+R.w*BASE/2+rnd(-.003,.003);
+  const last=S.trail[S.trail.length-1];if(!last||Math.hypot(last[0]-R.x,last[1]-R.y)>0.04){S.trail.push([R.x,R.y]);if(S.trail.length>600)S.trail.shift()}
+  // battery (6S Li-ion 19.8–24.2 V)
+  const B=S.bat;
+  if(B.charging){B.v=Math.min(24.15,B.v+0.004*dt);if(Math.abs(R.v)>0.02){B.charging=false;log('ESP32','INFO','charge_detector: DISCHARGING (robot rời dock)')}}
+  else{B.v-=(0.0003+0.0025*Math.abs(R.v)+0.001*Math.abs(R.w))*dt;
+    if(Math.hypot(R.x-TP.home.x,R.y-TP.home.y)<0.12&&Math.abs(R.v)<0.01){B.dockT+=dt;if(B.dockT>2.5){B.charging=true;B.dockT=0;log('ESP32','INFO','charge_detector: CHARGING (v_bat slope +, dock contact)')}}else B.dockT=0}
+}
+const batPct=v=>clamp((v-19.8)/(24.2-19.8)*100,0,100);
+
+/* =====================================================================
+   Map rendering
+   ===================================================================== */
+const mapC=$('#map');let MV={s:60,ox:0,oy:0,w:0,h:0},staticLayer=null,mapCur=null,drag=null;
+const w2c=(x,y)=>[MV.ox+x*MV.s,MV.oy-y*MV.s];
+const c2w=(px,py)=>[(px-MV.ox)/MV.s,(MV.oy-py)/MV.s];
+function fitMap(){
+  const {w,h}=sizeCanvas(mapC);MV.w=w;MV.h=h;
+  MV.s=Math.min((w-48)/W.w,(h-48)/W.h);MV.ox=(w-W.w*MV.s)/2;MV.oy=(h+W.h*MV.s)/2;buildStatic();
+}
+function buildStatic(){
+  const d=DPR(),c=document.createElement('canvas');c.width=MV.w*d;c.height=MV.h*d;const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);
+  x.fillStyle='#E7ECF3';x.fillRect(0,0,MV.w,MV.h);
+  // unknown hatch outside room
+  x.strokeStyle='#DCE3EE';x.lineWidth=1;for(let i=-MV.h;i<MV.w;i+=8){x.beginPath();x.moveTo(i,MV.h);x.lineTo(i+MV.h,0);x.stroke()}
+  const [ax,ay]=w2c(0,W.h);x.fillStyle='#F8FAFC';x.fillRect(ax,ay,W.w*MV.s,W.h*MV.s);
+  if(S.layers.cost){const cs=RES*MV.s;for(let j=0;j<GH;j++)for(let i=0;i<GW;i++){const c0=STATIC_CLR[j*GW+i];if(c0<=0.001)continue;
+      if(c0<0.25)x.fillStyle='#C9D8F2';else if(c0<0.45)x.fillStyle='#E3ECFA';else continue;const [px,py]=w2c(i*RES,(j+1)*RES);x.fillRect(px,py,cs+0.5,cs+0.5)}}
+  // grid
+  for(let gx=0;gx<=W.w+1e-6;gx+=0.5){const [px]=w2c(gx,0);x.strokeStyle=gx%1===0?'#CBD5E1':'#E2E8F0';x.beginPath();x.moveTo(px+.5,ay);x.lineTo(px+.5,ay+W.h*MV.s);x.stroke()}
+  for(let gy=0;gy<=W.h+1e-6;gy+=0.5){const [,py]=w2c(0,gy);x.strokeStyle=gy%1===0?'#CBD5E1':'#E2E8F0';x.beginPath();x.moveTo(ax,py+.5);x.lineTo(ax+W.w*MV.s,py+.5);x.stroke()}
+  // obstacles + walls
+  x.fillStyle='#334155';for(const r of W.rects){const [p1x,p1y]=w2c(r[0],r[3]);x.fillRect(p1x,p1y,(r[2]-r[0])*MV.s,(r[3]-r[1])*MV.s)}
+  x.strokeStyle='#1E293B';x.lineWidth=3;x.strokeRect(ax,ay,W.w*MV.s,W.h*MV.s);
+  x.fillStyle='#F8FAFC';x.font='12px '+getComputedStyle(document.body).getPropertyValue('--mono');x.textAlign='center';x.textBaseline='middle';
+  for(const r of W.rects){const [cx,cy]=w2c((r[0]+r[2])/2,(r[1]+r[3])/2);if((r[2]-r[0])*MV.s>30)x.fillText(r[4],cx,cy)}
+  // axis labels
+  x.fillStyle='#64748B';x.textAlign='center';x.textBaseline='top';for(let gx=0;gx<=W.w;gx++){const [px,py]=w2c(gx,0);x.fillText(gx+'',px,py+6)}
+  x.textAlign='right';x.textBaseline='middle';for(let gy=0;gy<=W.h;gy++){const [px,py]=w2c(0,gy);x.fillText(gy+'',px-6,py)}
+  staticLayer=c;
+}
+function drawArrow(x,px,py,a,len,col,lw=2){x.strokeStyle=col;x.fillStyle=col;x.lineWidth=lw;const ex=px+Math.cos(a)*len,ey=py-Math.sin(a)*len;x.beginPath();x.moveTo(px,py);x.lineTo(ex,ey);x.stroke();
+  x.beginPath();x.moveTo(ex,ey);x.lineTo(ex-Math.cos(a-0.45)*7,ey+Math.sin(a-0.45)*7);x.lineTo(ex-Math.cos(a+0.45)*7,ey+Math.sin(a+0.45)*7);x.closePath();x.fill()}
+function drawMap(){
+  if(!staticLayer||!staticLayer.width||!staticLayer.height||!mapC.width||!mapC.height)return;const d=DPR(),x=mapC.getContext('2d');x.setTransform(1,0,0,1,0,0);x.drawImage(staticLayer,0,0);x.setTransform(d,0,0,d,0,0);
+  const R=S.robot,N=S.nav,s=MV.s;
+  if(S.layers.trail&&S.trail.length>1){x.strokeStyle='#94A3B8';x.lineWidth=1.5;x.setLineDash([3,3]);x.beginPath();S.trail.forEach((p,i)=>{const [a,b]=w2c(p[0],p[1]);i?x.lineTo(a,b):x.moveTo(a,b)});x.stroke();x.setLineDash([])}
+  if(S.layers.path&&N.path.length){x.strokeStyle='#153E90';x.lineWidth=2.5;x.lineJoin='round';x.beginPath();for(let i=N.idx;i<N.path.length;i++){const [a,b]=w2c(N.path[i][0],N.path[i][1]);i===N.idx?x.moveTo(...w2c(R.x,R.y)):0;x.lineTo(a,b)}x.stroke()}
+  // local costmap marks from scan
+  if(S.layers.cost){x.fillStyle='rgba(219,39,119,.12)';for(let i=0;i<180;i+=1){const d0=S.lidar[i];if(d0>2.5)continue;const a=R.yaw+i*2*Math.PI/180;const [px,py]=w2c(R.x+Math.cos(a)*d0,R.y+Math.sin(a)*d0);x.fillRect(px-s*0.06,py-s*0.06,s*0.12,s*0.12)}}
+  if(S.layers.scan){x.fillStyle='#DB2777';for(let i=0;i<180;i++){const d0=S.lidar[i];if(d0>=7.9)continue;const a=R.yaw+i*2*Math.PI/180;const [px,py]=w2c(R.x+Math.cos(a)*d0,R.y+Math.sin(a)*d0);x.fillRect(px-1.2,py-1.2,2.4,2.4)}}
+  if(S.layers.truth){x.setLineDash([2,3]);x.strokeStyle='#64748B';x.lineWidth=1;for(const p of PEOPLE){const [px,py]=w2c(p.x,p.y);x.beginPath();x.arc(px,py,p.r*s,0,7);x.stroke();x.fillStyle='#64748B';x.font='12px '+getComputedStyle(document.body).getPropertyValue('--sans');x.textAlign='center';x.fillText('person '+p.id,px,py-p.r*s-6)}x.setLineDash([])}
+  // teachpoints
+  x.font='12.5px '+getComputedStyle(document.body).getPropertyValue('--mono');
+  for(const [n,t] of Object.entries(TP)){const [px,py]=w2c(t.x,t.y);const act=N.goal&&N.goal.name===n&&['NAVIGATING','PLANNING','WAITING','PAUSED'].includes(N.state);
+    const col=act?'#0E2A63':'#475569';if(act){x.fillStyle='#F5A800';x.beginPath();x.arc(px,py,7,0,7);x.fill()}x.strokeStyle=col;x.lineWidth=act?2:1.5;x.beginPath();x.arc(px,py,act?7:5,0,7);x.stroke();drawArrow(x,px,py,t.yaw,14,col,1.5);
+    x.fillStyle=col;x.textAlign='left';x.textBaseline='bottom';x.fillText(n,px+8,py-6)}
+  if(N.goal&&!TP[N.goal.name]&&['NAVIGATING','PLANNING','WAITING','PAUSED'].includes(N.state)){const [px,py]=w2c(N.goal.x,N.goal.y);x.fillStyle='#F5A800';x.beginPath();x.arc(px,py,6,0,7);x.fill();drawArrow(x,px,py,N.goal.yaw,22,'#0E2A63',2)}
+  // robot
+  const [rx,ry]=w2c(R.x,R.y);
+  if(S.cmZone){x.setLineDash([4,3]);x.lineWidth=1.5;x.strokeStyle=S.cmZone==='STOP'?'#DC2626':'#B45309';x.beginPath();x.arc(rx,ry,(S.cmZone==='STOP'?0.34:0.6)*s,0,7);x.stroke();x.setLineDash([])}
+  const ring=S.estop?'#DC2626':'#0E2A63';
+  x.fillStyle=S.estop?'rgba(220,38,38,.85)':'rgba(21,62,144,.88)';x.strokeStyle=ring;x.lineWidth=2;x.beginPath();x.arc(rx,ry,ROBOT_R*s,0,7);x.fill();x.stroke();
+  x.strokeStyle='#F5A800';x.lineWidth=3;x.lineCap='round';x.beginPath();x.moveTo(rx,ry);x.lineTo(rx+Math.cos(R.yaw)*ROBOT_R*s*0.9,ry-Math.sin(R.yaw)*ROBOT_R*s*0.9);x.stroke();x.lineCap='butt';
+  // drag goal
+  if(drag){const [a,b]=w2c(drag.x,drag.y);const yaw=Math.atan2(drag.cy-drag.y,drag.cx-drag.x);drawArrow(x,a,b,drag.moved?yaw:S.robot.yaw,26,'#153E90',2);x.beginPath();x.arc(a,b,5,0,7);x.stroke()}
+  // scale bar
+  const sx=14,sy=MV.h-14;x.strokeStyle='#334155';x.lineWidth=1.5;x.beginPath();x.moveTo(sx,sy-4);x.lineTo(sx,sy);x.lineTo(sx+s,sy);x.lineTo(sx+s,sy-4);x.stroke();x.fillStyle='#334155';x.textAlign='left';x.textBaseline='bottom';x.fillText('1 m',sx+s+6,sy+2);
+}
+mapC.addEventListener('pointermove',e=>{const r=mapC.getBoundingClientRect();const [wx,wy]=c2w(e.clientX-r.left,e.clientY-r.top);mapCur=[wx,wy];
+  if(drag){drag.cx=wx;drag.cy=wy;if(Math.hypot(wx-drag.x,wy-drag.y)>0.08)drag.moved=true}});
+mapC.addEventListener('pointerleave',()=>{mapCur=null});
+mapC.addEventListener('pointerdown',e=>{if(S.mode!=='AUTO'){toast('Đặt goal trên bản đồ chỉ khả dụng ở AUTO (M)','warn');return}if(S.role!=='OPERATOR')return;
+  const r=mapC.getBoundingClientRect();const [wx,wy]=c2w(e.clientX-r.left,e.clientY-r.top);if(wx<0||wy<0||wx>W.w||wy>W.h)return;mapC.setPointerCapture(e.pointerId);drag={x:wx,y:wy,cx:wx,cy:wy,moved:false}});
+mapC.addEventListener('pointerup',()=>{if(!drag)return;const g=drag;drag=null;const yaw=g.moved?Math.atan2(g.cy-g.y,g.cx-g.x):Math.atan2(g.y-S.robot.y,g.x-S.robot.x);
+  if(clearance(g.x,g.y,false)<0.25){toast('Goal nằm trong vùng lethal/inflated của costmap','err');log('ROS2','WARN',`goal (${g.x.toFixed(2)}, ${g.y.toFixed(2)}) rejected: in inflated obstacle`);return}
+  goTo('pose_goal',{x:g.x,y:g.y,yaw})});
+$$('[data-layer]').forEach(c=>c.addEventListener('change',()=>{S.layers[c.dataset.layer]=c.checked;if(c.dataset.layer==='cost')buildStatic()}));
+
+/* =====================================================================
+   AUTO panel
+   ===================================================================== */
+function renderGoals(){
+  const N=S.nav,active=['NAVIGATING','PLANNING','WAITING','PAUSED'].includes(N.state);
+  $('#goalList').innerHTML=Object.entries(TP).map(([n,t])=>{const on=active&&N.goal.name===n;
+    return `<div class="goal ${on?'active':''}"><div><div class="nm">${n}</div><div class="lb">${esc(t.label)} · (${t.x.toFixed(2)}, ${t.y.toFixed(2)}, ${deg(t.yaw).toFixed(0)}°)</div></div><span class="ds" data-dist="${n}">—</span>
+    <button class="btn sm ${on?'':'primary'} needs-op" data-go="${n}" ${S.role!=='OPERATOR'||on?'disabled':''}>${on?'ĐANG CHẠY':active?'ĐỔI ĐÍCH':'GO'}</button></div>`}).join('');
+  $$('[data-go]').forEach(b=>b.addEventListener('click',()=>goTo(b.dataset.go)));
+}
+function renderNavHist(){
+  const cls={SUCCEEDED:'ok',CANCELED:'warn',ABORTED:'fail'};
+  $('#navHist').innerHTML=S.navHist.length?S.navHist.map(h=>`<tr><td class="mono">${h.g}</td><td><span class="st ${cls[h.res]}">${h.res}</span></td><td class="r mono">${h.t.toFixed(1)}</td><td class="r mono">${h.res==='SUCCEEDED'?(h.e*100).toFixed(1)+' cm':'—'}</td></tr>`).join(''):'<tr><td colspan="4" class="dim3">chưa có</td></tr>';
+}
+$('#cancelBtn').addEventListener('click',()=>cancelNav('operator'));
+$('#resumeBtn').addEventListener('click',()=>{if(S.estop){toast('Reset E-STOP trước','err');return}const g=S.nav.goal;log('ROS2','INFO','resume goal '+g.name);goTo(g.name,g)});
+$('#tpSave').addEventListener('click',()=>{
+  const n=$('#tpName').value.trim().toLowerCase();
+  if(!/^[a-z][a-z0-9_]{1,23}$/.test(n)){toast('Tên teachpoint: a-z, 0-9, _ (2–24 ký tự)','err');return}
+  if(TP[n]&&!confirm(`Ghi đè teachpoint "${n}"?`))return;
+  if(Math.abs(S.robot.v)>0.02){toast('Robot phải đứng yên khi lưu teachpoint','warn');return}
+  const R=S.robot;TP[n]={x:+R.x.toFixed(3),y:+R.y.toFixed(3),yaw:+R.yaw.toFixed(3),label:'Teachpoint mới'};
+  log('ROS2','INFO',`teachpoint ${n} saved (${R.x.toFixed(3)}, ${R.y.toFixed(3)}, ${deg(R.yaw).toFixed(1)}°) amcl_cov 0.0012 → lab_square_waypoints.yaml`);
+  toast('Đã lưu teachpoint '+n,'ok');$('#tpName').value='';renderGoals();
+});
+
+/* =====================================================================
+   Charts (thin lines, hover crosshair + tooltip)
+   ===================================================================== */
+class Chart{
+  constructor(c,o){this.c=c;this.o=o;this.s=o.series.map(s=>({...s,d:[]}));this.n=o.n||300;this.hx=null;
+    c.addEventListener('pointermove',e=>{const r=c.getBoundingClientRect();this.hx=e.clientX-r.left;this.mx=e.clientX;this.my=e.clientY;this.draw()});
+    c.addEventListener('pointerleave',()=>{this.hx=null;$('#tip').classList.add('hidden');this.draw()})}
+  push(v){this.s.forEach((s,i)=>{s.d.push(v[i]);if(s.d.length>this.n)s.d.shift()})}
+  draw(){
+    const {x,w,h}=sizeCanvas(this.c);x.clearRect(0,0,w,h);
+    const L=44,Rr=10,T=10,B=20,pw=w-L-Rr,ph=h-T-B;let lo=this.o.min,hi=this.o.max;
+    if(lo==null||hi==null){let a=Infinity,b=-Infinity;this.s.forEach(s=>s.d.forEach(v=>{a=Math.min(a,v);b=Math.max(b,v)}));if(!isFinite(a)){a=0;b=1}const pdd=Math.max((b-a)*0.15,this.o.minSpan||0.05);lo=lo??a-pdd;hi=hi??b+pdd}
+    const Y=v=>T+ph-(v-lo)/(hi-lo)*ph,X=i=>L+pw*(i/(this.n-1));
+    x.font='12px '+getComputedStyle(document.body).getPropertyValue('--mono');x.textAlign='right';x.textBaseline='middle';
+    for(let k=0;k<=2;k++){const v=lo+(hi-lo)*k/2,y=Y(v);x.strokeStyle='#E2E8F0';x.lineWidth=1;x.beginPath();x.moveTo(L,Math.round(y)+.5);x.lineTo(L+pw,Math.round(y)+.5);x.stroke();x.fillStyle='#475569';x.fillText(v.toFixed(this.o.dec??2),L-5,y)}
+    if(this.o.zero&&lo<0&&hi>0){x.strokeStyle='#94A3B8';x.beginPath();x.moveTo(L,Math.round(Y(0))+.5);x.lineTo(L+pw,Math.round(Y(0))+.5);x.stroke()}
+    x.textAlign='left';x.textBaseline='top';x.fillStyle='#475569';x.fillText(`−${(this.n/10).toFixed(0)} s`,L,T+ph+3);x.textAlign='right';x.fillText('now',L+pw,T+ph+3);
+    const off=this.n-this.s[0].d.length;
+    this.s.forEach(s=>{if(s.d.length<2)return;x.strokeStyle=s.color;x.lineWidth=s.w||2;x.lineJoin='round';x.beginPath();s.d.forEach((v,i)=>{const px=X(i+off),py=Y(clamp(v,lo,hi));i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke()});
+    if(this.hx!=null&&this.hx>L&&this.hx<L+pw&&this.s[0].d.length){
+      const i=clamp(Math.round((this.hx-L)/pw*(this.n-1))-off,0,this.s[0].d.length-1);const px=X(i+off);
+      x.strokeStyle='#94A3B8';x.lineWidth=1;x.beginPath();x.moveTo(Math.round(px)+.5,T);x.lineTo(Math.round(px)+.5,T+ph);x.stroke();
+      this.s.forEach(s=>{const v=s.d[i];if(v==null)return;x.fillStyle=s.color;x.strokeStyle='#FFFFFF';x.lineWidth=2;x.beginPath();x.arc(px,Y(clamp(v,lo,hi)),4,0,7);x.fill();x.stroke()});
+      const ago=((this.s[0].d.length-1-i)/10).toFixed(1);
+      const tip=$('#tip');tip.innerHTML=`<div class="r dim"><span>t</span><span>−${ago} s</span></div>`+this.s.map(s=>`<div class="r"><span><i class="sw" style="background:${s.color}"></i>${s.name}</span><span>${s.d[i]==null?'—':s.d[i].toFixed(this.o.dec??2)} ${this.o.unit||''}</span></div>`).join('');
+      tip.classList.remove('hidden');tip.style.left=Math.min(innerWidth-170,this.mx+14)+'px';tip.style.top=(this.my-10-tip.offsetHeight)+'px';
+    }
+  }
+}
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const chV=new Chart($('#chV'),{series:[{name:'lệnh',color:css('--iuh-blue')},{name:'đo',color:css('--s2')}],min:-0.3,max:0.45,zero:true,unit:'m/s'});
+const chB=new Chart($('#chB'),{series:[{name:'v_bat',color:css('--iuh-blue')}],unit:'V',minSpan:0.05,dec:2});
+const chF=new Chart($('#chF'),{series:[{name:'min range',color:css('--iuh-blue')}],min:0,max:3,unit:'m',dec:1});
+
+/* =====================================================================
+   Camera (pinhole projection of the sim world)
+   ===================================================================== */
+const LANDMARKS=[{x:7.0,y:2.6,k:'door'},{x:3.5,y:5.0,k:'window'},{x:0,y:2.5,k:'board'},{x:2.0,y:0,k:'poster'},{x:5.0,y:5.0,k:'poster'}];
+const EMO_VI={happy:'vui',neutral:'bình thường',surprise:'ngạc nhiên'};
+let camDet={faces:0,persons:0},lastVisLog=0,visSeen=new Set();
+function drawCam(c,big){
+  const {x,w,h}=sizeCanvas(c);const R=S.robot;
+  if(!S.media.cam){x.fillStyle='#050607';x.fillRect(0,0,w,h);x.fillStyle='#6b747d';x.font='14px '+css('--mono');x.textAlign='center';x.textBaseline='middle';x.fillText('CAMERA OFF',w/2,h/2-8);x.font='12.5px '+css('--mono');x.fillText('stream dừng · Picamera2 vẫn giữ cho vision pipeline',w/2,h/2+10);return}
+  const FOV=1.08,f=(w/2)/Math.tan(FOV/2),hz=h*0.47,camH=1.0;
+  x.fillStyle='#2a2d30';x.fillRect(0,0,w,hz);x.fillStyle='#1d1c1a';x.fillRect(0,hz,w,h-hz);
+  x.strokeStyle='#252321';x.lineWidth=1;for(let i=-6;i<=6;i++){x.beginPath();x.moveTo(w/2+i*w*0.02,hz);x.lineTo(w/2+i*w*0.35,h);x.stroke()}
+  for(let k=1;k<6;k++){const y=hz+f*camH/(k*0.9);if(y<h){x.beginPath();x.moveTo(0,y);x.lineTo(w,y);x.stroke()}}
+  const proj=(px,py)=>{const b=wrap(Math.atan2(py-R.y,px-R.x)-R.yaw),d=Math.hypot(px-R.x,py-R.y)*Math.cos(b);return {b,d,sx:w/2-f*Math.tan(b)}};
+  for(const L of LANDMARKS){const p=proj(L.x,L.y);if(Math.abs(p.b)>FOV/2+0.2||p.d<0.3)continue;
+    const top=hz-f*(2.0-camH)/p.d,bot=hz+f*camH/p.d,ww=f*(L.k==='door'?0.9:L.k==='window'?1.4:0.6)/p.d;
+    if(L.k==='door'){x.fillStyle='#3b3631';x.fillRect(p.sx-ww/2,top,ww,bot-top)}
+    else if(L.k==='window'){x.fillStyle='#4a5560';x.fillRect(p.sx-ww/2,hz-f*(1.9-camH)/p.d,ww,f*0.9/p.d)}
+    else if(L.k==='board'){x.fillStyle='#d5d7d8';x.globalAlpha=.55;x.fillRect(p.sx-ww,hz-f*(1.8-camH)/p.d,ww*2,f*0.8/p.d);x.globalAlpha=1}
+    else{x.fillStyle='#4b3f35';x.fillRect(p.sx-ww/2,hz-f*(1.7-camH)/p.d,ww,f*0.7/p.d)}}
+  const vis=[];
+  for(const P of PEOPLE){const p=proj(P.x,P.y);if(Math.abs(p.b)>FOV/2||p.d<0.35||p.d>5.5)continue;vis.push({P,...p})}
+  vis.sort((a,b)=>b.d-a.d);
+  const now=performance.now();
+  for(const v of vis){const {P,d,sx}=v;const bw=f*0.46/d,feet=hz+f*camH/d,head=hz-f*(1.68-camH)/d,hr=f*0.105/d,sh=hz-f*(1.42-camH)/d;
+    const sway=Math.sin(now/600+P.x)*bw*0.02;
+    x.fillStyle=P.id==='A'?'#3d4650':'#4a4239';x.beginPath();x.moveTo(sx-bw/2+sway,sh);x.lineTo(sx+bw/2+sway,sh);x.lineTo(sx+bw*0.38,feet);x.lineTo(sx-bw*0.38,feet);x.closePath();x.fill();
+    x.fillStyle='#8a7464';x.beginPath();x.ellipse(sx+sway,head+hr,hr*0.82,hr,0,0,7);x.fill();
+    x.fillStyle='#2b2623';x.beginPath();x.ellipse(sx+sway,head+hr*0.55,hr*0.86,hr*0.6,0,Math.PI,0);x.fill();
+    v.box=[sx-bw/2-4,head-4,bw+8,feet-head+6];v.face=[sx+sway-hr*1.05,head-hr*0.05,hr*2.1,hr*2.25];}
+  // grain
+  x.fillStyle='rgba(255,255,255,.035)';for(let i=0;i<(big?260:90);i++)x.fillRect(Math.random()*w,Math.random()*h,1,1);
+  // overlay (detections drawn client-side from robot/vision/detections JSON)
+  const stale=S.fault==='mqtt';camDet={faces:0,persons:vis.length};
+  const fs=big?15:12.5;x.font=`${fs}px ${css('--mono')}`;
+  const label=(tx,ty,txt,col)=>{const tw=x.measureText(txt).width+8;x.fillStyle='rgba(11,13,15,.85)';x.fillRect(tx,ty-fs-5,tw,fs+5);x.fillStyle=col;x.textAlign='left';x.textBaseline='bottom';x.fillText(txt,tx+4,ty-2)};
+  if(S.ov.all){
+    if(stale){x.setLineDash([4,4])}
+    for(const v of vis){const P=v.P,col=stale?'#6b747d':null;
+      if(S.ov.person){x.strokeStyle=col||'#4c9aff';x.lineWidth=1.5;x.strokeRect(...v.box);label(v.box[0],v.box[1],`person ${(0.9+Math.sin(now/900+P.x)*0.04).toFixed(2)}`,col||'#9cc6ff')}
+      if(S.ov.face&&v.d<4.2){camDet.faces++;x.strokeStyle=col||'#2fb171';x.lineWidth=1.5;x.strokeRect(...v.face);
+        const parts=[];if(S.ov.id)parts.push(P.name?`${P.name} ${P.idc.toFixed(2)}`:'unknown');if(S.ov.emo)parts.push(`${EMO_VI[P.emo]} ${(0.62+((now/1000+P.x)%1)*0.25).toFixed(2)}`);
+        if(parts.length)label(v.face[0],v.face[1]+v.face[3]+fs+6,parts.join(' · '),col||'#8fd9b3');
+        if(S.ov.gaze){const cx=v.face[0]+v.face[2]/2,cy=v.face[1]+v.face[3]*0.45,ga=P.walk&&P.pause<=0?(P.dir>0?0.9:-0.9)*(v.b>0?1:-1):0;
+          x.strokeStyle=col||'#e0a100';x.lineWidth=1.5;x.beginPath();x.moveTo(cx,cy);x.lineTo(cx+Math.sin(ga)*v.face[2]*1.2,cy+Math.cos(ga)*v.face[3]*0.35+4);x.stroke();
+          if(Math.abs(ga)<0.1)label(v.face[0]+v.face[2]+4,v.face[1]+fs+4,'gaze: robot',col||'#f0c65a')}}}
+    x.setLineDash([]);
+    if(stale)label(8,h-28,'DETECTIONS STALE — MQTT mất kết nối','#ff9c9f');
+  }
+  // HUD
+  x.textAlign='left';x.textBaseline='top';x.fillStyle='rgba(11,13,15,.7)';x.fillRect(0,0,w,fs+10);
+  x.fillStyle='#d8dce0';x.fillText(`CAM0 IMX500 · 640×480 · ${S.camFps.toFixed(1)} fps`,8,5);
+  x.textAlign='right';x.fillStyle='#ff6b6b';x.fillText('● LIVE',w-8-x.measureText(' '+tstamp()).width,5);x.fillStyle='#d8dce0';x.fillText(' '+tstamp(),w-8,5);
+  x.textAlign='left';x.textBaseline='bottom';x.fillStyle='rgba(11,13,15,.7)';x.fillRect(0,h-fs-10,w,fs+10);x.fillStyle='#9aa3ac';
+  x.fillText(`det age ${stale?'>5000':Math.round(rnd(40,90))} ms · persons ${camDet.persons} · faces ${camDet.faces}`,8,h-4);
+  x.textAlign='right';x.fillText('MJPEG :8090',w-8,h-4);
+  // vision log on new person entering FOV
+  for(const v of vis){if(!visSeen.has(v.P.id)){visSeen.add(v.P.id);if(!stale)log('VISION','INFO',`robot/vision/detections: person ${v.P.id} enter FOV d=${v.d.toFixed(1)} m${v.P.name?` · face_id=${v.P.name} (${v.P.idc})`:' · face_id=unknown'}`)}}
+  for(const id of [...visSeen])if(!vis.find(v=>v.P.id===id))visSeen.delete(id);
+}
+$('#cam').addEventListener('click',openModal);$('#camExpand').addEventListener('click',openModal);
+function openModal(){if(!S.user)return;$('#camModal').classList.remove('hidden');requestAnimationFrame(()=>drawCam($('#camBig'),true))}
+function closeModal(){$('#camModal').classList.add('hidden')}
+$('#camClose').addEventListener('click',closeModal);$('#camModal').addEventListener('click',e=>{if(e.target.id==='camModal')closeModal()});
+$('#snapBtn').addEventListener('click',()=>{const a=document.createElement('a');a.href=$('#camBig').toDataURL('image/png');a.download=`adam_cam_${Date.now()}.png`;a.click();log('VISION','INFO','snapshot saved (client-side PNG)')});
+$('#ovrBox2').innerHTML=$('#ovrBox').innerHTML;
+function syncOv(){$$('[data-ov]').forEach(c=>{c.checked=S.ov[c.dataset.ov];if(c.dataset.ov!=='all')c.disabled=!S.ov.all})}
+$$('[data-ov]').forEach(c=>c.addEventListener('change',()=>{S.ov[c.dataset.ov]=c.checked;syncOv()}));
+
+/* =====================================================================
+   Media: mic / speaker / camera
+   ===================================================================== */
+['micM','spkM'].forEach(id=>$('#'+id).innerHTML='<i></i>'.repeat(24));
+function setMeter(id,lv){const cells=$('#'+id).children,n=Math.round(clamp(lv,0,1)*24);for(let i=0;i<24;i++)cells[i].className=i<n?(i>=21?'h':i>=17?'m':'l'):''}
+function tgl(id,key,onMsg,offMsg){const b=$('#'+id);b.addEventListener('click',()=>{S.media[key]=!S.media[key];b.classList.toggle('on',S.media[key]);log(key==='cam'?'VISION':'AUDIO','INFO',S.media[key]?onMsg:offMsg)})}
+tgl('micT','mic','mic → LIVE (robot/audio/status {"mic":true})','mic → MUTED (robot/audio/status {"mic":false}) · VAD stopped');
+tgl('spkT','spk','speaker → ON (ALSA hw:1,0 unmuted)','speaker → MUTED (ALSA mixer)');
+tgl('camT','cam','camera stream → ON (MJPEG lores tap started)','camera stream → OFF (Picamera2 vẫn chạy cho emotion_detection)');
+$('#vol').addEventListener('input',e=>{S.media.vol=+e.target.value;$('#volTxt').textContent=S.media.vol+'%'});
+$('#vol').addEventListener('change',()=>log('AUDIO','INFO',`speaker volume → ${S.media.vol}% (amixer sset PCM)`));
+function speak(text,src='test'){
+  if(!S.media.spk){toast('Loa đang tắt','warn');log('AUDIO','WARN','TTS dropped: speaker muted');return false}
+  const dur=1200+text.length*55;S.media.spkUntil=performance.now()+dur;
+  const id=Math.floor(rnd(1000,9999));
+  log('AUDIO','INFO',`robot/audio/output id=${id} engine=edge-tts vi-VN-HoaiMyNeural "${text.slice(0,60)}"`);
+  setTimeout(()=>log('AUDIO','INFO',`robot/audio/ack id=${id} played ${(dur/1000).toFixed(1)} s`),dur);
+  log('SYS','INFO',`tablet ← subtitle "${text.slice(0,48)}${text.length>48?'…':''}"`);return true;
+}
+$('#ttsBtn').addEventListener('click',()=>{const t=$('#ttsIn').value.trim();if(t)speak(t)});
+
+/* =====================================================================
+   Health matrix
+   ===================================================================== */
+const HEALTH=[
+  {g:'ESP32 · DUAL-C8-A1'},
+  {k:'t_rate',n:'Telemetry $T',u:'Hz',d:1,th:'≥ 48',warn:v=>v<48,fail:v=>v<40,src:'esp'},
+  {k:'esp_fault',n:'esp_fault',u:'',fmt:v=>'0x'+v.toString(16).padStart(2,'0'),th:'= 0x00',fail:v=>v!==0,src:'esp'},
+  {k:'seq',n:'t_seq_drops Σ',u:'',d:0,th:'< 20',warn:v=>v>=20,src:'esp'},
+  {k:'tx',n:'tx_dropped Σ',u:'',d:0,th:'< 10',warn:v=>v>=10,src:'esp'},
+  {k:'yaw',n:'IMU yaw (MPU6050)',u:'°',d:1,th:'—',src:'esp'},
+  {k:'vbat',n:'v_bat',u:'V',d:2,th:'≥ 20.6',warn:v=>v<21.1,fail:v=>v<20.6,src:'esp'},
+  {g:'Raspberry Pi 5'},
+  {k:'cpu',n:'CPU load',u:'%',d:0,th:'< 75',warn:v=>v>=75,fail:v=>v>=90,src:'pi'},
+  {k:'temp',n:'SoC temp',u:'°C',d:1,th:'< 70',warn:v=>v>=70,fail:v=>v>=80,src:'pi'},
+  {k:'lidar',n:'LiDAR /scan2',u:'Hz',d:1,th:'≥ 9',warn:v=>v<9,fail:v=>v<5,src:'pi'},
+  {k:'cam_fps',n:'Vision pipeline',u:'fps',d:1,th:'≥ 10',warn:v=>v<10,fail:v=>v<3,src:'vis'},
+  {g:'ROS 2 · Nav2'},
+  {k:'tf',n:'TF map→base_link age',u:'ms',d:0,th:'< 150',warn:v=>v>=150,fail:v=>v>=500,src:'ros'},
+  {k:'ctrl',n:'controller_server (RPP)',u:'Hz',d:1,th:'≥ 18',warn:v=>v<18,src:'ros'},
+  {k:'amcl',n:'AMCL σxy',u:'m',d:3,th:'< 0.15',warn:v=>v>=0.15,src:'ros'},
+  {g:'MQTT broker'},
+  {k:'mqtt_rate',n:'Throughput',u:'msg/s',d:0,th:'> 0',fail:v=>v<=0,src:'mqtt'},
+  {k:'mqtt_rtt',n:'Round-trip (ping)',u:'ms',d:0,th:'< 50',warn:v=>v>=50,src:'mqtt'},
+  {g:'AI Core'},
+  {k:'qwen',n:'Qwen2.5:3b (Ollama) p50',u:'ms',d:0,th:'< 1500',warn:v=>v>=1500,fail:v=>v>=2500,src:'ai'},
+  {k:'ds',n:'DeepSeek fallback p50',u:'ms',d:0,th:'< 2500',warn:v=>v>=2500,src:'ai'},
+  {k:'ws',n:'Tablet WS :8765 clients',u:'',d:0,th:'≥ 1',warn:v=>v<1,src:'ai'},
+];
+const HV={};HEALTH.forEach(r=>{if(r.k)HV[r.k]={v:0,h:[],status:'ok'}});
+$('#healthBody').innerHTML=HEALTH.map(r=>r.g?`<tr class="grp"><td colspan="5">${r.g}</td></tr>`:`<tr id="hr-${r.k}"><td>${r.n}</td><td class="v">—</td><td class="th">${r.th}</td><td><span class="st">—</span></td><td><canvas></canvas></td></tr>`).join('');
+let qwenRecent=[900],dsRecent=[1300];
+function sampleHealth(){
+  const R=S.robot,f=S.fault,espDown=f==='esp',mqttDown=f==='mqtt';
+  const val={
+    t_rate:espDown?0:50+rnd(-0.4,0.2),esp_fault:0,seq:S.cnt.seq,tx:S.cnt.tx,yaw:deg(R.yaw)+rnd(-0.2,0.2),vbat:S.bat.v,
+    cpu:(f==='temp'?82:38)+rnd(-6,8)+Math.abs(R.v)*30,temp:f==='temp'?Math.min(84,(HV.temp.v||62)+0.6):clamp((HV.temp.v||61)+rnd(-0.3,0.3),58,64),
+    lidar:10+rnd(-0.2,0.15),cam_fps:S.media.cam?(f==='temp'?rnd(6,8):rnd(14.2,15.1)):0,
+    tf:espDown?rnd(600,900):rnd(28,62),ctrl:S.nav.state==='NAVIGATING'?rnd(19.2,20.1):20,amcl:0.025+Math.abs(R.w)*0.02+rnd(0,0.01),
+    mqtt_rate:mqttDown?0:rnd(70,96),mqtt_rtt:mqttDown?0:rnd(6,14),
+    qwen:median(qwenRecent),ds:median(dsRecent),ws:1,
+  };
+  if(Math.random()<0.02)S.cnt.seq++;if(Math.random()<0.006)S.cnt.tx++;
+  S.camFps=val.cam_fps;
+  let nW=0,nF=0,nS=0;
+  for(const r of HEALTH){if(!r.k)continue;const H=HV[r.k];H.v=val[r.k];H.h.push(H.v);if(H.h.length>60)H.h.shift();
+    const stale=(r.src==='esp'&&espDown&&r.k!=='t_rate')||(mqttDown&&(r.src==='mqtt'&&r.k!=='mqtt_rate'||r.src==='vis'||r.src==='ai'&&r.k!=='ws'||r.k==='vbat'));
+    H.status=stale?'stale':r.fail&&r.fail(H.v)?'fail':r.warn&&r.warn(H.v)?'warn':'ok';
+    if(H.status==='warn')nW++;if(H.status==='fail')nF++;if(H.status==='stale')nS++;
+    if(H.prev&&H.prev!==H.status&&(H.status==='fail'||H.status==='warn'))log(r.src==='esp'?'ESP32':r.src==='ai'?'AI':r.src==='ros'?'ROS2':r.src==='vis'?'VISION':'SYS',H.status==='fail'?'ERR':'WARN',`health: ${r.n} = ${fmtH(r,H.v)} ${r.u} (ngưỡng ${r.th})`);
+    H.prev=H.status}
+  $('#healthSum').innerHTML=`<span class="st ok">${HEALTH.filter(r=>r.k).length-nW-nF-nS} OK</span><span class="st warn">${nW} WARN</span><span class="st fail">${nF} FAIL</span><span class="st stale">${nS} STALE</span>`;
+  if(S.tab==='diag')renderHealth();
+}
+function median(a){const b=[...a].sort((x,y)=>x-y);return b[Math.floor(b.length/2)]}
+const fmtH=(r,v)=>r.fmt?r.fmt(v):v.toFixed(r.d??1);
+const STL={ok:'OK',warn:'WARN',fail:'FAIL',stale:'STALE'};
+function renderHealth(){
+  for(const r of HEALTH){if(!r.k)continue;const H=HV[r.k],tr=$('#hr-'+r.k);tr.className=H.status==='stale'?'stale':'';
+    tr.children[1].textContent=`${fmtH(r,H.v)}${r.u?' '+r.u:''}`;const st=tr.children[3].firstElementChild;st.className='st '+H.status;st.textContent=STL[H.status];
+    const c=tr.children[4].firstElementChild,{x,w,h}=sizeCanvas(c);x.clearRect(0,0,w,h);const d=H.h;if(d.length<2)continue;
+    let lo=Math.min(...d),hi=Math.max(...d);if(hi-lo<1e-6){lo-=1;hi+=1}
+    x.strokeStyle=H.status==='stale'?'#CBD5E1':'#153E90';x.lineWidth=1.5;x.beginPath();d.forEach((v,i)=>{const px=1+(w-4)*i/59,py=h-2-(v-lo)/(hi-lo)*(h-4);i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();
+    const lx=1+(w-4)*(d.length-1)/59,ly=h-2-(d[d.length-1]-lo)/(hi-lo)*(h-4);x.fillStyle=x.strokeStyle;x.beginPath();x.arc(lx,ly,2,0,7);x.fill()}
+}
+
+/* fault injection */
+$('#faultSel').addEventListener('change',e=>{
+  const f=e.target.value,prev=S.fault;S.fault=f;
+  if(prev==='esp'&&f!=='esp')log('ESP32','INFO','serial reconnected /dev/ttyAMA0 · handshake DUAL-C8-A1 OK · $T resumed');
+  if(prev==='mqtt'&&f!=='mqtt')log('SYS','INFO','MQTT reconnected · resubscribed robot/#');
+  if(f==='esp'){log('ESP32','ERR','adam_spine: $T timeout 350 ms → watchdog STOP, serial reopen loop');releaseAll('ESP32 lost');if(['NAVIGATING','WAITING'].includes(S.nav.state)){S.nav.state='PAUSED';log('ROS2','ERR','controller_server: odom stale → goal paused')}}
+  if(f==='mqtt'){S.mqttOkAt=performance.now();log('SYS','ERR','MQTT broker unreachable 192.168.1.20:1883 (ECONNREFUSED) · retry 2 s')}
+  if(f==='temp')log('SYS','WARN','Pi 5 vcgencmd get_throttled=0x20002 (soft temp limit)');
+  if(f==='qwen')log('AI','WARN','Ollama /api/generate timeout 2.5 s → fallback DeepSeek');
+  toast(f==='none'?'Đã gỡ lỗi giả lập':'Đã tiêm lỗi: '+e.target.selectedOptions[0].text,f==='none'?'ok':'warn');
+});
+
+/* quick actions */
+const actOut=t=>{$('#actOut').textContent=t};
+$$('[data-act]').forEach(b=>b.addEventListener('click',()=>{
+  const a=b.dataset.act;log('SYS','INFO',`audit: ${S.user} action=${a}`);
+  if(a==='ping'){if(S.fault==='esp'){actOut('PING → timeout (500 ms)\nadam_spine: serial not open');log('ESP32','ERR','PING timeout');return}
+    const ms=rnd(2.1,4.2).toFixed(1);actOut(`PING → PONG ${ms} ms\nfw=DUAL-C8-A1 uptime=${Math.floor(performance.now()/1000+5231)} s\nesp_fault=0x00  crc_err=0  tx_dropped=${S.cnt.tx}`);log('ESP32','INFO',`PONG ${ms} ms fw=DUAL-C8-A1`)}
+  if(a==='costmap'){actOut('/global_costmap/clear_entirely_global_costmap … OK\n/local_costmap/clear_entirely_local_costmap … OK');log('ROS2','INFO','costmaps cleared (global + local)')}
+  if(a==='tts'){const ok=speak('Kiểm tra loa. Một, hai, ba.','debug');actOut(ok?'robot/audio/output → queued (edge-tts)\nchờ robot/audio/ack…':'Loa đang tắt — bật lại ở panel Media')}
+  if(a==='mqtt'){if(S.fault==='mqtt'){$('#faultSel').value='none';$('#faultSel').dispatchEvent(new Event('change'))}actOut('paho: disconnect → connect 192.168.1.20:1883 … OK (34 ms)\nresubscribed 14 topic');log('SYS','INFO','MQTT reconnect requested by operator')}
+  if(a==='imu'){if(Math.abs(S.robot.v)>0.01||Math.abs(S.robot.w)>0.01){actOut('Từ chối: robot phải đứng yên');return}actOut('IMU_CAL start … 2.0 s\ngyro bias z = '+rnd(-0.8,0.8).toFixed(3)+' °/s · OK');log('ESP32','INFO','IMU calibration OK')}
+  if(a==='bundle'){const snap={generated:new Date().toISOString(),robot:'ADAM-01',user:S.user,fault_injected:S.fault,pose:S.robot,battery:{v:S.bat.v,pct:batPct(S.bat.v),charging:S.bat.charging},nav:{state:S.nav.state,goal:S.nav.goal,history:S.navHist},
+      health:Object.fromEntries(Object.entries(HV).map(([k,v])=>[k,{value:v.v,status:v.status}])),ai_turns:S.aiTurns.slice(0,30),deepseek_cost:{...S.cost,ledger:S.cost.ledger.slice(-100)},logs:LOGS.slice(-500)};
+    download(`adam_diag_${Date.now()}.json`,JSON.stringify(snap,null,2),'application/json');actOut(`bundle exported: ${LOGS.slice(-500).length} log lines, ${S.aiTurns.length} AI turns`)}
+}));
+
+/* log console controls */
+$('#srcSeg').innerHTML=SRCS.map(s=>`<button data-src="${s}" class="${s==='ALL'?'on':''}">${s}</button>`).join('');
+$$('#srcSeg button').forEach(b=>b.addEventListener('click',()=>{LF.src=b.dataset.src;$$('#srcSeg button').forEach(x=>x.classList.toggle('on',x===b));renderLogs()}));
+$$('[data-lv]').forEach(c=>c.addEventListener('change',()=>{LF.lv[c.dataset.lv]=c.checked;renderLogs()}));
+$('#logQ').addEventListener('input',e=>{LF.q=e.target.value;renderLogs()});
+$('#logPause').addEventListener('click',e=>{LF.paused=!LF.paused;e.target.textContent=LF.paused?'Tiếp tục':'Tạm dừng';e.target.classList.toggle('on',LF.paused);if(!LF.paused)renderLogs()});
+$('#logClear').addEventListener('click',()=>{$('#logList').innerHTML=''});
+$('#logDl').addEventListener('click',()=>download(`adam_${Date.now()}.log`,LOGS.filter(matchLog).map(e=>`${new Date(e.t).toISOString()} ${e.lv.padEnd(4)} ${e.src.padEnd(6)} ${e.msg}`).join('\n')));
+
+/* =====================================================================
+   AI pipeline (STT → EntityResolver/RAG → LLM → TTS)
+   ===================================================================== */
+const KB=[
+  {q:'Phòng thầy Hưng ở đâu vậy?',intent:'ask_location',ent:'person=thay_hung',rag:[['staff_directory.md#thay-hung','FTS5',0.91],['campus_rooms.json#B3.12','Chroma',0.78]],reply:'Phòng của thầy Hưng ở tầng 3 nhà B, phòng B3.12 ạ.'},
+  {q:'Dẫn tôi tới điểm một',intent:'navigate',ent:'goal=diem_1',nav:'diem_1',rag:[['teachpoints.yaml#diem_1','EntityResolver',1.0]],reply:'Vâng, mời bạn đi theo tôi tới điểm một.'},
+  {q:'Khoa điện tử có những ngành nào?',intent:'ask_faq',ent:'—',rag:[['faculty_ee.md#nganh-dao-tao','Chroma',0.84],['tuyen_sinh_2026.pdf#p3','FTS5',0.72]],reply:'Khoa có các ngành Điện tử – Viễn thông, Điều khiển và Tự động hóa, và Kỹ thuật Máy tính ạ.'},
+  {q:'Bạn tên là gì?',intent:'smalltalk',ent:'—',rag:[],reply:'Mình là ADAM, robot hướng dẫn của khoa.'},
+  {q:'Quay về trạm sạc đi',intent:'navigate',ent:'goal=home',nav:'home',rag:[['teachpoints.yaml#home','EntityResolver',1.0]],reply:'Đã rõ, tôi sẽ quay về trạm sạc.'},
+  {q:'Lịch bảo vệ đồ án tốt nghiệp khi nào?',intent:'ask_faq',ent:'event=bao_ve_datn',rag:[['thong_bao_khoa.md#bao-ve-datn','FTS5',0.88],['calendar_2026.ics#dec','Chroma',0.69]],reply:'Lịch bảo vệ dự kiến trong tháng 12, chi tiết xem bảng tin của khoa ạ.'},
+  {q:'So sánh ngành Điện tử – Viễn thông và Tự động hóa',intent:'ask_analysis',ent:'—',rag:[['faculty_ee.md#nganh-dao-tao','Chroma',0.81],['tuyen_sinh_2026.pdf#p3','FTS5',0.70]],reply:'Hai ngành chung nền tảng mạch và lập trình; Điện tử – Viễn thông thiên về xử lý và truyền tín hiệu, còn Tự động hóa thiên về điều khiển hệ thống và robot ạ.'},
+  {q:'Đưa tôi đến bàn tiếp tân',intent:'navigate',ent:'goal=diem_2',nav:'diem_2',rag:[['teachpoints.yaml#diem_2','EntityResolver',1.0]],reply:'Mời bạn đi theo tôi tới bàn tiếp tân.'},
+];
+function classify(text){
+  const t=text.toLowerCase();
+  const nav=[['diem_1',/(điểm|diem)[ _]?(1|một)|phòng khách/],['diem_2',/(điểm|diem)[ _]?(2|hai)|tiếp tân/],['home',/trạm sạc|về nhà|home|quay về/]];
+  for(const [g,re] of nav)if(re.test(t))return KB.find(k=>k.nav===g)?{...KB.find(k=>k.nav===g),q:text}:null;
+  const hit=KB.find(k=>k.q.toLowerCase().split(' ').filter(w=>w.length>3&&t.includes(w)).length>=2);
+  if(hit)return {...hit,q:text};
+  if(isComplex(text))return {q:text,intent:'ask_analysis',ent:'—',rag:[['faculty_ee.md#nganh-dao-tao','Chroma',0.77],['thong_bao_khoa.md','FTS5',0.64]],reply:'Dựa trên tài liệu của khoa, mình tóm tắt các điểm chính như sau: hai phương án có nền tảng chung, khác nhau chủ yếu ở định hướng ứng dụng ạ.'};
+  return {q:text,intent:'out_of_scope',ent:'—',rag:[['(no hit ≥ 0.55)','Chroma',0.41]],reply:'Xin lỗi, tôi chưa có thông tin về câu hỏi này. Bạn có thể hỏi bàn tiếp tân ạ.',oos:true};
+}
+
+/* =====================================================================
+   DeepSeek cost & routing (mirrors AI ADAM/src/llm_router.py decide())
+   ===================================================================== */
+const DS_MODEL='deepseek-flash';                       // config.DEEPSEEK_MODEL default
+const PRICE={hit:0.028,miss:0.28,out:0.42};             // USD / 1M tokens — reference values, verify before reporting
+const FX=25400;                                         // VND per USD (reference)
+const COMPLEX_PATTERNS=['phan tich','so sanh','khac nhau','phan biet','giai thich chi tiet','tai sao','uu diem','nhuoc diem','de xuat','lo trinh','xu huong','tong hop','danh gia'];
+const KHAC_RE=/\bkhac\s+(?:[^\s,.!?;:]+\s+){1,6}(?:the nao|ra sao|(?:o\s+)?(?:vai tro|diem|dac diem|khia canh|duong truyen)\s+(?:nao|gi|the nao|ra sao)|(?<!o )cho\s+(?:nao|gi|the nao|ra sao))\b/;
+const normVi=t=>(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/\s+/g,' ').trim();
+function isComplex(q){const n=normVi(q);return COMPLEX_PATTERNS.some(p=>n.includes(p))||KHAC_RE.test(n)}
+S.cost={mode:'local_first',guard:true,cap:0.045,balance:4.82,balAt:new Date(),today:0.042098,month:0.6104,
+  hit:61000,miss:118000,out:17500,dsCalls:38,localTurns:214,days:[0.031,0.054,0.018,0.047,0.039,0.026,0.042098],ledger:[]};
+const budgetLocked=()=>S.cost.guard&&S.cost.today>=S.cost.cap;
+function cloudBlock(){if(S.cost.mode==='local_only')return 'chế độ local_only';if(budgetLocked())return 'chạm hạn mức ngày + auto-fallback';return null}
+function routeLLM(q){
+  const C=S.cost,complex=isComplex(q),block=cloudBlock(),eff=block?'local_only':C.mode;
+  if(eff==='local_only'){const wanted=complex||C.mode==='cloud_first';
+    return {provider:'local',mode:eff,reason:budgetLocked()?'Khóa cloud do chạm hạn mức ngày':'Cloud bị tắt (local_only)',blockedNote:wanted?`câu cần DeepSeek nhưng cloud bị chặn (${block}) → dùng Qwen local`:null}}
+  if(eff==='cloud_first')return {provider:'deepseek',mode:eff,reason:'Chế độ cloud_first'};
+  if(complex)return {provider:'deepseek',mode:eff,reason:'Câu hỏi cần phân tích hoặc tổng hợp'};
+  return {provider:'local',mode:eff,reason:'Câu hỏi thông thường; ưu tiên Qwen local'};
+}
+function genUsage(item){const ctx=item.rag.filter(r=>r[1]!=='EntityResolver').length;
+  return {prompt_cache_hit_tokens:Math.round(640+(Math.random()<0.5?rnd(0,640):0)),prompt_cache_miss_tokens:Math.round(180+ctx*rnd(520,820)+rnd(0,120)),completion_tokens:Math.round(rnd(70,200))}}
+const usageCost=u=>(u.prompt_cache_hit_tokens*PRICE.hit+u.prompt_cache_miss_tokens*PRICE.miss+u.completion_tokens*PRICE.out)/1e6;
+const usd=v=>'$'+(v<0.1?v.toFixed(4):v.toFixed(2));
+const vnd=v=>'~'+Math.round(v*FX).toLocaleString('vi-VN')+' ₫';
+const ktok=n=>n>=1000?(n/1000).toFixed(n>=100000?0:1)+'k':String(n);
+function chargeUsage(id,u,cost,reason){
+  const C=S.cost,before=C.today;
+  C.today+=cost;C.month+=cost;C.balance=Math.max(0,C.balance-cost);C.days[6]=C.today;
+  C.hit+=u.prompt_cache_hit_tokens;C.miss+=u.prompt_cache_miss_tokens;C.out+=u.completion_tokens;C.dsCalls++;
+  C.ledger.push({ts:new Date().toISOString(),turn:id,model:DS_MODEL,mode:C.mode,reason,...u,cost});
+  log('AI','INFO',`DeepSeek usage hit=${u.prompt_cache_hit_tokens} miss=${u.prompt_cache_miss_tokens} out=${u.completion_tokens} → $${cost.toFixed(6)} · hôm nay $${C.today.toFixed(4)} / $${C.cap.toFixed(3)}`);
+  const pb=before/C.cap,pa=C.today/C.cap;
+  if(pb<0.7&&pa>=0.7&&pa<1)log('AI','WARN',`budget ${Math.round(pa*100)}% hạn mức ngày`);
+  if(pb<1&&pa>=1){
+    if(C.guard){log('AI','WARN',`budget cap reached ($${C.today.toFixed(4)} ≥ $${C.cap.toFixed(3)}) → auto-fallback: routing khóa local_only`);toast('Chạm hạn mức ngày — đã khóa DeepSeek (local_only)','warn')}
+    else{log('AI','WARN','budget cap exceeded — auto-fallback TẮT, DeepSeek vẫn được gọi');toast('Vượt hạn mức ngày (auto-fallback đang tắt)','err')}}
+  renderCost();
+}
+function renderCost(){
+  const C=S.cost;if(!$('#cBal'))return;
+  $('#cBal').textContent='$'+C.balance.toFixed(2);$('#cBalT').textContent='ước tính · sync '+hms(C.balAt);
+  $('#cToday').textContent=usd(C.today);$('#cTodayV').textContent=`${vnd(C.today)} · ${C.dsCalls} lượt`;
+  $('#cMonth').textContent=usd(C.month);$('#cMonthV').textContent=vnd(C.month);
+  const pct=C.cap>0?C.today/C.cap:0,cls=pct>=1?'fail':pct>=0.7?'warn':'ok';
+  const st=$('#cBudSt');st.className='st '+cls;st.textContent=pct>=1?'VƯỢT HẠN MỨC':pct>=0.7?'GẦN HẠN MỨC':'TRONG HẠN MỨC';
+  const f=$('#cBudFill');f.style.width=Math.min(100,pct*100)+'%';f.style.background=`var(--${cls==='fail'?'crit':cls})`;
+  const avg=C.dsCalls?C.today/C.dsCalls:0.0006,left=Math.max(0,C.cap-C.today);
+  $('#cBudTxt').textContent=`${(pct*100).toFixed(0)}% · ${usd(C.today)} / ${usd(C.cap)} · còn ${usd(left)}${left>0?` (~${Math.floor(left/avg)} lượt DeepSeek)`:''}`;
+  $$('#llmSeg button').forEach(b=>b.classList.toggle('on',b.dataset.llm===C.mode));
+  const g=$('#guardT');g.classList.toggle('on',C.guard);
+  const ln=$('#lockNote');
+  if(budgetLocked()){ln.className='lock-note';ln.textContent='Cloud đang bị KHÓA → hiệu lực local_only (chạm hạn mức ngày). Qwen timeout sẽ trả lời mẫu, không gọi DeepSeek.'}
+  else if(pct>=1&&!C.guard){ln.className='lock-note warn';ln.textContent='Đã vượt hạn mức nhưng auto-fallback đang TẮT — DeepSeek vẫn được gọi và tiếp tục phát sinh phí.'}
+  else if(C.mode==='local_only'){ln.className='lock-note info';ln.textContent='local_only: không bao giờ gọi DeepSeek, kể cả khi Qwen timeout hoặc câu hỏi phức tạp.'}
+  else if(C.mode==='cloud_first'){ln.className='lock-note warn';ln.textContent='cloud_first: mọi lượt đều gọi DeepSeek — chi phí tăng nhanh.'}
+  else ln.className='lock-note hidden';
+  const row=(n,t,pr)=>`<tr><td>${n}</td><td>${t.toLocaleString('vi-VN')}</td><td>${pr.toFixed(3)}</td><td>$${(t*pr/1e6).toFixed(5)}</td></tr>`;
+  const tot=(C.hit*PRICE.hit+C.miss*PRICE.miss+C.out*PRICE.out)/1e6;
+  $('#tokBody').innerHTML=row('Cache hit (input)',C.hit,PRICE.hit)+row('Cache miss (input)',C.miss,PRICE.miss)+row('Output',C.out,PRICE.out)+
+    `<tr class="sum"><td>Tổng · hit ${C.hit+C.miss?Math.round(C.hit/(C.hit+C.miss)*100):0}%</td><td>${(C.hit+C.miss+C.out).toLocaleString('vi-VN')}</td><td></td><td>$${tot.toFixed(5)}</td></tr>`;
+  $('#saveTxt').innerHTML=`Qwen local hôm nay: <b>${C.localTurns}</b> lượt · <b>$0</b> · tránh được ≈ <b>${usd(C.localTurns*avg)}</b> nếu đều gọi DeepSeek`;
+  const mx=Math.max(C.cap*1.3,...C.days)||1,now=new Date();
+  $('#cBars').innerHTML=C.days.map((v,i)=>{const d=new Date(now);d.setDate(now.getDate()-(6-i));const lab=`${pad(d.getDate())}/${pad(d.getMonth()+1)}`;
+      return `<div class="b ${i===6?'today':''}" style="height:${Math.max(2,v/mx*100)}%" title="${lab}: ${usd(v)} (${vnd(v)})">${i===6?`<span>${usd(v)}</span>`:''}</div>`}).join('')+
+    `<div class="capline" style="bottom:${C.cap/mx*100}%"><em>hạn mức ${usd(C.cap)}</em></div>`;
+  $('#cDays').innerHTML=C.days.map((v,i)=>{const d=new Date(now);d.setDate(now.getDate()-(6-i));return `<span class="${i===6?'today':''}">${i===6?'Hôm nay':pad(d.getDate())+'/'+pad(d.getMonth()+1)}</span>`}).join('');
+}
+$('#capIn').addEventListener('change',e=>{const C=S.cost,v=+e.target.value;
+  if(!isFinite(v)||v<0.005||v>50){toast('Hạn mức hợp lệ: $0.005 – $50','err');e.target.value=C.cap;return}
+  const was=budgetLocked();C.cap=+v.toFixed(3);log('SYS','INFO',`audit: ${S.user} DAILY_BUDGET_USD → ${C.cap}`);
+  if(was&&!budgetLocked())log('AI','INFO','budget lock released (hạn mức mới cao hơn chi tiêu hôm nay)');
+  if(!was&&budgetLocked())log('AI','WARN','budget cap ≤ chi tiêu hôm nay → routing khóa local_only');renderCost()});
+$$('#llmSeg button').forEach(b=>b.addEventListener('click',()=>{const C=S.cost;if(C.mode===b.dataset.llm)return;C.mode=b.dataset.llm;
+  log('AI',C.mode==='cloud_first'?'WARN':'INFO',`audit: ${S.user} LLM_ROUTING_MODE → ${C.mode}`);renderCost()}));
+$('#guardT').addEventListener('click',()=>{const C=S.cost;C.guard=!C.guard;
+  log('AI',C.guard?'INFO':'WARN',`audit: ${S.user} budget auto-fallback → ${C.guard?'ON':'OFF'}${C.today>=C.cap?(C.guard?' · khóa local_only ngay':' · mở khóa DeepSeek dù đã vượt hạn mức'):''}`);renderCost()});
+$('#balBtn').addEventListener('click',()=>{const b=$('#balBtn');b.disabled=true;
+  setTimeout(()=>{const C=S.cost;C.balAt=new Date();b.disabled=false;
+    log('AI','INFO',`GET /user/balance → 200 {"is_available":true,"balance_infos":[{"currency":"USD","total_balance":"${C.balance.toFixed(2)}","granted_balance":"0.00","topped_up_balance":"${C.balance.toFixed(2)}"}]}`);renderCost()},350)});
+$('#resetDayBtn').addEventListener('click',()=>{if(!confirm('Reset bộ đếm chi phí & token hôm nay? (số dư và tổng tháng không đổi)'))return;
+  const C=S.cost;Object.assign(C,{today:0,hit:0,miss:0,out:0,dsCalls:0,localTurns:0});C.days[6]=0;
+  log('SYS','WARN',`audit: ${S.user} reset daily cost counters (balance/month unchanged)`);renderCost()});
+$('#csvBtn').addEventListener('click',()=>{const C=S.cost,q=v=>`"${String(v).replace(/"/g,'""')}"`;
+  const head='timestamp,turn_id,model,route_mode,reason,prompt_cache_hit_tokens,prompt_cache_miss_tokens,completion_tokens,cost_usd,cost_vnd';
+  const rows=C.ledger.map(r=>[r.ts,r.turn,r.model,r.mode,q(r.reason),r.prompt_cache_hit_tokens,r.prompt_cache_miss_tokens,r.completion_tokens,r.cost.toFixed(6),Math.round(r.cost*FX)].join(','));
+  const now=new Date(),days=C.days.map((v,i)=>{const d=new Date(now);d.setDate(now.getDate()-(6-i));return `${d.toISOString().slice(0,10)},${v.toFixed(6)},${Math.round(v*FX)}`});
+  const sum=['','# summary',`generated,${now.toISOString()}`,`balance_usd_est,${C.balance.toFixed(4)}`,`today_usd,${C.today.toFixed(6)}`,`month_usd,${C.month.toFixed(6)}`,`daily_cap_usd,${C.cap}`,`routing_mode,${C.mode}`,`auto_fallback,${C.guard}`,
+    `tokens_hit,${C.hit}`,`tokens_miss,${C.miss}`,`tokens_out,${C.out}`,`price_usd_per_1M,hit=${PRICE.hit} miss=${PRICE.miss} out=${PRICE.out} (reference)`,'','# last 7 days','date,cost_usd,cost_vnd',...days];
+  download(`adam_deepseek_cost_${now.toISOString().slice(0,10)}.csv`,'﻿'+[head,...rows,...sum].join('\n'),'text/csv;charset=utf-8');
+  log('SYS','INFO',`cost report exported (${C.ledger.length} DeepSeek calls this session)`)});
+function runTurn(item,inject){
+  if(S.busyAI)return;S.busyAI=true;
+  const stt=inject?0:Math.round(rnd(350,720)),sttConf=inject?1:+rnd(0.86,0.97).toFixed(2),sttEng=inject?'text-inject':pick(['google','google','azure']);
+  const rag=Math.round(item.rag.length?rnd(45,140):rnd(4,12));
+  const route=routeLLM(item.q);
+  const qwenTimeout=route.provider==='local'&&(S.fault==='qwen'||Math.random()<0.06);
+  let provider=route.provider,fallback=false,degraded=false,reason=route.reason;
+  if(qwenTimeout){const blk=cloudBlock();if(!blk){provider='deepseek';fallback=true;reason='Qwen timeout 2.5 s → fallback DeepSeek'}else{provider='template';degraded=true;reason=`Qwen timeout; DeepSeek bị chặn (${blk}) → câu trả lời mẫu`}}
+  const qwenFail=qwenTimeout;
+  const qwenMs=Math.round(rnd(520,1250)),dsMs=Math.round(rnd(900,1500));
+  const llm=provider==='deepseek'?(fallback?2500+dsMs:dsMs):provider==='template'?2540:qwenMs;const tts=Math.round(rnd(220,460));
+  const usage=provider==='deepseek'?genUsage(item):null,cost=usage?usageCost(usage):0;
+  const reply=degraded?'Xin lỗi, hệ thống trả lời đang bận. Bạn vui lòng hỏi lại sau ít phút hoặc liên hệ bàn tiếp tân ạ.':item.reply;
+  const model=provider==='deepseek'?DS_MODEL:provider==='template'?'template (offline)':'qwen2.5:3b';
+  if(!inject)S.media.micSpeechUntil=performance.now()+1300;
+  const t0=Date.now(),delay=inject?100:1300;
+  setTimeout(()=>{
+    if(!inject)log('AUDIO','INFO',`robot/audio/input VAD segment 1.3 s → STT`);
+    log('AI','INFO',`STT(${sttEng}) "${item.q}" conf=${sttConf} ${stt} ms`);
+    setTimeout(()=>{
+      log('AI','INFO',`resolver intent=${item.intent} ${item.ent} · RAG ${item.rag.map(r=>r[1]+':'+r[0]).join(', ')||'skip'} ${rag} ms`);
+      log('AI','INFO',`router mode=${route.mode} → ${route.provider} (${route.reason})`);
+      if(route.blockedNote)log('AI','WARN',route.blockedNote);
+      if(qwenTimeout){if(fallback)log('AI','WARN','LLM qwen2.5:3b timeout 2500 ms → DeepSeek fallback');else log('AI','WARN',`LLM qwen2.5:3b timeout 2500 ms · DeepSeek KHÔNG được gọi (${cloudBlock()}) → trả lời mẫu`);if(S.fault!=='qwen')qwenRecent.push(2500)}
+      setTimeout(()=>{
+        if(provider==='deepseek')dsRecent.push(dsMs);else if(provider==='local')qwenRecent.push(qwenMs);qwenRecent=qwenRecent.slice(-15);dsRecent=dsRecent.slice(-15);
+        const id=(S.aiTurns[0]?S.aiTurns[0].id:0)+1;
+        log('AI','INFO',`LLM ${model} ${provider==='deepseek'?dsMs:provider==='local'?qwenMs:40} ms → "${reply.slice(0,50)}…"`);
+        if(usage)chargeUsage(id,usage,cost,reason);else if(provider==='local'){S.cost.localTurns++;renderCost()}
+        setTimeout(()=>{
+          const turn={id,t:new Date(t0),q:item.q,intent:item.intent,ent:item.ent,rag:item.rag,sttEng,sttConf,
+            ms:{stt,rag,llm,tts},model,fallback,provider,degraded,reason,mode:route.mode,usage,cost,reply,oos:!!item.oos,action:null};
+          speak(reply,'ai');
+          if(item.nav){
+            if(S.role==='OPERATOR'&&!S.estop&&S.fault!=='esp'&&S.mode==='AUTO'){goTo(item.nav);turn.action=`navigate_to_pose(${item.nav})`}
+            else{turn.action=`blocked (${S.estop?'E-STOP':S.mode!=='AUTO'?'MANUAL mode':'no control'})`;log('AI','WARN',`nav intent ${item.nav} not executed: ${turn.action}`)}}
+          S.aiTurns.unshift(turn);if(S.aiTurns.length>60)S.aiTurns.pop();S.busyAI=false;
+          if(!S.selTurn)S.selTurn=turn.id;renderTurns();renderTiles();
+        },tts);
+      },llm);
+    },stt+rag);
+  },delay);
+}
+const STAGES=[['stt','STT','--s1'],['rag','RAG','--s2'],['llm','LLM','--s3'],['tts','TTS','--s4']];
+function llmPill(t){return t.provider==='deepseek'?`<span class="pill ${t.fallback?'fb':'ds'}">${t.fallback?'DeepSeek ↺':'DeepSeek'}</span>`:t.provider==='template'?'<span class="pill tpl">Mẫu (offline)</span>':'<span class="pill loc">Qwen 3B</span>'}
+function renderTurns(){
+  const tot=t=>t.ms.stt+t.ms.rag+t.ms.llm+t.ms.tts;
+  $('#turnBody').innerHTML=S.aiTurns.map(t=>`<tr data-id="${t.id}" class="${S.selTurn===t.id?'sel':''}"><td class="mono dim">${hms(t.t)}</td><td><div class="utt" title="${esc(t.q)}">${esc(t.q)}</div></td>
+   <td><span class="pill">${t.intent}</span></td><td class="mono dim" style="font-size:12.5px">${t.rag.length?[...new Set(t.rag.map(r=>r[1]))].join('+'):'—'}</td>
+   <td>${llmPill(t)}</td><td class="tokcell">${t.usage?`${ktok(t.usage.prompt_cache_hit_tokens+t.usage.prompt_cache_miss_tokens+t.usage.completion_tokens)} tok · <b>$${t.cost.toFixed(5)}</b>`:`<span class="dim3">${t.provider==='template'?'— · $0':'local · $0'}</span>`}</td><td class="r">${(tot(t)/1000).toFixed(2)} s</td>
+   <td><div class="wf">${STAGES.map(([k,n,c])=>`<i title="${n} ${t.ms[k]} ms" style="width:${Math.max(1,t.ms[k]/5000*200)}px;background:var(${c})"></i>`).join('')}</div></td></tr>`).join('')||'<tr><td colspan="8" class="dim3" style="padding:16px">Chưa có lượt nào — nói vào mic (giả lập) hoặc gõ câu ở trên.</td></tr>';
+  $$('#turnBody tr[data-id]').forEach(r=>r.addEventListener('click',()=>{S.selTurn=+r.dataset.id;renderTurns()}));
+  renderDetail();
+}
+function renderDetail(){
+  const t=S.aiTurns.find(x=>x.id===S.selTurn);if(!t)return;const total=t.ms.stt+t.ms.rag+t.ms.llm+t.ms.tts;$('#detId').textContent=`turn #${t.id} · ${hms(t.t)}`;
+  let acc=0;
+  $('#detail').innerHTML=`<h4>Người dùng (STT · ${t.sttEng} · conf ${t.sttConf})</h4><div class="quote">${esc(t.q)}</div>
+  <h4>ADAM trả lời (${t.model}${t.fallback?' · fallback':''})</h4><div class="quote">${esc(t.reply)}</div>
+  <h4>Định tuyến LLM &amp; chi phí</h4><dl class="kv"><dt>mode hiệu lực</dt><dd>${t.mode||'local_first'}</dd><dt>provider</dt><dd>${t.provider==='deepseek'?DS_MODEL:t.provider==='template'?'template':'qwen2.5:3b (Ollama)'}</dd><dt>lý do</dt><dd style="font-family:var(--sans);white-space:normal">${esc(t.reason||'—')}</dd>
+  ${t.usage?`<dt>prompt_cache_hit</dt><dd>${t.usage.prompt_cache_hit_tokens} × $${PRICE.hit}/1M</dd><dt>prompt_cache_miss</dt><dd>${t.usage.prompt_cache_miss_tokens} × $${PRICE.miss}/1M</dd><dt>completion_tokens</dt><dd>${t.usage.completion_tokens} × $${PRICE.out}/1M</dd><dt><b>chi phí lượt</b></dt><dd><b>$${t.cost.toFixed(6)}</b> (${vnd(t.cost)})</dd>`:`<dt>chi phí lượt</dt><dd>$0 · ${t.provider==='template'?'không gọi LLM':'chạy local, không phát sinh phí API'}</dd>`}</dl>
+  <h4>Phân rã độ trễ · tổng ${total} ms</h4>
+  ${STAGES.map(([k,n,c])=>{const l=acc/total*100,wd=t.ms[k]/total*100;acc+=t.ms[k];return `<div class="stage"><i class="sw" style="background:var(${c})"></i><span>${n}</span><div class="bar"><i style="left:${l}%;width:${Math.max(.5,wd)}%;background:var(${c})"></i></div><span class="mono" style="text-align:right">${t.ms[k]} ms</span></div>`}).join('')}
+  ${t.fallback?'<div class="dim3 mono" style="font-size:12.5px;margin-top:4px">LLM gồm 2500 ms chờ Qwen timeout + DeepSeek</div>':t.degraded?'<div class="dim3 mono" style="font-size:12.5px;margin-top:4px">LLM gồm 2500 ms chờ Qwen timeout; cloud bị chặn</div>':''}
+  <h4 style="margin-top:14px">Intent / Entity</h4><dl class="kv"><dt>intent</dt><dd>${t.intent}</dd><dt>entity</dt><dd>${esc(t.ent)}</dd><dt>hành động</dt><dd>${esc(t.action||'—')}</dd><dt>out-of-scope</dt><dd>${t.oos?'có':'không'}</dd></dl>
+  <h4 style="margin-top:14px">Nguồn RAG (Hybrid FTS5 + Chroma)</h4>
+  ${t.rag.length?t.rag.map(r=>`<div class="src"><span>${esc(r[0])}</span><span class="dim3">${r[1]}</span><span>${r[2].toFixed(2)}</span></div>`).join(''):'<div class="dim3">không truy hồi (smalltalk)</div>'}`;
+}
+function renderTiles(){
+  const T=S.aiTurns,tot=T.map(t=>t.ms.stt+t.ms.rag+t.ms.llm+t.ms.tts).sort((a,b)=>a-b);
+  const q=p=>tot.length?tot[Math.min(tot.length-1,Math.floor(p*tot.length))]:0;
+  const dsN=T.filter(t=>t.provider==='deepseek').length,fb=T.length?dsN/T.length*100:0,fbN=T.filter(t=>t.fallback).length;const oos=T.length?T.filter(t=>t.oos).length/T.length*100:0;
+  const llm=T.filter(t=>t.provider==='local'||(!t.provider&&!t.fallback)).map(t=>t.ms.llm).sort((a,b)=>a-b);
+  $('#aiTiles').innerHTML=[
+    ['Độ trễ end-to-end p50',(q(.5)/1000).toFixed(2),'s',`n = ${T.length} lượt`],
+    ['Độ trễ p95',(q(.95)/1000).toFixed(2),'s','STT → first audio'],
+    ['LLM Qwen p50',llm.length?llm[Math.floor(llm.length/2)]:'—','ms','Ollama local · RTX 3050'],
+    ['Tỉ lệ gọi DeepSeek',fb.toFixed(0),'%',`fallback ${fbN} · phức tạp/cloud ${dsN-fbN}`],
+    ['Out-of-scope',oos.toFixed(0),'%','RAG score < 0.55'],
+  ].map(([l,n,u,d])=>`<div class="tile"><div class="l">${l}</div><div class="n">${n}<small>${u}</small></div><div class="d">${d}</div></div>`).join('');
+}
+$('#injBtn').addEventListener('click',()=>{const v=$('#injIn').value.trim();if(!v)return;if(S.busyAI){toast('Pipeline đang xử lý lượt trước','warn');return}runTurn(classify(v),true);$('#injIn').value=''});
+$('#injIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('#injBtn').click()});
+
+/* =====================================================================
+   Background log chatter
+   ===================================================================== */
+function chatter(){
+  if(!S.user)return;const R=S.robot,r=Math.random();
+  if(r<0.18&&S.fault!=='esp')log('ESP32','INFO',`$T 250 frames/5 s · v_bat ${(S.bat.v*1000).toFixed(0)} mV · L ${(R.vl*1000).toFixed(0)} R ${(R.vr*1000).toFixed(0)} mm/s · seq_drops ${S.cnt.seq}`);
+  else if(r<0.32)log('ROS2','INFO',`amcl: pose (${R.x.toFixed(2)}, ${R.y.toFixed(2)}, ${deg(R.yaw).toFixed(1)}°) σ ${(0.025+rnd(0,0.01)).toFixed(3)} · particles ${Math.round(rnd(480,900))}`);
+  else if(r<0.42&&S.media.cam&&S.fault!=='mqtt')log('VISION','INFO',`robot/vision/person_boxes n=${camDet.persons} · ${S.camFps.toFixed(1)} fps · infer ${Math.round(rnd(18,34))} ms (IMX500 on-sensor)`);
+  else if(r<0.50&&S.media.mic)log('AUDIO','INFO',`VAD noise floor ${(-52+rnd(-2,2)).toFixed(1)} dBFS · threshold ${(-38+rnd(-2,2)).toFixed(1)} dBFS`);
+  else if(r<0.54)log('ROS2','INFO',`local_costmap: update ${Math.round(rnd(9,11))} Hz · obstacle_layer ${Math.round(rnd(140,220))} marks`);
+  else if(r<0.56&&S.fault==='none'&&Math.random()<0.5)log('ESP32','WARN',`t_seq gap detected (+1) · total ${++S.cnt.seq}`);
+  else if(r<0.58)log('AI','INFO',`Chroma heartbeat ok · collection adam_kb 880 chunks · FTS5 ok`);
+  if(S.fault==='mqtt'&&Math.random()<0.3)log('SYS','ERR','MQTT reconnect failed (ECONNREFUSED)');
+  if(S.fault==='esp'&&Math.random()<0.3)log('ESP32','ERR','serial /dev/ttyAMA0: no $T for '+((performance.now()-T0)/1000|0)+' s');
+}
+let nextTurnAt=performance.now()+9000;
+function aiAuto(){
+  if(!S.user||S.busyAI)return;const now=performance.now();if(now<nextTurnAt)return;
+  nextTurnAt=now+rnd(16000,26000);
+  if(!S.media.mic)return;
+  if(Math.abs(S.robot.v)>0.02){log('AUDIO','INFO','VAD gated: robot/navigation/moving=true → bỏ qua segment');return}
+  runTurn(pick(KB.filter(k=>!k.nav)||KB),false);
+}
+
+/* =====================================================================
+   UI refresh (10 Hz) + statusbar + header
+   ===================================================================== */
+function setGauge(id,val,cmd,max){const f=$('#'+id+'Fill'),c=$('#'+id+'Cmd');const p=clamp(val/max,-1,1)*50;f.style.left=(p>=0?50:50+p)+'%';f.style.width=Math.abs(p)+'%';c.style.left=(50+clamp(cmd/max,-1,1)*50)+'%'}
+function ui10(){
+  if(!S.user)return;const R=S.robot,N=S.nav,f=S.fault,now=performance.now();
+  // battery
+  const pct=batPct(S.bat.v),bat=$('#bat');$('#batFill').style.width=pct+'%';$('#batPct').textContent=pct.toFixed(0)+'%';
+  const stale=f==='mqtt',age=((now-S.mqttOkAt)/1000);
+  $('#batSub').textContent=stale?`STALE ${age.toFixed(0)} s`:`${S.bat.v.toFixed(2)} V · ${S.bat.charging?'CHG':'DSG'}`;
+  bat.className='hsec bat'+(pct<15?' crit':pct<30?' low':'')+(stale?' stale':'');
+  // links
+  setLink('ESP32',f==='esp'?'fail':'ok',f==='esp'?'NO $T':HV.t_rate.v?HV.t_rate.v.toFixed(1)+' Hz':'50.0 Hz','$T telemetry rate');
+  setLink('PI5',f==='temp'?'warn':'ok',f==='temp'?`${HV.temp.v.toFixed(0)}°C THR`:`${HV.cpu.v.toFixed(0)}% · ${HV.temp.v.toFixed(0)}°C`);
+  setLink('ROS2',f==='esp'?'warn':'ok',f==='esp'?'odom stale':'Nav2 active');
+  setLink('MQTT',f==='mqtt'?'fail':'ok',f==='mqtt'?'DOWN':`${HV.mqtt_rtt.v.toFixed(0)} ms`);
+  setLink('AI',f==='qwen'?'warn':'ok',f==='qwen'?'fallback':'qwen 3B');
+  setLink('TABLET','ok','WS · 1');
+  // manual readouts
+  setGauge('gv',R.v,R.vc,0.4);setGauge('gw',R.w,R.wc,1.5);
+  $('#gvTxt').textContent=`${R.v.toFixed(2)} / ${R.vc.toFixed(2)}`;$('#gwTxt').textContent=`${R.w.toFixed(2)} / ${R.wc.toFixed(2)}`;
+  $('#wL').textContent=(R.vl*1000).toFixed(0)+' mm/s';$('#wR').textContent=(R.vr*1000).toFixed(0)+' mm/s';
+  const live=S.keys.size>0&&canDriveManual();$('#deadman').classList.toggle('live',live);
+  $('#dmTxt').textContent=live?'CMD STREAM 20 Hz':S.estop?'E-STOP':S.mode==='AUTO'?'AUTO (nav2)':S.role!=='OPERATOR'?'VIEW ONLY':'idle';
+  // map foot
+  $('#fPose').textContent=`${R.x.toFixed(3)}, ${R.y.toFixed(3)}, ${deg(R.yaw).toFixed(1)}°`;$('#fCov').textContent=(HV.amcl.v||0.03).toFixed(3)+' m';
+  $('#fMin').textContent=S.frontMin.toFixed(2)+' m';$('#fCur').textContent=mapCur?`${mapCur[0].toFixed(2)}, ${mapCur[1].toFixed(2)}`:'—';
+  const cm=$('#cmAlert');cm.classList.toggle('hidden',!S.cmZone);cm.textContent=`collision_monitor: ${S.cmZone==='STOP'?'STOP':'SLOWDOWN'}`;
+  // nav panel
+  const st=$('#navSt'),stc={IDLE:'stale',PLANNING:'info',NAVIGATING:'info',WAITING:'warn',PAUSED:'warn',SUCCEEDED:'ok',CANCELED:'warn',ABORTED:'fail'}[N.state];
+  st.className='st '+stc;st.textContent=N.state;$('#navGoal').textContent=N.goal?N.goal.name:'—';
+  const act=['NAVIGATING','WAITING','PLANNING','PAUSED'].includes(N.state);
+  if(act&&N.path.length){const rem=pathLen([[R.x,R.y],...N.path.slice(N.idx+1)]);const prog=N.traveled/(N.traveled+rem)*100;$('#navProg').style.width=clamp(prog,0,100)+'%';
+    const el=(now-N.t0)/1000;$('#nRem').textContent=rem.toFixed(2)+' m';$('#nTrav').textContent=N.traveled.toFixed(2)+' m';$('#nTime').textContent=`${el.toFixed(1)} s / ~${(rem/0.2).toFixed(0)} s`}
+  else if(!act){$('#navProg').style.width=N.state==='SUCCEEDED'?'100%':'0'}
+  $('#nRec').textContent=`${N.recoveries} / ${N.stops}`;
+  $('#cancelBtn').disabled=!act||S.role!=='OPERATOR';$('#resumeBtn').classList.toggle('hidden',N.state!=='PAUSED');
+  $$('[data-dist]').forEach(el=>{const t=TP[el.dataset.dist];el.textContent=Math.hypot(t.x-R.x,t.y-R.y).toFixed(2)+' m'});
+  // charts
+  chV.push([R.vc,R.v]);chB.push([S.bat.v]);chF.push([Math.min(3,S.frontMin)]);
+  $('#chBTxt').textContent=`${S.bat.v.toFixed(2)} V · ${pct.toFixed(0)}%`;$('#chFTxt').textContent=S.frontMin.toFixed(2)+' m';
+  if(S.tab==='operate'){chV.draw();chB.draw();chF.draw()}
+  // media
+  const moving=Math.abs(R.v)>0.02;
+  const ms=$('#micSt');
+  if(!S.media.mic){ms.className='st stale';ms.textContent='MUTED';setMeter('micM',0);$('#micDb').textContent='−∞ dB'}
+  else{const speech=now<S.media.micSpeechUntil;const lv=speech?rnd(0.45,0.85):rnd(0.04,0.14);setMeter('micM',lv);$('#micDb').textContent=(20*Math.log10(lv)-6).toFixed(0)+' dBFS';
+    if(moving){ms.className='st warn';ms.textContent='GATED (moving)'}else if(speech){ms.className='st info';ms.textContent='SPEECH'}else{ms.className='st ok';ms.textContent='LISTENING'}}
+  $('#micSub').textContent=moving&&S.media.mic?'robot/navigation/moving=true → VAD tạm khóa':'VAD adaptive · floor −52 dBFS';
+  const sp=$('#spkSt'),speaking=now<S.media.spkUntil;
+  if(!S.media.spk){sp.className='st stale';sp.textContent='MUTED';setMeter('spkM',0)}else{sp.className=speaking?'st info':'st ok';sp.textContent=speaking?'PLAYING':'IDLE';setMeter('spkM',speaking?rnd(0.35,0.9)*S.media.vol/100:0)}
+  const cs=$('#camSt');cs.className=S.media.cam?(f==='temp'?'st warn':'st ok'):'st stale';cs.textContent=S.media.cam?(f==='temp'?'THROTTLED':'STREAMING'):'OFF';
+  $('#camMeta').textContent=S.media.cam?`${S.camFps.toFixed(1)} fps`:'off';$('#camKb').textContent=S.media.cam?rnd(34,42).toFixed(0)+' kB/f':'—';
+  $('#camMeta2').textContent=$('#camMeta').textContent+' · overlay '+(S.ov.all?'ON':'OFF');
+  // RTT / status bar
+  S.rtt=clamp(S.rtt+rnd(-2,2),10,30);$('#rttTxt').textContent=`RTT ${S.rtt.toFixed(0)} ms`;
+}
+function ui1(){
+  if(!S.user)return;$('#clock').textContent=hms();
+  const up=((performance.now()-T0)/1000)|0;
+  $('#statusbar').innerHTML=`<span>gateway <b>ws://adam-laptop.local:8080/ws</b></span><span>uptime <b>${pad(up/3600|0)}:${pad((up/60|0)%60)}:${pad(up%60)}</b></span><span>$T age <b>${S.fault==='esp'?'>350':Math.round(rnd(12,28))} ms</b></span><span>map <b>lab_square_map.yaml</b></span><span>fw <b>DUAL-C8-A1</b></span><span>ROS_DOMAIN_ID <b>42</b></span><span>logs <b>${LOGS.length}</b></span><span style="margin-left:auto">DEMO · dữ liệu giả lập</span>`;
+}
+
+/* =====================================================================
+   Main loop
+   ===================================================================== */
+let last=performance.now(),acc10=0,acc1=0,accH=0,accCam=0,accChat=0,simAcc=0;
+function frame(t){
+  const dt=Math.min(0.1,(t-last)/1000);last=t;
+  simAcc+=dt;while(simAcc>=0.02){stepSim(0.02);simAcc-=0.02}
+  if(S.user){
+    if(S.tab==='operate')drawMap();
+    accCam+=dt;if(accCam>1/15){accCam=0;if(S.tab==='operate')drawCam($('#cam'),false);if(!$('#camModal').classList.contains('hidden'))drawCam($('#camBig'),true)}
+    acc10+=dt;if(acc10>0.1){acc10=0;ui10()}
+    acc1+=dt;if(acc1>1){acc1=0;ui1();aiAuto()}
+    accH+=dt;if(accH>0.5){accH=0;sampleHealth()}
+    accChat+=dt;if(accChat>1.3){accChat=0;chatter()}
+  }
+  requestAnimationFrame(frame);
+}
+function onResize(){if(!S.user)return;if(S.tab==='operate'){fitMap();drawMap();drawCam($('#cam'),false);chV.draw();chB.draw();chF.draw()}if(S.tab==='diag')renderHealth()}
+window.addEventListener('resize',onResize);
+if('ResizeObserver' in window){const ro=new ResizeObserver(()=>{if(!S.user)return;fitMap();drawMap();drawCam($('#cam'),false);if(S.tab==='operate'){chV.draw();chB.draw();chF.draw()}});ro.observe($('.mapwrap'));ro.observe($('#cam'));}
+
+/* seed */
+(function seed(){
+  log('SYS','INFO','ops-console 0.3.0-demo boot');
+  log('ROS2','INFO','lifecycle_manager_navigation: 9/9 nodes active (map_server, amcl, planner, controller[RPP], smoother, behavior, bt_navigator, waypoint, collision_monitor)');
+  log('ESP32','INFO','handshake DUAL-C8-A1 · TELEM 50 Hz · battery_estimator 6S 19.8–24.2 V');
+  log('AUDIO','INFO','Audio_service ready · INMP441 16 kHz · ALSA hw:1,0');
+  log('VISION','INFO','emotion_detection: Picamera2 IMX500 started · MediaPipe + FER + FaceID');
+  log('AI','INFO','robot_backend :8008 · WS :8765 · Ollama qwen2.5:3b warm · DeepSeek fallback armed');
+  const base=Date.now()-6*60000,SEED_U={prompt_cache_hit_tokens:1280,prompt_cache_miss_tokens:1650,completion_tokens:142};
+  S.cost.ledger.push({ts:new Date(base+2*80000).toISOString(),turn:3,model:DS_MODEL,mode:'local_first',reason:'Qwen timeout 2.5 s → fallback DeepSeek',...SEED_U,cost:usageCost(SEED_U)});
+  [[KB[0],false],[KB[2],false],[KB[5],true],[KB[3],false]].forEach(([k,fb],i)=>{const llm=fb?2500+1180:Math.round(rnd(600,1150));
+    S.aiTurns.unshift({id:i+1,t:new Date(base+i*80000),q:k.q,intent:k.intent,ent:k.ent,rag:k.rag,sttEng:'google',sttConf:+rnd(.88,.96).toFixed(2),ms:{stt:Math.round(rnd(380,650)),rag:Math.round(rnd(50,130)),llm,tts:Math.round(rnd(240,420))},model:fb?DS_MODEL:'qwen2.5:3b',fallback:fb,provider:fb?'deepseek':'local',mode:'local_first',reason:fb?'Qwen timeout 2.5 s → fallback DeepSeek':'Câu hỏi thông thường; ưu tiên Qwen local',usage:fb?SEED_U:null,cost:fb?usageCost(SEED_U):0,reply:k.reply,oos:false,action:null})});
+  S.selTurn=4;
+  for(let i=0;i<300;i++){chB.push([S.bat.v+(300-i)*0.00004]);chV.push([0,0]);chF.push([2.2])}
+  syncOv();runPreflight();renderNavHist();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

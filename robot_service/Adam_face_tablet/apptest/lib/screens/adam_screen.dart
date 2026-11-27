@@ -5,6 +5,7 @@ import '../services/robot_socket_service.dart';
 import '../widgets/logo_iuh_widget.dart';
 import '../widgets/subtitle_widget.dart';
 import '../widgets/connection_badge.dart';
+import '../widgets/battery_indicator.dart';
 
 /// Màn hình chính đại diện cho Robot ADAM trên Android Tablet.
 /// Hoạt động ở chế độ Toàn màn hình (Immersive Sticky Mode), Xoay ngang (Landscape), Nền tối đen huyền tuyệt đối.
@@ -86,11 +87,27 @@ class _AdamScreenState extends State<AdamScreen> {
               ),
             ),
 
-            // 4. Badge trạng thái kết nối WebSocket & Nút cấu hình nhanh IP USB Tethering
+            // 4. Badge kết nối WebSocket + Cụm hiển thị pin kiểu iPad & Pill cảnh báo pin yếu
             Positioned(
               top: 35,
               right: 35,
-              child: ConnectionBadge(socketService: _socketService),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ConnectionBadge(socketService: _socketService),
+                      const SizedBox(width: 12),
+                      BatteryIndicator(socketService: _socketService),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  BatteryWarningPill(socketService: _socketService),
+                ],
+              ),
             ),
           ],
         ),

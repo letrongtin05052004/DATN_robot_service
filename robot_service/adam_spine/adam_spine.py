@@ -15,6 +15,7 @@ from collections import deque
 import json
 import math
 import os
+import queue
 import select
 import socket
 import threading
@@ -45,6 +46,137 @@ ESP_STATE_NAMES: dict[int, str] = {
     4: "FAULT",
     5: "VEL",
 }
+
+BATTERY_PERCENT_STATES: dict[int, str] = {
+    0: "unknown",
+    1: "settling",
+    2: "live",
+    3: "held",
+    4: "charging",
+}
+
+BATTERY_CHARGE_STATES: dict[int, bool | None] = {
+    0: None,
+    1: False,
+    2: True,
+}
+
+BATTERY_CHARGE_BASES: dict[int, str | None] = {
+    0: None,
+    1: "step",
+    2: "slope",
+    3: "full",
+}
+
+DEFAULT_MQTT_HOST = "127.0.0.1"
+DEFAULT_MQTT_PORT = 1883
+BATTERY_MQTT_TOPIC = "robot/system/battery"
+BATTERY_ONLINE_TOPIC = "robot/system/battery/online"
+
+
+class BatteryMqttPublisher:
+    """Non-blocking daemon thread publishing battery snapshots to local Mosquitto.
+
+    Never blocks the 50Hz serial loop: uses queue(maxsize=1) drop-oldest semantics
+    and swallows all broker/network errors while counting them.
+    """
+
+    def __init__(
+        self,
+        host: str = DEFAULT_MQTT_HOST,
+        port: int = DEFAULT_MQTT_PORT,
+        topic: str = BATTERY_MQTT_TOPIC,
+        online_topic: str = BATTERY_ONLINE_TOPIC,
+    ) -> None:
+        self.host = str(host)
+        self.port = int(port)
+        self.topic = str(topic)
+        self.online_topic = str(online_topic)
+        self._queue: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=1)
+        self._stop_event = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._client: Any = None
+        self.publish_count: int = 0
+        self.publish_errors: int = 0
+
+    def start(self) -> None:
+        if self._thread is not None:
+            return
+        self._stop_event.clear()
+        self._thread = threading.Thread(target=self._run, name="BatteryMqttThread", daemon=True)
+        self._thread.start()
+
+    def publish_nowait(self, payload: dict[str, Any]) -> None:
+        """Enqueue latest battery payload without blocking."""
+        try:
+            self._queue.put_nowait(dict(payload))
+        except queue.Full:
+            try:
+                self._queue.get_nowait()
+            except queue.Empty:
+                pass
+            try:
+                self._queue.put_nowait(dict(payload))
+            except queue.Full:
+                pass
+
+    def _run(self) -> None:
+        try:
+            import paho.mqtt.client as mqtt  # type: ignore
+        except Exception as exc:
+            self.publish_errors += 1
+            print(f"[adam_spine] BatteryMqttPublisher disabled (paho-mqtt unavailable): {exc}")
+            return
+
+        try:
+            try:
+                client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+            except AttributeError:
+                client = mqtt.Client()
+            client.will_set(self.online_topic, payload="0", qos=1, retain=False)
+            client.connect_async(self.host, self.port, keepalive=30)
+            client.loop_start()
+            self._client = client
+        except Exception as exc:
+            self.publish_errors += 1
+            print(f"[adam_spine] BatteryMqttPublisher connect error ({self.host}:{self.port}): {exc}")
+            return
+
+        while not self._stop_event.is_set():
+            try:
+                payload = self._queue.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            try:
+                info = client.publish(
+                    self.topic,
+                    json.dumps(payload, ensure_ascii=False),
+                    qos=0,
+                    retain=False,
+                )
+                if getattr(info, "rc", 0) == 0:
+                    self.publish_count += 1
+                else:
+                    self.publish_errors += 1
+            except Exception:
+                self.publish_errors += 1
+
+        try:
+            client.publish(self.online_topic, payload="0", qos=1, retain=False)
+        except Exception:
+            pass
+        try:
+            client.loop_stop()
+            client.disconnect()
+        except Exception:
+            pass
+        self._client = None
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        if self._thread is not None:
+            self._thread.join(timeout=1.5)
+            self._thread = None
 
 
 def crc16_ccitt(data: bytes) -> int:
@@ -616,6 +748,9 @@ class AdamSpineDaemon:
         wheel_radius_m: float = 0.0507,
         track_width_m: float = 0.399,
         gyro_scale: float = 1.0,
+        mqtt_host: str | None = None,
+        mqtt_port: int = DEFAULT_MQTT_PORT,
+        battery_publish_override: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
         if wheel_map not in ("m1_left", "m1_right"):
             raise ValueError(f"Unsupported wheel_map: {wheel_map}")
@@ -669,6 +804,17 @@ class AdamSpineDaemon:
         self.accel_x: float = 0.0
         self.accel_y: float = 0.0
         self.v_bat_mv: int = -1
+        self.battery_telemetry: dict[str, Any] | None = None
+        self.battery_rx_mono: float | None = None
+        self.b_parse_errors: int = 0
+        self.mqtt_host: str | None = mqtt_host
+        self.mqtt_port: int = int(mqtt_port)
+        self._battery_publish_override = battery_publish_override
+        self._battery_publisher: BatteryMqttPublisher | None = (
+            BatteryMqttPublisher(host=mqtt_host, port=mqtt_port)
+            if (mqtt_host and battery_publish_override is None)
+            else None
+        )
         self.status_flags: int = 0
         self.esp_state: str = "IDLE"
         self.esp_fault: int = 0
@@ -1032,6 +1178,110 @@ class AdamSpineDaemon:
     def parse_telemetry_packet(self, line: str) -> bool:
         return self.parse_t_packet(line)
 
+    def parse_b_packet(self, line: str, rx_time: float | None = None) -> bool:
+        """Parse compact 1Hz $B battery telemetry packet from ESP32."""
+        line = line.strip()
+        if not line.startswith("$B,"):
+            return False
+
+        last_comma = line.rfind(",")
+        if last_comma == -1:
+            self.b_parse_errors += 1
+            return False
+
+        payload_bytes = line[:last_comma].encode("ascii", errors="ignore")
+        crc_str = line[last_comma + 1 :]
+        try:
+            received_crc = int(crc_str, 16)
+        except ValueError:
+            self.b_parse_errors += 1
+            return False
+
+        if crc16_ccitt(payload_bytes) != received_crc:
+            self.b_parse_errors += 1
+            return False
+
+        parts = line[:last_comma].split(",")
+        # $B,seq,boot,v_mv,pct_x10,target_x10,warn,state,flags,adc_status,adc_mv,age_ms
+        if len(parts) != 12:
+            self.b_parse_errors += 1
+            return False
+
+        try:
+            seq = int(parts[1])
+            boot = str(parts[2]).strip()
+            v_mv = int(parts[3])
+            pct_x10 = int(parts[4])
+            _target_x10 = int(parts[5])
+            warn = int(parts[6])
+            state_code = int(parts[7])
+            flags = int(parts[8])
+            _adc_status = int(parts[9])
+            _adc_mv = int(parts[10])
+            age_ms = max(0, int(parts[11]))
+        except ValueError:
+            self.b_parse_errors += 1
+            return False
+
+        if not boot or warn not in (0, 1, 2):
+            self.b_parse_errors += 1
+            return False
+
+        valid = bool(flags & 0x01) and v_mv >= 0
+        pct_known = valid and bool(flags & 0x02) and pct_x10 >= 0
+        chg_hw_present = bool(flags & 0x04)
+        chg_det_level = bool(flags & 0x08)
+        chg_state_code = (flags >> 4) & 0x03
+        chg_basis_code = (flags >> 6) & 0x03
+
+        if not valid:
+            charging: bool | None = None
+            charging_source = "none"
+            charging_basis: str | None = None
+        elif chg_hw_present:
+            charging = chg_det_level
+            charging_source = "chg_det"
+            charging_basis = None
+        else:
+            charging = BATTERY_CHARGE_STATES.get(chg_state_code)
+            charging_source = "heuristic"
+            charging_basis = BATTERY_CHARGE_BASES.get(chg_basis_code)
+
+        percent = max(0, min(100, int(round(pct_x10 / 10.0)))) if pct_known else None
+        voltage_v = round(v_mv / 1000.0, 3) if valid else None
+        percent_state = BATTERY_PERCENT_STATES.get(state_code, "unknown") if valid else "unknown"
+
+        msg = {
+            "type": "battery",
+            "v": 1,
+            "seq": seq,
+            "boot": boot,
+            "status": "ok" if valid else "unknown",
+            "percent": percent,
+            "percent_state": percent_state,
+            "voltage_v": voltage_v,
+            "warning": warn if valid else 0,
+            "charging": charging,
+            "charging_source": charging_source,
+            "charging_basis": charging_basis,
+            "age_ms": age_ms,
+        }
+
+        rx_mono = time.monotonic() if rx_time is None else float(rx_time)
+        with self._lock:
+            self.v_bat_mv = v_mv if valid else -1
+            self.battery_telemetry = msg
+            self.battery_rx_mono = rx_mono
+
+        if self._battery_publish_override is not None:
+            try:
+                self._battery_publish_override(dict(msg))
+            except Exception:
+                pass
+        elif self._battery_publisher is not None:
+            self._battery_publisher.publish_nowait(msg)
+        return True
+
     def parse_status_json(self, obj: dict[str, Any]) -> bool:
         boot = obj.get("boot")
         if isinstance(boot, str) and boot != self.boot_id:
@@ -1102,6 +1352,8 @@ class AdamSpineDaemon:
             return False
         if s.startswith("$T,"):
             return self.parse_t_packet(s)
+        if s.startswith("$B,"):
+            return self.parse_b_packet(s)
         if s.startswith("{"):
             try:
                 obj = json.loads(s)
@@ -1395,14 +1647,18 @@ class AdamSpineDaemon:
             return self._apply_pivot_hold_locked(self.target_w_l, self.target_w_r)
 
     def get_telemetry_dict(self) -> dict[str, Any]:
+        now_mono = time.monotonic()
         with self._lock:
+            v_bat_mv = self.v_bat_mv
+            if self.battery_rx_mono is None or (now_mono - self.battery_rx_mono) > 5.0:
+                v_bat_mv = -1
             return {
                 "pos_l_rad": self.pos_l_rad,
                 "pos_r_rad": self.pos_r_rad,
                 "vel_l_rad_s": self.vel_l_rad_s,
                 "vel_r_rad_s": self.vel_r_rad_s,
                 "gyro_z_rad_s": self.gyro_z,
-                "v_bat_mv": self.v_bat_mv,
+                "v_bat_mv": v_bat_mv,
                 "status_flags": self.status_flags,
                 "safety_stop": self.emergency_stop,
                 "t_seq_drops": self.t_seq_drops,
@@ -1747,6 +2003,8 @@ class AdamSpineDaemon:
         self.running = True
         self.connect_serial()
         self.start_lidar_thread()
+        if self._battery_publisher is not None:
+            self._battery_publisher.start()
 
         bridge_thread = threading.Thread(target=self.start_network_bridge, daemon=True)
         bridge_thread.start()
@@ -1768,6 +2026,8 @@ class AdamSpineDaemon:
             print("\n[adam_spine] Shutting down...")
         finally:
             self.running = False
+            if self._battery_publisher is not None:
+                self._battery_publisher.stop()
             self._write_serial(b"!")
             with self._serial_write_lock:
                 if self.serial_conn and not self.mock:
@@ -1808,6 +2068,8 @@ def main() -> None:
     parser.add_argument("--wheel-radius", type=float, default=0.0507, help="Calibrated wheel radius (m) for Pi-side odometry integration.")
     parser.add_argument("--track-width", type=float, default=0.399, help="Calibrated track width (m) for Pi-side odometry integration.")
     parser.add_argument("--gyro-scale", type=float, default=1.005619, help="Calibrated MPU6050 Gyro Z scale factor (360-deg LiDAR wall benchmark).")
+    parser.add_argument("--mqtt-host", type=str, default=DEFAULT_MQTT_HOST, help="MQTT broker host for battery telemetry.")
+    parser.add_argument("--mqtt-port", type=int, default=DEFAULT_MQTT_PORT, help="MQTT broker port for battery telemetry.")
     args = parser.parse_args()
 
     daemon = AdamSpineDaemon(
@@ -1823,6 +2085,8 @@ def main() -> None:
         wheel_radius_m=args.wheel_radius,
         track_width_m=args.track_width,
         gyro_scale=args.gyro_scale,
+        mqtt_host=args.mqtt_host,
+        mqtt_port=args.mqtt_port,
     )
     daemon.run()
 

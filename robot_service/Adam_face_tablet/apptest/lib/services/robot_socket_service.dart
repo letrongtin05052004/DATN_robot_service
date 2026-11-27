@@ -5,6 +5,8 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import '../adam/adam_emotion.dart';
 import '../adam/adam_face_engine.dart';
 import '../adam/autonomous_face_behavior.dart';
+import '../models/battery_status.dart';
+import 'ip_history_store.dart';
 
 /// Đại diện cho một sự kiện phụ đề nhận từ AI ADAM Backend
 class SubtitleEvent {
@@ -164,6 +166,7 @@ class RobotSocketService {
 
   // Hằng số quản lý trạng thái chờ (Idle / Waiting Mode)
   static const Duration idleTimeoutDuration = Duration(seconds: 15);
+  static const Duration batteryStaleTimeout = Duration(seconds: 5);
   static const String defaultWaitingText =
       "Dạ xin chào! Em là Adam, Trợ lý ảo Khoa Công nghệ Cơ khí IUH.";
   static const Color defaultWaitingColor = Color(0xFFFFA500);
@@ -181,6 +184,7 @@ class RobotSocketService {
   Timer? _reconnectTimer;
   Timer? _idleReturnTimer;
   Timer? _inSessionReminderTimer;
+  Timer? _batteryStaleTimer;
   bool _isManuallyClosed = false;
   bool _isConnecting = false;
   bool _isDisposed = false;
@@ -202,6 +206,9 @@ class RobotSocketService {
 
   final ValueNotifier<bool> isConnected = ValueNotifier<bool>(false);
   final ValueNotifier<String> serverUrlNotifier = ValueNotifier<String>('');
+  final IpHistoryStore ipHistoryStore = IpHistoryStore();
+  final ValueNotifier<BatteryStatus> batteryNotifier =
+      ValueNotifier<BatteryStatus>(BatteryStatus.unknown);
   final ValueNotifier<SubtitleEvent?> subtitleNotifier =
       ValueNotifier<SubtitleEvent?>(
         SubtitleEvent(
@@ -686,6 +693,7 @@ class RobotSocketService {
        _port = initialPort,
        _clock = clock {
     serverUrlNotifier.value = serverUrl;
+    ipHistoryStore.load();
   }
 
   /// Chuẩn hóa trạng thái phụ đề khi bị ngắt, lỗi hoặc kết thúc bất thường
@@ -1389,6 +1397,19 @@ class RobotSocketService {
           }
           break;
 
+        case 'battery':
+          final bat = BatteryStatus.fromJson(data);
+          _batteryStaleTimer?.cancel();
+          batteryNotifier.value = bat;
+          if (bat.isOk && !_isDisposed) {
+            _batteryStaleTimer = Timer(batteryStaleTimeout, () {
+              if (!_isDisposed) {
+                batteryNotifier.value = BatteryStatus.stale;
+              }
+            });
+          }
+          break;
+
         case 'idle':
         case 'waiting':
         case 'reset':
@@ -1486,6 +1507,9 @@ class RobotSocketService {
   void _handleDisconnect() {
     _cancelIdleTimer();
     _cancelInSessionReminder();
+    _batteryStaleTimer?.cancel();
+    _batteryStaleTimer = null;
+    batteryNotifier.value = BatteryStatus.stale;
     _isConversationActive = false;
     _isFaceDetected = false;
     _isOwnerFacePresent = false;
@@ -1572,6 +1596,7 @@ class RobotSocketService {
     }
 
     serverUrlNotifier.value = serverUrl;
+    ipHistoryStore.record('$_host:$_port', defaultPort: _port);
     disconnect();
     connect();
   }
@@ -1581,6 +1606,9 @@ class RobotSocketService {
     _isManuallyClosed = true;
     _cancelIdleTimer();
     _cancelInSessionReminder();
+    _batteryStaleTimer?.cancel();
+    _batteryStaleTimer = null;
+    batteryNotifier.value = BatteryStatus.stale;
     _isConversationActive = false;
     _isFaceDetected = false;
     _isOwnerFacePresent = false;
@@ -1613,6 +1641,8 @@ class RobotSocketService {
     _cancelInSessionReminder();
     isConnected.dispose();
     serverUrlNotifier.dispose();
+    ipHistoryStore.dispose();
+    batteryNotifier.dispose();
     subtitleNotifier.dispose();
   }
 

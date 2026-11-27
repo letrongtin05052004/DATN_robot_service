@@ -16,13 +16,15 @@ static esp_timer_handle_t safety_timer;
 static char boot[9],rx[256];
 static size_t rx_len=0;
 static bool rx_discard=false;
-static uint32_t telem_ms=0,seq=0,tx_dropped=0,t_seq=0,last_t_ms=0,last_vel_nack_ms=0;
+static uint32_t telem_ms=0,seq=0,tx_dropped=0,t_seq=0,last_t_ms=0,b_seq=0,last_b_ms=0,last_vel_nack_ms=0;
+static uint8_t last_b_charge_state=255,last_b_warning=255;
 // One bounded, non-interleaving TX queue. Control never waits for serial bandwidth.
 static char tx[8][3072];
 static uint16_t tx_len[8]={0},tx_offset=0;
 static unsigned tx_head=0,tx_tail=0;
 static char response[3072];
 #include "mpu6050_task.h"
+#include "battery_task.h"
 static void IRAM_ATTR read_encoder(unsigned i) {
     portENTER_CRITICAL_ISR(&encoder_mux);
     uint8_t ab=(digitalRead(A[i])<<1)|digitalRead(B[i]);
@@ -96,6 +98,36 @@ static bool enqueue_terminal_status(const D2Core &c,bool telemetry) {
             v.target_rpm[0],v.target_rpm[1],(int)v.sign[0],(int)v.sign[1],v.alpha[0],v.alpha[1],
             v.scaled?"true":"false",v.timed_out?"true":"false");
         if(n<=0||n>=(int)sizeof(response)-(int)len+1)return false;
+    }
+    if(!telem_compact) {
+        uint32_t now_ms=millis();
+        BatteryTelemetry bt=battery_telemetry_snapshot(now_ms);
+        const BatteryView &bv=bt.view;
+        size_t len=strlen(response);
+        if(len&&response[len-1]=='}') {
+            char v_str[24], p_str[24];
+            if(bv.valid)snprintf(v_str,sizeof(v_str),"%.3f",bv.voltage); else strcpy(v_str,"null");
+            if(bv.valid&&bv.soc_valid)snprintf(p_str,sizeof(p_str),"%.1f",bv.percent); else strcpy(p_str,"null");
+            const char *chg_str=(bv.charge_state==CHG_CHARGING)?"true":(bv.charge_state==CHG_NOT_CHARGING?"false":"null");
+            const char *basis_str=(bv.charge_basis==CHG_BASIS_STEP)?"\"step\"":
+                (bv.charge_basis==CHG_BASIS_SLOPE?"\"slope\"":(bv.charge_basis==CHG_BASIS_FULL?"\"full\"":"null"));
+            const char *pstate_str=(bv.percent_state==BAT_STATE_LIVE)?"live":
+                (bv.percent_state==BAT_STATE_HELD?"held":
+                (bv.percent_state==BAT_STATE_SETTLING?"settling":
+                (bv.percent_state==BAT_STATE_CHARGING?"charging":"unknown")));
+            int n=snprintf(response+len-1,sizeof(response)-len+1,
+                ",\"battery\":{\"valid\":%s,\"voltage\":%s,\"percent\":%s,\"percent_state\":\"%s\","
+                "\"held\":%s,\"warning\":%u,\"charging\":%s,\"charging_source\":\"heuristic\",\"charging_basis\":%s,"
+                "\"sample_ms\":%lu,\"adc_raw\":%d,\"adc_mv\":%lu,\"adc_efuse\":%s,\"status\":\"%s\"}}",
+                bv.valid?"true":"false",v_str,p_str,pstate_str,bv.held?"true":"false",(unsigned)bv.warning,
+                chg_str,basis_str,(unsigned long)bv.sample_ms,bt.adc_raw,(unsigned long)bt.adc_mv,
+                bt.adc_efuse?"true":"false",bt.adc_status);
+            // If battery block did not fit, restore closing '}' so core STATUS is never dropped.
+            if(n<=0||n>=(int)sizeof(response)-(int)len+1) {
+                response[len-1]='}';
+                response[len]='\0';
+            }
+        }
     }
     return enqueue(response,telemetry);
 }
@@ -329,6 +361,7 @@ void setup() {
     portENTER_CRITICAL(&output_mux);timer_healthy=healthy;
     if(!healthy)d2_fault(ctrl,D2_TIMER);apply_locked();portEXIT_CRITICAL(&output_mux);
     imu_setup();
+    battery_setup();
 }
 void loop() {
     ImuObserver im=imu_snapshot();
@@ -359,6 +392,35 @@ void loop() {
                         c.rpm[0],c.rpm[1],im.gyro[2],im.valid,(int)c.state,(int)c.fault,
                         c.pwm[0],c.pwm[1])>0) {
             enqueue(t_line,true);
+        }
+    }
+    if(telem_compact) {
+        bool b_periodic=(uint32_t)(ms-last_b_ms)>=1000;
+        BatteryTelemetry bt;
+        bool b_send=b_periodic;
+        if(!b_send && (uint32_t)(ms-last_b_ms)>=100) {
+            bt=battery_telemetry_snapshot(ms);
+            if((uint8_t)bt.view.charge_state!=last_b_charge_state || bt.view.warning!=last_b_warning) {
+                b_send=true;
+            }
+        } else if(b_send) {
+            bt=battery_telemetry_snapshot(ms);
+        }
+        if(b_send) {
+            last_b_ms=ms;
+            const BatteryView &bv=bt.view;
+            last_b_charge_state=(uint8_t)bv.charge_state;
+            last_b_warning=bv.warning;
+            int32_t v_mv=bv.valid?(int32_t)lroundf(bv.voltage*1000.0f):-1;
+            int16_t pct_x10=(bv.valid&&bv.soc_valid)?(int16_t)lroundf(bv.percent*10.0f):-1;
+            int16_t tgt_x10=(bv.valid&&bv.soc_valid)?(int16_t)lroundf(bv.target_percent*10.0f):-1;
+            uint32_t age_ms=bv.valid?(uint32_t)((int32_t)(ms-bv.sample_ms)>0?(ms-bv.sample_ms):0u):0u;
+            char b_line[160];
+            if(nav_format_b(b_line,sizeof(b_line),++b_seq,boot,v_mv,pct_x10,tgt_x10,
+                            bv.warning,(uint8_t)bv.percent_state,battery_pack_flags(bv),
+                            bt.adc_status_code,bt.adc_mv,age_ms)>0) {
+                enqueue(b_line,true);
+            }
         }
     }
     if(!telem_compact && (uint32_t)(ms-telem_ms)>=telemetry_period_ms(ctrl)){telem_ms=ms;status(0,true);}

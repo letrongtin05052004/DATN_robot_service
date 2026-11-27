@@ -12,3 +12,9 @@ g++ -std=c++17 -O2 "$SCRIPT_DIR/test_turn_finish.cpp" -o "$TMP_DIR/test_turn_fin
 
 g++ -std=c++17 -O2 "$SCRIPT_DIR/test_vel_mode.cpp" -o "$TMP_DIR/test_vel_mode"
 "$TMP_DIR/test_vel_mode"
+
+g++ -std=c++17 -O2 "$SCRIPT_DIR/test_battery_estimator.cpp" -o "$TMP_DIR/test_battery_estimator"
+"$TMP_DIR/test_battery_estimator"
+
+g++ -std=c++17 -O2 "$SCRIPT_DIR/test_charge_detector.cpp" -o "$TMP_DIR/test_charge_detector"
+"$TMP_DIR/test_charge_detector"

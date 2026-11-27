@@ -78,6 +78,61 @@ class ConnectionBadge extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 14),
+                ValueListenableBuilder<List<String>>(
+                  valueListenable: socketService.ipHistoryStore.recentAddresses,
+                  builder: (context, history, _) {
+                    if (history.isEmpty) return const SizedBox.shrink();
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Kết nối gần đây:',
+                          style: TextStyle(
+                            color: Color(0xFF94A3B8),
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: history.map((ipPort) {
+                            return InputChip(
+                              backgroundColor: const Color(0xFF1E293B),
+                              side: const BorderSide(color: Color(0xFF00E5FF), width: 0.8),
+                              avatar: const Icon(
+                                Icons.history_rounded,
+                                size: 15,
+                                color: Color(0xFF00E5FF),
+                              ),
+                              label: Text(
+                                ipPort,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11.5,
+                                  fontFamily: 'monospace',
+                                ),
+                              ),
+                              deleteIcon: const Icon(
+                                Icons.close_rounded,
+                                size: 14,
+                                color: Colors.white54,
+                              ),
+                              onPressed: () {
+                                textController.text = 'ws://$ipPort';
+                              },
+                              onDeleted: () {
+                                socketService.ipHistoryStore.remove(ipPort);
+                              },
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                    );
+                  },
+                ),
                 const Text(
                   'Địa chỉ nhanh phổ biến:',
                   style: TextStyle(

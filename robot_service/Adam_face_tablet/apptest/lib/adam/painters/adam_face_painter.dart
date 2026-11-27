@@ -40,6 +40,11 @@ class AdamFacePainter extends CustomPainter {
   static const double refWidth = 1152.0;
   static const double refHeight = 720.0;
 
+  // Căn giữa khuôn mặt (mắt + lông mày + miệng) theo trục dọc tablet và phóng to 28%
+  // đồng nhất trên toàn bộ layer để giữ nguyên tỷ lệ giữa 50 biểu cảm và gaze-follow.
+  static const double facePresentationScale = 1.28;
+  static const double facePresentationOffsetY = -44.0;
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.width <= 0 || size.height <= 0) return;
@@ -76,6 +81,11 @@ class AdamFacePainter extends CustomPainter {
 
   void _renderFaceLayers(Canvas canvas, Size refSize, FacePose facePose) {
     canvas.save();
+
+    // Căn giữa khuôn mặt lên đúng tâm màn hình tablet và tăng nhẹ kích thước đồng nhất
+    canvas.translate(refSize.width / 2, refSize.height / 2 + facePresentationOffsetY);
+    canvas.scale(facePresentationScale);
+    canvas.translate(-refSize.width / 2, -refSize.height / 2);
 
     // Chuyển động rung lắc và head motion từ pose.motion (nội suy liên tục)
     final effective = facePose.motion.effectiveMotion(animationValue);

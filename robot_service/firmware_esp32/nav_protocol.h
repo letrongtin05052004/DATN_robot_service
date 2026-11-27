@@ -82,3 +82,46 @@ static inline int nav_format_t(
     if (total <= 0 || total >= (int)out_size) return -1;
     return total;
 }
+
+// Formats compact 1Hz battery telemetry packet:
+// $B,<seq>,<boot>,<v_mv>,<pct_x10>,<target_x10>,<warn>,<state>,<flags>,<adc_status>,<adc_mv>,<age_ms>,<CRC4HEX>
+// Negative v_mv/pct_x10/target_x10 denote unknown/null values (never 0).
+static inline int nav_format_b(
+    char *out,
+    size_t out_size,
+    uint32_t seq,
+    const char *boot,
+    int32_t v_mv,
+    int16_t pct_x10,
+    int16_t target_x10,
+    uint8_t warn,
+    uint8_t state,
+    uint8_t flags,
+    uint8_t adc_status,
+    uint32_t adc_mv,
+    uint32_t age_ms
+) {
+    if (!out || out_size < 64 || !boot || !boot[0]) return -1;
+    char body[144];
+    int blen = snprintf(
+        body,
+        sizeof(body),
+        "$B,%lu,%s,%ld,%d,%d,%u,%u,%u,%u,%lu,%lu",
+        (unsigned long)seq,
+        boot,
+        (long)v_mv,
+        (int)pct_x10,
+        (int)target_x10,
+        (unsigned)warn,
+        (unsigned)state,
+        (unsigned)flags,
+        (unsigned)adc_status,
+        (unsigned long)adc_mv,
+        (unsigned long)age_ms
+    );
+    if (blen <= 0 || blen >= (int)sizeof(body)) return -1;
+    uint16_t crc = nav_crc16_ccitt((const uint8_t *)body, (size_t)blen);
+    int total = snprintf(out, out_size, "%s,%04X", body, (unsigned)crc);
+    if (total <= 0 || total >= (int)out_size) return -1;
+    return total;
+}

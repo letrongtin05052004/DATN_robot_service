@@ -237,6 +237,7 @@ def _send_subtitle_compatible(ws_server, text, color=None, typing=False, message
 
 
 from src.ws_server import get_server
+from src.battery_monitor import BatteryMonitor
 from src.gaze_bridge import GazeBridge
 from src.user_affect import (
     get_voice_style,
@@ -283,6 +284,11 @@ class RobotBackendService:
         # 1. Khởi tạo WebSocket Server kết nối Tablet
         self.ws_server = get_server(host="0.0.0.0", port=8765)
         self.ws_server.register_action_callback(self.handle_tablet_action)
+        self.battery_monitor = BatteryMonitor(
+            ws_server=self.ws_server,
+            broker_host=config.MQTT_BROKER_IP,
+            broker_port=config.MQTT_PORT,
+        )
         
         # 2. Khởi tạo Camera Server & MQTT Bridge
         self.camera_server = camera_server
@@ -1013,6 +1019,8 @@ class RobotBackendService:
         """Khởi động toàn bộ các hệ thống con."""
         # Khởi động WebSocket Server
         self.ws_server.start()
+        if getattr(self, "battery_monitor", None) is not None:
+            self.battery_monitor.start()
         
         # Khởi động Camera Server (kết nối MQTT với Pi 5)
         print("[AI ADAM] Khởi động Camera & MQTT Server...")

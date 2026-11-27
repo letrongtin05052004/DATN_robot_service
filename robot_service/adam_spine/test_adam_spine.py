@@ -1004,3 +1004,117 @@ class TestAdamSpineC8Protocol(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --- Battery $B packet & non-blocking MQTT tests (P2) ---
+
+def _make_b_line(
+    seq: int = 1,
+    boot: str = "A1B2C3D4",
+    v_mv: int = 23280,
+    pct_x10: int = 720,
+    target_x10: int = 725,
+    warn: int = 0,
+    state: int = 2,
+    flags: int = 0x13,
+    adc_status: int = 1,
+    adc_mv: int = 2147,
+    age_ms: int = 42,
+) -> str:
+    body = f"$B,{seq},{boot},{v_mv},{pct_x10},{target_x10},{warn},{state},{flags},{adc_status},{adc_mv},{age_ms}"
+    crc = adam_spine.crc16_ccitt(body.encode("ascii"))
+    return f"{body},{crc:04X}"
+
+
+def test_parse_b_packet_valid_and_charging() -> None:
+    published: list[dict] = []
+    daemon = adam_spine.AdamSpineDaemon(
+        mock=True,
+        battery_publish_override=published.append,
+    )
+    # valid(0x01) | pct_known(0x02) | chg_charging(2<<4=0x20) | basis_step(1<<6=0x40) = 0x63
+    line = _make_b_line(seq=5, v_mv=23820, pct_x10=840, warn=0, state=4, flags=0x63)
+    assert daemon.dispatch_line(line) is True
+    assert daemon.v_bat_mv == 23820
+    assert len(published) == 1
+    msg = published[0]
+    assert msg["type"] == "battery"
+    assert msg["v"] == 1
+    assert msg["status"] == "ok"
+    assert msg["percent"] == 84
+    assert msg["percent_state"] == "charging"
+    assert msg["voltage_v"] == 23.82
+    assert msg["charging"] is True
+    assert msg["charging_source"] == "heuristic"
+    assert msg["charging_basis"] == "step"
+
+
+def test_parse_b_packet_invalid_never_fakes_zero() -> None:
+    published: list[dict] = []
+    daemon = adam_spine.AdamSpineDaemon(
+        mock=True,
+        battery_publish_override=published.append,
+    )
+    # flags=0x00 (invalid), v_mv=-1, pct_x10=-1
+    line = _make_b_line(seq=6, v_mv=-1, pct_x10=-1, warn=0, state=0, flags=0x00)
+    assert daemon.dispatch_line(line) is True
+    assert daemon.v_bat_mv == -1
+    msg = published[0]
+    assert msg["status"] == "unknown"
+    assert msg["percent"] is None
+    assert msg["voltage_v"] is None
+    assert msg["charging"] is None
+
+
+def test_parse_b_packet_bad_crc_and_malformed_rejected() -> None:
+    published: list[dict] = []
+    daemon = adam_spine.AdamSpineDaemon(
+        mock=True,
+        battery_publish_override=published.append,
+    )
+    good = _make_b_line(seq=7, v_mv=22500, pct_x10=441, flags=0x13)
+    bad_crc = good[:-4] + "0000"
+    assert daemon.dispatch_line(bad_crc) is False
+    assert daemon.dispatch_line("$B,1,BOOT,22000,DEAD") is False
+    assert daemon.v_bat_mv == -1
+    assert published == []
+    assert daemon.b_parse_errors == 2
+
+
+def test_battery_mqtt_down_never_blocks_serial_loop() -> None:
+    import time
+    # Point to closed local port and verify dispatch_line stays sub-millisecond
+    daemon = adam_spine.AdamSpineDaemon(
+        mock=True,
+        mqtt_host="127.0.0.1",
+        mqtt_port=1,
+    )
+    line = _make_b_line(seq=8, v_mv=23100, pct_x10=676, flags=0x13)
+    t0 = time.monotonic()
+    for _ in range(50):
+        assert daemon.dispatch_line(line) is True
+    elapsed = time.monotonic() - t0
+    assert elapsed < 0.05
+    assert daemon.v_bat_mv == 23100
+
+
+def test_v_bat_mv_resets_when_stale() -> None:
+    import time
+    daemon = adam_spine.AdamSpineDaemon(mock=True)
+    line = _make_b_line(seq=9, v_mv=23400, pct_x10=764, flags=0x13)
+    assert daemon.parse_b_packet(line, rx_time=time.monotonic() - 6.0) is True
+    assert daemon.get_telemetry_dict()["v_bat_mv"] == -1
+
+
+def test_b_packet_matches_golden_protocol_vector() -> None:
+    import json
+    from pathlib import Path
+    vec_path = Path(__file__).resolve().parent.parent / "firmware_esp32" / "tests" / "protocol_vectors.json"
+    vectors = json.loads(vec_path.read_text(encoding="utf-8"))
+    b_vec = vectors["b_packets"][0]
+    published: list[dict] = []
+    daemon = adam_spine.AdamSpineDaemon(mock=True, battery_publish_override=published.append)
+    assert daemon.dispatch_line(b_vec["line"]) is True
+    assert daemon.v_bat_mv == b_vec["v_mv"]
+    assert published[0]["percent"] == 72
+    assert published[0]["boot"] == b_vec["boot"]
