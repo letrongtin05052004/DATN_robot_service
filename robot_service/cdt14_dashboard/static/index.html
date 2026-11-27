@@ -1,0 +1,974 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CDT14 Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   ADAM Ops Console — demo UI (self-contained, simulated data)
+   Palette: neutral graphite, 1 accent, status colors reserved.
+   ============================================================ */
+:root{
+  /* IUH identity — white/blue, gold used sparingly */
+  --iuh-blue:#153E90; --iuh-navy:#0E2A63; --iuh-blue-soft:#E8F0FE; --iuh-gold:#F5A800; --iuh-gold-soft:#FEF3C7;
+  --bg:#F3F6FA; --panel:#FFFFFF; --panel-2:#F8FAFC; --panel-3:#EEF3FA; --sunken:#F1F5F9;
+  --line:#D8E0EC; --line-2:#C3CEDD; --row:#E9EEF5;
+  --text:#0F172A; --text-2:#475569; --text-3:#64748B;
+  --accent:var(--iuh-blue); --accent-dim:var(--iuh-blue-soft);
+  /* status — reserved, never decorative */
+  --ok:#15803D; --ok-soft:#DCFCE7; --warn:#B45309; --warn-soft:#FFFBEB; --crit:#DC2626; --crit-ink:#B91C1C; --crit-soft:#FEF2F2; --stale:#94A3B8;
+  --estop:#DC2626; --estop-h:#B91C1C;
+  /* categorical series (validated light reference steps) */
+  --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100; --s5:#e87ba4;
+  --sans:"Be Vietnam Pro","Roboto","Open Sans","Noto Sans","Segoe UI","Ubuntu",Arial,sans-serif;
+  --mono:var(--sans);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 var(--sans);-webkit-font-smoothing:antialiased;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.4}
+:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.dim{color:var(--text-2)} .dim3{color:var(--text-3)}
+.hidden{display:none!important}
+kbd{font:500 12px var(--mono);border:1px solid var(--line-2);border-bottom-width:2px;padding:0 4px;border-radius:2px;color:var(--text-2);background:var(--panel-2)}
+
+/* generic controls */
+.btn{background:var(--panel-2);border:1px solid var(--line-2);border-radius:3px;padding:7px 14px;font-size:13.5px;line-height:1.2;white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--panel-3);border-color:#9FB0C8}
+.btn.primary{background:var(--iuh-blue);border-color:var(--iuh-blue);color:#fff}
+.btn.primary:hover:not(:disabled){background:var(--iuh-navy);border-color:var(--iuh-navy)}
+.btn.danger{border-color:#F3B4B4;color:var(--crit-ink);background:#fff}
+.btn.danger:hover:not(:disabled){background:var(--crit-soft);border-color:var(--crit)}
+.btn.sm{padding:5px 10px;font-size:13px}
+.btn.on{background:var(--iuh-blue-soft);border-color:var(--iuh-blue);color:var(--iuh-blue)}
+.inp{background:#fff;border:1px solid var(--line-2);border-radius:3px;padding:7px 10px;font-size:13.5px;min-width:0}
+.inp:focus{border-color:var(--accent);outline:none}
+select.inp{padding:4px 6px}
+.seg{display:inline-flex;border:1px solid var(--line-2);border-radius:2px;overflow:hidden}
+.seg button{background:transparent;border:0;border-right:1px solid var(--line-2);padding:6px 14px;font-size:13px;font-weight:600;letter-spacing:.05em;color:var(--text-2)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--iuh-blue);color:#fff}
+.chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text-2);cursor:pointer;user-select:none}
+.chk input{accent-color:var(--accent);margin:0}
+input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;width:100%;height:18px}
+input[type=range]::-webkit-slider-runnable-track{height:3px;background:var(--line-2)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:16px;margin-top:-6.5px;background:var(--text);border-radius:1px}
+input[type=range]::-moz-range-track{height:3px;background:var(--line-2)}
+input[type=range]::-moz-range-thumb{width:10px;height:16px;background:var(--text);border:0;border-radius:1px}
+
+/* status primitives: always icon/shape + text, never color alone */
+.st{display:inline-flex;align-items:center;gap:5px;font:500 12.5px var(--mono);letter-spacing:.04em}
+.st::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--stale)}
+.st.ok{color:var(--ok)}.st.ok::before{background:var(--ok)}
+.st.warn{color:var(--warn)}.st.warn::before{background:var(--warn);border-radius:0;transform:rotate(45deg) scale(.9)}
+.st.fail{color:var(--crit-ink)}.st.fail::before{background:var(--crit);border-radius:1px}
+.st.stale{color:var(--text-3)}.st.stale::before{background:transparent;border:1px solid var(--stale)}
+.st.info{color:var(--iuh-blue)}.st.info::before{background:var(--accent)}
+
+/* ============================ LOGIN ============================ */
+.login{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(380px,.85fr);background:var(--bg)}
+.login-left{padding:56px 64px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:28px;overflow:auto}
+.brand-lg{font-size:24px;font-weight:600;letter-spacing:.02em;display:flex;align-items:center;gap:12px}
+/* logo PNG has wide transparent margins: crop to the mark */
+.logo{position:relative;overflow:hidden;flex:none;width:44px;height:44px}
+.logo img{position:absolute;left:50%;top:50%;width:212%;height:212%;transform:translate(-50%,-50%)}
+.brand-name{color:var(--iuh-blue);font-weight:700;letter-spacing:.02em}
+.brand-name small{display:block;font-size:12px;font-weight:500;letter-spacing:.04em;color:var(--text-3)}
+.login-sub{color:var(--text-2);font-size:14px;margin-top:-18px}
+.preflight{border:1px solid var(--line);background:var(--panel);max-width:640px}
+.pf-head{padding:9px 14px;border-bottom:1px solid var(--line);font-size:13px;font-weight:600;letter-spacing:.08em;color:var(--text-2);display:flex;justify-content:space-between}
+.pf-row{display:grid;grid-template-columns:190px 1fr 84px;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line);align-items:center}
+.pf-row:last-child{border-bottom:0}
+.pf-row .n{font-weight:500}
+.pf-row .d{font:13.5px var(--mono);color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-foot{padding:9px 14px;border-top:1px solid var(--line);font:13.5px var(--mono);color:var(--text-2)}
+.login-note{font-size:13.5px;color:var(--text-3);max-width:640px;line-height:1.6}
+.login-right{display:flex;align-items:center;justify-content:center;padding:40px;background:var(--panel)}
+.login-card{width:100%;max-width:380px;display:flex;flex-direction:column;gap:14px}
+.login-card h2{margin:0;font-size:18px;font-weight:600}
+.login-card label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--text-2);letter-spacing:.04em;text-transform:uppercase}
+.login-card .inp{padding:9px 10px;font-size:14px}
+.pw-wrap{position:relative;display:flex;align-items:center}
+.pw-wrap .inp{width:100%;padding-right:42px}
+.pw-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:32px;height:32px;border:0;background:transparent;color:var(--text-3);display:flex;align-items:center;justify-content:center;border-radius:3px;padding:0}
+.pw-eye:hover{color:var(--iuh-blue);background:var(--iuh-blue-soft)}
+.pw-eye svg{width:18px;height:18px}
+.login-card .btn.primary{padding:10px;font-size:14px;font-weight:600}
+.login-err{color:var(--crit-ink);font-size:13.5px;min-height:16px}
+.quick{border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:8px}
+.quick .row{display:flex;gap:8px}
+.quick .row .btn{flex:1;text-align:left;padding:8px 10px}
+.quick .row .btn small{display:block;color:var(--text-3);font:13px var(--mono);margin-top:2px}
+
+/* ============================ APP SHELL ============================ */
+#app{display:flex;flex-direction:column;height:100vh;min-height:0}
+#app>header,#app>.estop-banner,#app>.gw-banner,#app>.subbar,#app>.statusbar{flex:none}
+#app>main{flex:1 1 auto;min-height:0;position:relative}
+.top{height:60px;display:flex;align-items:stretch;background:var(--panel);border-bottom:1px solid var(--line);min-width:0}
+.hsec{display:flex;align-items:center;gap:12px;padding:0 16px;border-right:1px solid var(--line);white-space:nowrap}
+.brand{font-weight:600;letter-spacing:.03em;gap:9px;box-shadow:inset 0 -3px 0 var(--iuh-gold);padding:0 22px}
+.brand-full-logo{height:48px;width:auto;display:block;object-fit:contain}
+.robot-id{display:flex;flex-direction:column;justify-content:center;gap:2px;line-height:1.25}
+.robot-id b{font-size:13.5px;font-weight:600}
+.robot-id span{font:12.5px var(--mono);color:var(--text-3)}
+.links{gap:6px;overflow:hidden;flex:1;min-width:0;padding:0 12px}
+.link{flex:1 1 0;min-width:92px;max-width:132px;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:5px 10px;border:1px solid var(--line);border-radius:3px;background:var(--panel-2)}
+.link .v{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.link .st{font-size:12px}
+.link .v{font:12.5px var(--mono);color:var(--text-3);margin-top:1px}
+.bat{gap:10px}
+.bat-icon{width:42px;height:21px;border:1.6px solid var(--text-2);border-radius:5px;position:relative;padding:2px;background:rgba(15,23,42,.04);transition:border-color .25s}
+.bat-icon::after{content:"";position:absolute;right:-4.5px;top:50%;transform:translateY(-50%);width:2.5px;height:7px;background:var(--text-2);border-radius:0 2px 2px 0;transition:background .25s}
+.bat-fill{height:100%;background:var(--text);border-radius:2.5px;transition:width .4s,background .25s}
+.bat-bolt{position:absolute;inset:0;display:none;align-items:center;justify-content:center;pointer-events:none}
+.bat-bolt svg{width:13px;height:13px;filter:drop-shadow(0 0 1.5px rgba(0,0,0,.45))}
+.bat.charging .bat-icon,.ov-bat-pill.charging{border-color:#22A947}
+.bat.charging .bat-icon::after,.ov-bat-pill.charging::after{background:#22A947}
+.bat.charging .bat-fill,.ov-bat-pill.charging .bat-fill{background:linear-gradient(90deg,#28BD51,#34C759,#5CE07B);background-size:200% 100%;animation:chgShimmer 1.8s ease-in-out infinite}
+.bat.charging .bat-bolt,.ov-bat-pill.charging .bat-bolt{display:flex}
+.bat.low .bat-fill,.ov-bat-pill.low .bat-fill{background:var(--warn)}
+.bat.crit .bat-fill,.ov-bat-pill.crit .bat-fill{background:var(--crit)}
+.bat.charging .bat-pct-chg{color:#15803D}
+.ov-bat-row{display:flex;align-items:center;gap:12px}
+.ov-bat-pill{width:48px;height:24px;border:1.8px solid var(--text-2);border-radius:6px;position:relative;padding:2px;background:rgba(15,23,42,.04);flex:none;transition:border-color .25s}
+.ov-bat-pill::after{content:"";position:absolute;right:-5px;top:50%;transform:translateY(-50%);width:3px;height:8px;background:var(--text-2);border-radius:0 2px 2px 0;transition:background .25s}
+.ov-bat-pill .bat-bolt svg{width:15px;height:15px}
+@keyframes chgShimmer{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+.bat-txt{display:flex;flex-direction:column;gap:2px;line-height:1.2}
+.bat-txt b{font:600 14px var(--mono)}
+.bat-txt span{font:12.5px var(--mono);color:var(--text-3)}
+.bat.stale .bat-txt b{color:var(--text-3);text-decoration:line-through}
+.user{display:flex;flex-direction:column;justify-content:center;gap:2px;line-height:1.25}
+.user b{font-size:13.5px;font-weight:500}
+.user span{font:12.5px var(--mono);color:var(--text-3)}
+.clock{font:13.5px var(--mono);color:var(--text-2)}
+.estop-btn{background:var(--estop);color:#fff;border:0;width:156px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:600;letter-spacing:.12em;font-size:17px;flex:none}
+.estop-btn:hover{background:var(--estop-h)}
+.estop-btn small{font:500 12px var(--mono);letter-spacing:.06em;opacity:.85}
+body.estop .estop-btn{background:#7F1D1D;box-shadow:inset 0 0 0 3px #FCA5A5}
+
+.estop-banner{display:flex;align-items:center;gap:16px;background:var(--crit-soft);border-bottom:1px solid #FECACA;color:#7F1D1D;padding:0 14px 0 0;min-height:48px}
+.gw-banner{display:flex;align-items:center;gap:12px;background:#FEF3C7;border-bottom:1px solid #F59E0B;color:#78350F;padding:8px 16px;font-weight:600;font-size:13.5px}
+body.gw-stale main.pages{opacity:.55;filter:grayscale(.55);pointer-events:none}
+.hazard{align-self:stretch;width:22px;background:repeating-linear-gradient(45deg,#e0a100 0 6px,#111 6px 12px)}
+.estop-banner b{letter-spacing:.06em}
+.hold{position:relative;overflow:hidden;margin-left:auto;min-width:190px}
+.hold .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(220,38,38,.18)}
+.hold span{position:relative}
+
+.subbar{height:42px;display:flex;align-items:stretch;background:var(--panel);border-bottom:1px solid var(--line)}
+.tab{background:none;border:0;border-right:1px solid var(--line);padding:0 20px;color:var(--text-2);font-size:13.5px;font-weight:500;display:flex;align-items:center;gap:8px}
+.tab.on{color:var(--iuh-blue);font-weight:600;background:var(--panel-2);box-shadow:inset 0 -3px 0 var(--iuh-gold)}
+.tab .badge{font:12px var(--mono);padding:0 5px;border-radius:2px;background:var(--crit-soft);color:var(--crit-ink);border:1px solid #FECACA}
+.subbar .right{margin-left:auto;display:flex;align-items:center;gap:12px;padding:0 12px;font-size:13px;color:var(--text-2)}
+.lease{font:12.5px var(--mono);padding:2px 7px;border:1px solid var(--line-2);border-radius:2px}
+.lease.have{border-color:#BBD0F5;background:var(--iuh-blue-soft);color:var(--iuh-blue)}
+.lease.view{border-color:#F5D58A;background:var(--warn-soft);color:var(--warn)}
+
+main{min-height:0;position:relative}
+.ws{position:absolute;inset:0;padding:8px;min-height:0}
+.statusbar{height:30px;display:flex;gap:22px;align-items:center;padding:0 12px;background:var(--panel);border-top:1px solid var(--line);font:12.5px var(--mono);color:var(--text-3);white-space:nowrap;overflow:hidden}
+.statusbar b{color:var(--text-2);font-weight:500}
+
+/* panels */
+.panel{background:var(--panel);border:1px solid var(--line);display:flex;flex-direction:column;min-height:0;min-width:0}
+.ph{height:40px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid var(--line);font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text);white-space:nowrap;overflow:hidden}
+.ph .sp{flex:1}
+.ph .meta{font:12.5px var(--mono);font-weight:400;letter-spacing:0;text-transform:none;color:var(--text-3)}
+.pb{padding:12px 14px;min-height:0}
+.scroll{overflow:auto}
+.sec-t{font-size:12.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);margin:12px 0 6px;display:flex;align-items:center;gap:8px}
+.sec-t::after{content:"";flex:1;height:1px;background:var(--line)}
+.sec-t:first-child{margin-top:0}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0;font-size:13.5px}
+.kv dt{color:var(--text-3)} .kv dd{margin:0;text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+/* ============================ OPERATE ============================ */
+.operate{display:grid;grid-template-columns:340px minmax(0,1fr) 400px;gap:8px}
+.col{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}
+#ctrlPanel{flex:1}
+#eventsPanel{height:220px;flex:none}
+
+/* D-pad (inverted-T like the keyboard) */
+.dpad{display:grid;grid-template-columns:repeat(3,84px);grid-template-rows:repeat(2,70px);gap:8px;justify-content:center;margin:4px 0 8px;touch-action:none;user-select:none}
+.key{background:var(--panel-2);border:1px solid var(--line-2);border-bottom-width:3px;border-radius:3px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--text-2);transition:background .05s,border-color .05s,transform .05s}
+.key svg{width:24px;height:24px}
+.key small{font:12px var(--mono);color:var(--text-3)}
+.key.on{background:var(--iuh-blue-soft);border-color:var(--iuh-blue);color:var(--iuh-blue);transform:translateY(1px);border-bottom-width:2px}
+.key.on small{color:var(--iuh-blue)}
+.key.ignored.on{background:var(--warn-soft);border-color:var(--warn);color:var(--warn)}
+.k-up{grid-column:2;grid-row:1}.k-left{grid-column:1;grid-row:2}.k-down{grid-column:2;grid-row:2}.k-right{grid-column:3;grid-row:2}
+.deadman{display:flex;align-items:center;justify-content:space-between;gap:8px;font:13px var(--mono);color:var(--text-3);border:1px solid var(--line);padding:7px 10px;border-radius:3px}
+.deadman.live{border-color:var(--iuh-blue);background:var(--iuh-blue-soft);color:var(--iuh-blue)}
+.slider-row{display:grid;grid-template-columns:60px 1fr 98px;align-items:center;gap:10px;font-size:13.5px;margin:2px 0}
+.slider-row .mono{text-align:right}
+.gauge{margin:6px 0 2px}
+.gauge .gl{display:flex;justify-content:space-between;font-size:13px;color:var(--text-3)}
+.gauge .gl .mono{color:var(--text)}
+.gtrack{position:relative;height:12px;background:var(--sunken);border:1px solid var(--line);margin-top:3px}
+.gtrack::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--text-3)}
+.gfill{position:absolute;top:1px;bottom:1px;background:var(--iuh-blue)}
+.gcmd{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--text);margin-left:-1px}
+.wheels{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.wheel{border:1px solid var(--line);padding:7px 10px;font-size:13px;color:var(--text-3)}
+.wheel b{display:block;font:500 16px var(--mono);color:var(--text)}
+
+/* AUTO panel */
+.goal-list{display:flex;flex-direction:column;border:1px solid var(--line)}
+.goal{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line)}
+.goal:last-child{border-bottom:0}
+.goal.active{background:var(--iuh-blue-soft);box-shadow:inset 3px 0 0 var(--iuh-gold)}
+.goal .nm{font:500 13.5px var(--mono)}
+.goal .lb{font-size:13px;color:var(--text-3)}
+.goal .ds{font:13px var(--mono);color:var(--text-2)}
+.navstate{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.prog{height:8px;background:var(--sunken);border:1px solid var(--line);margin:6px 0 8px;position:relative}
+.prog i{position:absolute;left:0;top:0;bottom:0;background:var(--accent);width:0}
+.btnrow{display:flex;gap:6px;margin-top:8px}
+.btnrow .btn{flex:1}
+table.mini{width:100%;border-collapse:collapse;font-size:13px}
+table.mini td,table.mini th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left;font-weight:400}
+table.mini th{color:var(--text-3);font-size:12px;letter-spacing:.05em;text-transform:uppercase}
+table.mini td.r,table.mini th.r{text-align:right}
+
+.events{font:13px var(--mono);overflow:auto;flex:1}
+.ev{display:grid;grid-template-columns:76px 46px 1fr;gap:8px;padding:3px 12px;border-bottom:1px solid var(--row)}
+.ev .t{color:var(--text-3)}
+.lv-INFO{color:var(--text-3)} .lv-WARN{color:var(--warn);font-weight:600} .lv-ERR{color:var(--crit-ink);font-weight:600}
+
+/* map */
+#mapPanel{flex:1}
+.mapwrap{position:relative;flex:1;min-height:0;background:#EEF2F7}
+#map{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+.mapfoot{height:32px;flex:none;display:flex;align-items:center;gap:16px;padding:0 10px;border-top:1px solid var(--line);font:13px var(--mono);color:var(--text-3);white-space:nowrap;overflow:hidden}
+.mapfoot b{color:var(--text);font-weight:400}
+.maphint{position:absolute;left:10px;top:8px;font:13px var(--mono);color:var(--text-3);pointer-events:none;background:rgba(255,255,255,.92);padding:3px 8px;border:1px solid var(--line);color:var(--text-2)}
+.cm-alert{position:absolute;right:10px;top:8px;font:600 13px var(--mono);padding:4px 8px;border:1px solid #FECACA;background:var(--crit-soft);color:var(--crit-ink);pointer-events:none}
+.zctl{position:absolute;right:10px;bottom:10px;display:inline-flex;align-items:center;gap:2px;background:rgba(255,255,255,.94);border:1px solid var(--line-2);border-radius:4px;padding:3px;box-shadow:0 2px 6px rgba(15,23,42,.10);z-index:5;user-select:none}
+.zctl button{border:0;background:transparent;color:var(--text);min-width:28px;height:26px;padding:0 7px;border-radius:3px;font-size:13px;font-weight:600;display:inline-flex;align-items:center;justify-content:center}
+.zctl button:hover:not(:disabled){background:var(--panel-3);color:var(--iuh-blue)}
+.zctl button.on{background:var(--iuh-blue);color:#fff}
+.zctl .zval{min-width:48px;text-align:center;font-size:12.5px;font-weight:600;color:var(--text-2);font-variant-numeric:tabular-nums;cursor:pointer;padding:0 4px}
+.zctl .zval:hover{color:var(--iuh-blue)}
+.zctl .zsep{width:1px;height:16px;background:var(--line);margin:0 2px}
+.zctl.dark{bottom:36px;background:rgba(15,23,42,.82);border-color:rgba(148,163,184,.35);box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.zctl.dark button{color:#E2E8F0}
+.zctl.dark button:hover:not(:disabled){background:rgba(255,255,255,.14);color:#fff}
+.zctl.dark .zval{color:#CBD5E1}
+.zctl.dark .zsep{background:rgba(148,163,184,.3)}
+.charts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;height:172px;flex:none}
+.chart{position:relative;flex:1;min-height:0}
+.chart canvas{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;gap:10px;align-items:center;font-size:12.5px;color:var(--text-2);font-weight:400;letter-spacing:0;text-transform:none}
+.sw{display:inline-block;width:10px;height:3px;border-radius:1px;vertical-align:middle;margin-right:4px}
+
+/* camera + media */
+#camPanel{flex:none}
+.camwrap{position:relative;aspect-ratio:4/3;background:#0B111E;border-bottom:1px solid var(--line)}
+.camwrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:zoom-in}
+.ovr{display:flex;flex-wrap:wrap;gap:6px 14px;padding:10px 12px}
+#mediaPanel{flex:1}
+.dev{display:grid;grid-template-columns:1fr auto;gap:8px 12px;padding:12px 14px;border-bottom:1px solid var(--line);align-items:center}
+.dev:last-child{border-bottom:0}
+.dev .name{display:flex;align-items:center;gap:8px;font-weight:500}
+.dev .sub{grid-column:1/-1;font:13px var(--mono);color:var(--text-3);display:flex;justify-content:space-between;gap:8px}
+.tgl{position:relative;width:64px;height:28px;border:1px solid var(--line-2);background:var(--sunken);border-radius:3px;font:600 12px var(--mono);color:var(--text-3);padding:0}
+.tgl::after{content:"OFF";position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.tgl.on{border-color:#86C9A0;background:var(--ok-soft);color:var(--ok)}
+.tgl.on::after{content:"LIVE"}
+.meter{grid-column:1/-1;display:grid;grid-template-columns:repeat(24,1fr);gap:2px;height:10px}
+.meter i{background:#E2E8F0}
+.meter i.l{background:var(--iuh-blue)}.meter i.m{background:var(--warn)}.meter i.h{background:var(--crit)}
+.ttsrow{grid-column:1/-1;display:flex;gap:6px}
+.ttsrow .inp{flex:1}
+
+/* ============================ DIAG ============================ */
+.diag{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:minmax(0,1.1fr) minmax(0,1fr);gap:8px}
+#logPanel{grid-column:1/-1}
+table.health{width:100%;border-collapse:collapse;font-size:13.5px}
+table.health th{position:sticky;top:0;background:var(--panel);z-index:1;text-align:left;white-space:nowrap;font-size:12px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);padding:8px 12px;border-bottom:1px solid var(--line-2)}
+table.health td{padding:6px 12px;border-bottom:1px solid var(--row);white-space:nowrap}
+table.health td.v{font-family:var(--mono);text-align:right;font-variant-numeric:tabular-nums}
+table.health td.th{font:13px var(--mono);color:var(--text-3)}
+table.health tr.grp td{background:var(--panel-2);font-size:12.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--text-2);padding:4px 10px}
+table.health canvas{width:140px;height:24px;display:block}
+table.health tr.stale td.v{color:var(--text-3)}
+.sumline{display:flex;gap:14px;font:13px var(--mono);font-weight:400;letter-spacing:0;text-transform:none}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.act{border:1px solid var(--line);background:var(--panel-2);padding:10px 12px;text-align:left;border-radius:2px;display:flex;flex-direction:column;gap:2px}
+.act:hover:not(:disabled){border-color:var(--iuh-blue);background:var(--iuh-blue-soft)}
+.act b{font-size:13.5px;font-weight:500}
+.act span{font:12.5px var(--mono);color:var(--text-3)}
+.act-out{margin-top:8px;border:1px solid var(--line);background:var(--panel-2);font:13px var(--mono);padding:6px 8px;min-height:60px;color:var(--text-2);white-space:pre-wrap}
+.faultbox{margin-top:10px;border:1px dashed #E0B860;background:var(--warn-soft);padding:8px 10px;display:flex;align-items:center;gap:10px;font-size:13.5px}
+.faultbox .tag{font:600 12px var(--mono);color:var(--warn);letter-spacing:.05em}
+.faultbox select{flex:1}
+.logbar{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.logbar .inp{width:240px}
+.logbar .sp{flex:1}
+.loglist{flex:1;overflow:auto;font:13px var(--mono);background:var(--panel-2);color:var(--text)}
+.lg{display:grid;grid-template-columns:110px 50px 70px 1fr;gap:10px;padding:2px 12px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.lg:hover{background:var(--panel-3)}
+.lg .t{color:var(--text-3)} .lg .s{color:var(--text-2)}
+.lg.WARN{background:#FFFBEB} .lg.ERR{background:#FEF2F2}
+mark{background:var(--iuh-gold-soft);color:inherit;outline:1px solid #F5D58A}
+.paused-note{font:13px var(--mono);color:var(--warn)}
+
+/* ============================ AI ============================ */
+.ai{display:grid;grid-template-areas:"tiles tiles tiles" "turns detail cost";grid-template-columns:minmax(0,1fr) 400px 430px;grid-template-rows:auto minmax(0,1fr);gap:8px}
+.ai>.tiles{grid-area:tiles} #aiTurns{grid-area:turns} #aiDetail{grid-area:detail} #costPanel{grid-area:cost}
+.tiles{grid-column:1/-1;display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.tile{background:var(--panel);border:1px solid var(--line);padding:12px 16px}
+.tile .l{font-size:12.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);font-weight:600}
+.tile .n{font:500 30px var(--mono);margin-top:4px;font-variant-numeric:tabular-nums}
+.tile .n small{font-size:13.5px;color:var(--text-2);margin-left:3px}
+.tile .d{font:13px var(--mono);color:var(--text-3);margin-top:2px}
+table.turns{width:100%;border-collapse:collapse;font-size:13.5px}
+table.turns th{position:sticky;top:0;background:var(--panel);text-align:left;white-space:nowrap;font-size:12px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);padding:8px 10px;border-bottom:1px solid var(--line-2);z-index:1}
+table.turns td{padding:8px 10px;border-bottom:1px solid var(--row);vertical-align:middle}
+table.turns tr{cursor:pointer}
+table.turns tbody tr:hover{background:var(--panel-2)}
+table.turns tr.sel{background:var(--iuh-blue-soft);box-shadow:inset 3px 0 0 var(--iuh-blue)}
+table.turns td.r{text-align:right;font-family:var(--mono)}
+.utt{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill{font:12.5px var(--mono);padding:1px 6px;border:1px solid var(--line-2);border-radius:2px;color:var(--text-2);white-space:nowrap}
+.pill.fb{border-color:#F5D58A;background:var(--warn-soft);color:var(--warn)}
+.wf{display:flex;gap:2px;height:12px;width:200px;background:transparent}
+.wf i{display:block;height:100%;border-radius:0}
+.wf i:first-child{border-radius:2px 0 0 2px}
+.wf i:last-child{border-radius:0 2px 2px 0}
+.wf-axis{display:flex;justify-content:space-between;width:200px;font:12px var(--mono);color:var(--text-3);font-weight:400;letter-spacing:0}
+.detail h4{margin:0 0 4px;font-size:12.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3)}
+.quote{border-left:2px solid var(--line-2);padding:4px 10px;margin:4px 0 12px;font-size:14px}
+.stage{display:grid;grid-template-columns:12px 70px 1fr 76px;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.stage .bar{height:8px;background:var(--sunken);position:relative}
+.stage .bar i{position:absolute;top:0;bottom:0}
+.stage .sw{width:10px;height:10px;margin:0}
+.src{font:13px var(--mono);display:grid;grid-template-columns:1fr auto auto;gap:10px;padding:5px 0;border-bottom:1px solid var(--row)}
+.injbar{display:flex;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.injbar .inp{flex:1}
+
+/* overlays */
+.modal{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;z-index:50}
+.modal .box{width:min(1120px,94vw);background:var(--panel);border:1px solid var(--line-2);display:flex;flex-direction:column}
+.modal .camwrap{aspect-ratio:4/3;max-height:76vh;width:100%}
+.modal .camwrap canvas{cursor:default}
+.help{position:fixed;right:170px;top:64px;width:380px;background:var(--panel);border:1px solid var(--line-2);z-index:40;padding:10px 12px;font-size:13.5px}
+.help table{width:100%;border-collapse:collapse}
+.help td{padding:5px 0;border-bottom:1px solid var(--line)}
+.help td:last-child{text-align:right}
+.toasts{position:fixed;right:12px;bottom:34px;display:flex;flex-direction:column;gap:6px;z-index:60;pointer-events:none}
+.toast{background:var(--panel-3);border:1px solid var(--line-2);border-left:3px solid var(--accent);padding:7px 12px;font-size:13.5px;max-width:380px;animation:tin .15s ease-out}
+.toast.warn{border-left-color:var(--warn)} .toast.err{border-left-color:var(--crit)} .toast.ok{border-left-color:var(--ok)}
+@keyframes tin{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+#tip{position:fixed;z-index:70;pointer-events:none;background:#fff;box-shadow:0 4px 14px rgba(15,23,42,.14);border:1px solid var(--line-2);padding:7px 10px;font:13px var(--mono);color:var(--text);min-width:120px}
+#tip .r{display:flex;justify-content:space-between;gap:12px}
+
+@media (max-width:1600px){
+  .operate{grid-template-columns:300px minmax(0,1fr) 350px}
+  .ai{grid-template-areas:"tiles tiles" "turns detail" "turns cost";grid-template-columns:minmax(0,1fr) 430px;grid-template-rows:auto minmax(0,1fr) minmax(0,1.3fr)}
+  .link{min-width:84px}
+  .robot-id{display:none}
+}
+@media (max-width:1280px){
+  .operate{grid-template-columns:280px minmax(0,1fr)}
+  .operate .col.right{grid-column:1/-1;flex-direction:row}
+  .operate .col.right>.panel{flex:1}
+  .ws{overflow:auto;position:absolute}
+  .operate{grid-auto-rows:minmax(560px,auto)}
+  .tiles{grid-template-columns:repeat(3,1fr)}
+  .ai{grid-template-areas:"tiles" "turns" "detail" "cost";grid-template-columns:1fr;grid-template-rows:auto minmax(340px,1fr) minmax(300px,auto) auto}
+  .login{grid-template-columns:1fr}.login-left{display:none}
+}
+
+/* ---- IUH light theme refinements ---- */
+.panel{box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.ph{background:var(--panel-2)}
+.top{border-bottom:1px solid var(--line);box-shadow:0 1px 0 rgba(15,23,42,.03)}
+.statusbar{background:var(--iuh-navy);border-top:0;color:#AFC1E6}
+.statusbar b{color:#fff}
+.estop-btn{box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+.login-left{background:var(--bg)}
+.login-right{background:#fff;border-left:3px solid var(--iuh-blue)}
+.pf-head{background:var(--panel-2)}
+.key{background:#fff;box-shadow:0 1px 0 rgba(15,23,42,.04)}
+.key.on{box-shadow:none}
+.tile{border-top:3px solid var(--iuh-blue)}
+.camwrap canvas{background:#0B111E}
+.modal .box{box-shadow:0 20px 50px rgba(15,23,42,.3)}
+.goal .nm{color:var(--iuh-blue)}
+
+/* ---- DeepSeek cost panel ---- */
+.cost .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.kpi{border:1px solid var(--line);background:var(--panel-2);padding:8px 10px;min-width:0}
+.kpi .l{font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--text-3);display:flex;justify-content:space-between;align-items:center;gap:4px;min-height:22px}
+.kpi .l .btn{padding:1px 7px;font-size:12px}
+.kpi .n{font:600 19px var(--mono);color:var(--text);margin-top:2px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.kpi .d{font:12px var(--mono);color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.budget-row{display:flex;align-items:center;gap:8px}
+.budget-row .grow{flex:1}
+.cap-inp{width:92px;text-align:right}
+.bbar{position:relative;height:12px;background:var(--sunken);border:1px solid var(--line);margin:8px 0 5px}
+.bbar>i{position:absolute;left:0;top:0;bottom:0;transition:width .3s}
+.bbar .tick{position:absolute;top:-4px;bottom:-4px;width:1px;background:var(--text-3)}
+.btxt{font:12.5px var(--mono);color:var(--text-2);line-height:1.5}
+#llmSeg{display:flex;width:100%}
+#llmSeg button{flex:1;font-family:var(--mono);text-transform:none;letter-spacing:0}
+.optrow{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:10px 0 6px}
+.optrow .t{font-weight:500;font-size:13.5px}
+.tgl.onoff::after{content:"TẮT"}
+.tgl.onoff.on::after{content:"BẬT"}
+.lock-note{margin-top:4px;padding:7px 10px;font:12.5px var(--mono);border:1px solid #FECACA;background:var(--crit-soft);color:var(--crit-ink);line-height:1.45}
+.lock-note.warn{border-color:#F5D58A;background:var(--warn-soft);color:var(--warn)}
+.lock-note.info{border-color:#BBD0F5;background:var(--iuh-blue-soft);color:var(--iuh-blue)}
+table.tok{width:100%;border-collapse:collapse;font-size:13px}
+table.tok td,table.tok th{padding:5px 6px;border-bottom:1px solid var(--row);text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+table.tok th{font:600 12px var(--sans);color:var(--text-3);text-transform:uppercase;letter-spacing:.05em}
+table.tok td:first-child,table.tok th:first-child{text-align:left;font-family:var(--sans)}
+table.tok tr.sum td{font-weight:600;border-bottom:0}
+.cbars{position:relative;display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;height:100px;margin-top:22px;border-bottom:1px solid var(--line-2)}
+.cbars .b{position:relative;background:#A9C1EA;border-radius:4px 4px 0 0;min-height:2px;cursor:default}
+.cbars .b:hover{background:#7F9FD6}
+.cbars .b.today{background:var(--iuh-blue)}
+.cbars .b span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font:12px var(--mono);color:var(--text);white-space:nowrap;margin-bottom:3px}
+.capline{position:absolute;left:0;right:0;border-top:1.5px dashed var(--crit);pointer-events:none;z-index:1}
+.capline em{position:absolute;left:0;bottom:2px;font:normal 12px var(--mono);color:var(--crit-ink);background:rgba(255,255,255,.9);padding:0 3px}
+.cdays{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;font:12px var(--mono);color:var(--text-3);text-align:center;margin-top:4px}
+.cdays .today{color:var(--iuh-blue);font-weight:600}
+.cost .foot{font-size:12px;color:var(--text-3);margin-top:10px;line-height:1.5}
+.tokcell{font:12.5px var(--mono);white-space:nowrap}
+.pill.loc{border-color:#BBD0F5;background:var(--iuh-blue-soft);color:var(--iuh-blue)}
+.pill.ds{border-color:#C3CEDD;background:#fff;color:var(--text)}
+.pill.tpl{border-color:#FECACA;background:var(--crit-soft);color:var(--crit-ink)}
+
+/* =================== MULTI-PAGE SHELL =================== */
+.shell{flex:1 1 auto;display:flex;min-height:0}
+.side{width:224px;flex:none;background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;padding:8px 0 0;transition:width .15s;overflow:hidden}
+.side .grp{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);padding:12px 24px 6px;font-weight:600;white-space:nowrap}
+.nav-item{display:flex;align-items:center;gap:12px;height:44px;padding:0 12px 0 16px;margin:2px 8px;border-radius:4px;background:none;border:0;color:var(--text-2);font-weight:500;font-size:14px;text-align:left;position:relative;white-space:nowrap}
+.nav-item svg{width:20px;height:20px;flex:none}
+.nav-item .lbl{flex:1;overflow:hidden;text-overflow:ellipsis}
+.nav-item kbd{flex:none}
+.nav-item:hover{background:var(--panel-2);color:var(--text)}
+.nav-item.on{background:var(--iuh-blue-soft);color:var(--iuh-blue);font-weight:600}
+.nav-item.on::before{content:"";position:absolute;left:-8px;top:8px;bottom:8px;width:4px;background:var(--iuh-gold);border-radius:0 2px 2px 0}
+.nav-item .badge{font-size:12px;padding:0 6px;border-radius:9px;background:var(--crit-soft);color:var(--crit-ink);border:1px solid #FECACA;font-variant-numeric:tabular-nums}
+.side-foot{margin-top:auto;padding:12px 16px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px;font-size:13px}
+.side-foot .lease{text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side-foot #rttTxt{color:var(--text-3);text-align:center}
+#sideToggle{display:flex;align-items:center;justify-content:center;gap:6px}
+.side.collapsed{width:68px}
+.side.collapsed .lbl,.side.collapsed kbd,.side.collapsed .grp,.side.collapsed .hide-c{display:none}
+.side.collapsed .nav-item{justify-content:center;padding:0}
+.side.collapsed .nav-item .badge{position:absolute;top:4px;right:4px;padding:0 4px}
+.side.collapsed .side-foot{padding:10px 8px}
+main.pages{flex:1;min-width:0;position:relative;background:var(--bg)}
+.page{position:absolute;inset:0;display:flex;flex-direction:column;gap:12px;padding:14px 18px;overflow:auto}
+.page-head{display:flex;align-items:baseline;gap:14px;flex:none;flex-wrap:wrap}
+.page-head h1{margin:0;font-size:21px;font-weight:700;color:var(--iuh-navy);letter-spacing:.005em}
+.page-head .sub{color:var(--text-3);font-size:14px}
+.page-head .r{margin-left:auto;display:flex;gap:10px;align-items:center;font-size:13px;color:var(--text-2)}
+.page-body{flex:1;min-height:0}
+.page.flow .page-body{flex:none}
+.page .ws{position:static;padding:0}
+
+/* big KPI cards */
+.kp4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.bigk{background:#fff;border:1px solid var(--line);border-top:3px solid var(--iuh-blue);padding:14px 18px;display:flex;flex-direction:column;gap:4px;min-width:0;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.bigk[data-goto]{cursor:pointer}.bigk[data-goto]:hover{border-color:#9FB0C8;border-top-color:var(--iuh-blue)}
+.bigk .l{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3);min-height:24px}
+.bigk .l .btn{padding:2px 9px;font-size:13px;text-transform:none;letter-spacing:0}
+.bigk .n{font-size:30px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bigk .n small{font-size:15px;font-weight:500;color:var(--text-2);margin-left:4px}
+.bigk .d{font-size:13.5px;color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mprog{height:6px;background:var(--sunken);margin-top:6px;position:relative;border-radius:3px;overflow:hidden}
+.mprog i{position:absolute;left:0;top:0;bottom:0;background:var(--iuh-blue);transition:width .3s}
+
+/* overview */
+.subs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.subc{background:#fff;border:1px solid var(--line);padding:12px 14px;cursor:pointer;min-width:0;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.subc:hover{border-color:#9FB0C8}
+.subh{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.subh b{font-size:15px;color:var(--iuh-navy)}
+.subt{font-size:12.5px;color:var(--text-3);margin:2px 0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.subc .kv{font-size:13px;gap:4px 10px}
+.ov3{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,4fr) minmax(0,3fr);gap:12px;height:clamp(300px,calc(100vh - 560px),520px)}
+.miniwrap{position:relative;flex:1;min-height:0;cursor:pointer;background:#EEF2F7}
+.miniwrap.dark{background:#0B111E}
+.miniwrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.minifoot{height:34px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 12px;border-top:1px solid var(--line);font-size:13px;color:var(--text-3);white-space:nowrap;overflow:hidden}
+.minifoot b{color:var(--text);font-weight:500}
+.linkish{color:var(--iuh-blue);font-weight:600;cursor:pointer}
+#ovEvents{min-height:0}
+#ovEvents .events{flex:1;font-size:13px}
+
+/* control page */
+.ctl{display:grid;grid-template-columns:360px minmax(0,1fr);gap:12px;height:100%}
+.ctl .col{height:100%}
+.ctl #mapPanel{flex:1}
+
+/* camera page */
+.camp{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:12px;height:100%}
+.camstage{flex:1;min-height:0;position:relative;background:#0B111E}
+.camstage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:zoom-in}
+.caminfo{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line);flex:none}
+.caminfo div{padding:8px 14px;border-right:1px solid var(--line);min-width:0}
+.caminfo div:last-child{border-right:0}
+.caminfo span{display:block;font-size:12px;color:var(--text-3);text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+.caminfo b{font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.facewrap{height:150px;flex:none;overflow:auto;border-top:1px solid var(--line)}
+.facewrap table.mini th{position:sticky;top:0;background:var(--panel-2)}
+.devcol{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto}
+.devcol .panel{flex:none}
+.devcol .dev{border-bottom:0}
+
+/* AI page (cost moved to its own page) */
+.ai{grid-template-areas:"tiles tiles" "turns detail";grid-template-columns:minmax(0,1fr) 460px;grid-template-rows:auto minmax(0,1fr);height:100%}
+.utt{max-width:380px}
+.wf,.wf-axis{width:240px}
+
+/* diag page */
+.diag{height:100%}
+
+/* cost page */
+.cg2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.cg2 .panel .pb{padding:14px 18px}
+.costp .cbars{height:210px;margin-top:30px}
+.costp .bbar{height:16px}
+.costp .budget-row .inp{font-size:15px}
+.ledgerwrap{height:290px;overflow:auto}
+table.ledger{width:100%;border-collapse:collapse;font-size:13px}
+table.ledger th{position:sticky;top:0;background:var(--panel-2);text-align:left;font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--text-3);padding:8px 10px;border-bottom:1px solid var(--line-2);white-space:nowrap}
+table.ledger td{padding:7px 10px;border-bottom:1px solid var(--row);font-variant-numeric:tabular-nums;white-space:nowrap}
+table.ledger td.r,table.ledger th.r{text-align:right}
+table.ledger td.why{white-space:normal;color:var(--text-2);min-width:200px}
+
+@media (max-width:1600px){
+  .subs{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .ov3{height:340px}
+  .ai{grid-template-areas:"tiles tiles" "turns detail";grid-template-columns:minmax(0,1fr) 400px;grid-template-rows:auto minmax(0,1fr)}
+  .camp{grid-template-columns:minmax(0,1fr) 340px}
+}
+@media (max-width:1280px){
+  .side{width:68px}.side .lbl,.side kbd,.side .grp,.side .hide-c{display:none}.side .nav-item{justify-content:center;padding:0}
+  .kp4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ov3{grid-template-columns:1fr 1fr;height:auto}.ov3>.panel{height:320px}.ov3>#ovEvents{grid-column:1/-1;height:240px}
+  .cg2{grid-template-columns:1fr;height:auto}
+  .ctl,.camp{grid-template-columns:1fr;height:auto}.ctl .col{height:auto}.ctl #mapPanel{flex:none;height:520px}.camstage{height:420px;flex:none}
+  .ai{grid-template-areas:"tiles" "turns" "detail";grid-template-columns:1fr;grid-template-rows:auto minmax(380px,1fr) auto;height:auto}
+  .diag{height:auto;grid-template-columns:1fr;grid-template-rows:auto auto 460px}
+  .page-body{flex:none}
+}
+</style>
+</head>
+<body>
+
+<!-- ============================ LOGIN ============================ -->
+<div id="login" class="login">
+  <div class="login-left">
+    <div class="brand-lg"><span class="logo" style="width:64px;height:64px"><img src="/static/iuh_logo.png" alt="IUH"></span><span class="brand-name" style="font-size:26px">CDT14 Dashboard<small style="font-size:14px">Trường Đại học Công nghiệp TP.HCM · IUH</small></span></div>
+    <div class="login-sub">Robot hướng dẫn khuôn viên · ROS 2 Jazzy · Nav2 RPP + collision_monitor · ops-console 0.3.0-demo</div>
+    <div class="preflight">
+      <div class="pf-head"><span>KIỂM TRA LIÊN KẾT</span><span class="mono dim3" id="pfTime">—</span></div>
+      <div id="pfList"></div>
+      <div class="pf-foot" id="pfFoot">Đang dò các node…</div>
+    </div>
+    <div class="login-note">
+      Hệ thống vận hành và giám sát robot <b>ADAM</b> qua FastAPI Gateway (PBKDF2 + cookie HttpOnly, Control Lease, Deadman 2 lớp).
+      Chỉ một phiên <b>OPERATOR</b> giữ quyền điều khiển tại một thời điểm; <b>E-STOP</b> phần mềm luôn khả dụng với mọi vai trò.
+    </div>
+  </div>
+  <div class="login-right">
+    <form class="login-card" id="loginForm" autocomplete="off">
+      <h2>Đăng nhập trạm vận hành</h2>
+      <label>Tên đăng nhập<input class="inp" id="lgUser" placeholder="Nhập tên đăng nhập" autocomplete="username"></label>
+      <label>Mật khẩu<div class="pw-wrap"><input class="inp" id="lgPass" type="password" placeholder="Nhập mật khẩu" autocomplete="current-password"><button type="button" class="pw-eye" id="pwToggle" aria-label="Hiện mật khẩu" title="Hiện mật khẩu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button></div></label>
+      <div class="login-err" id="lgErr"></div>
+      <button class="btn primary" type="submit" id="lgBtn">Đăng nhập</button>
+    </form>
+  </div>
+</div>
+
+<!-- ============================ APP ============================ -->
+<div id="app" class="hidden">
+  <header class="top">
+    <div class="hsec brand"><img class="brand-full-logo" src="/static/iuh_logo_full.png" alt="Industrial University of Ho Chi Minh City"></div>
+    <div class="hsec links" id="links"></div>
+    <div class="hsec">
+      <div class="seg" id="modeSeg"><button data-mode="MANUAL" class="on">MANUAL</button><button data-mode="AUTO">AUTO</button></div>
+    </div>
+    <div class="hsec bat" id="bat" title="robot/system/battery">
+      <div class="bat-icon">
+        <div class="bat-fill" id="batFill"></div>
+        <span class="bat-bolt" aria-hidden="true"><svg viewBox="0 0 24 24" fill="#FFFFFF" stroke="#15803D" stroke-width="1.2" stroke-linejoin="round"><path d="M13 2L4.5 13.5H11.2L10 22L19.5 10.5H12.8L13 2Z"/></svg></span>
+      </div>
+      <div class="bat-txt"><b id="batPct">--%</b><span id="batSub">--.-- V</span></div>
+    </div>
+    <div class="hsec clock" id="clock">--:--:--</div>
+    <div class="hsec user"><b id="uName">-</b><span id="uRole">-</span></div>
+    <div class="hsec" style="gap:6px"><button class="btn sm" id="helpBtn" title="Phím tắt (?)">?</button><button class="btn sm" id="logoutBtn">Đăng xuất</button></div>
+    <button class="estop-btn" id="estopBtn" title="Dừng khẩn cấp (Space)">E-STOP<small>SPACE</small></button>
+  </header>
+
+  <div class="estop-banner hidden" id="estopBanner">
+    <div class="hazard"></div>
+    <div><b>E-STOP ĐANG KHÓA</b> <span class="mono" id="estopWhy" style="margin-left:8px;color:var(--crit-ink)"></span></div>
+    <span class="mono" style="font-size:13px;color:#991B1B">cmd_vel = 0 · Nav2 tạm dừng · ESP32 STOP</span>
+    <button class="btn danger hold" id="resetBtn"><div class="fill" id="resetFill"></div><span>GIỮ 1 GIÂY ĐỂ RESET</span></button>
+  </div>
+  <div class="gw-banner hidden" id="gwBanner"><span>⚠ MẤT KẾT NỐI GATEWAY</span><span style="font-weight:400" id="gwBannerTxt">Không nhận được telemetry quá 1.5 s — D-pad đã khóa, đang tự kết nối lại…</span></div>
+
+  <div class="shell">
+    <nav class="side" id="side">
+      <div class="grp">Giám sát</div>
+      <button class="nav-item on" data-page="overview" title="Tổng quan (1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg><span class="lbl">Tổng quan</span><kbd>1</kbd></button>
+      <button class="nav-item" data-page="control" title="Điều khiển & Bản đồ (2)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg><span class="lbl">Điều khiển & Bản đồ</span><kbd>2</kbd></button>
+      <button class="nav-item" data-page="camera" title="Camera & Media (3)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5" r="3.5"/></svg><span class="lbl">Camera & Media</span><kbd>3</kbd></button>
+      <div class="grp">Kỹ thuật</div>
+      <button class="nav-item" data-page="diag" title="Chẩn đoán & Log (4)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="lbl">Chẩn đoán & Log</span><span class="badge hidden" id="diagBadge">0</span><kbd>4</kbd></button>
+      <button class="nav-item" data-page="ai" title="AI Hội thoại (5)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8"/></svg><span class="lbl">AI Hội thoại</span><kbd>5</kbd></button>
+      <button class="nav-item" data-page="cost" title="Chi phí DeepSeek (6)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/></svg><span class="lbl">Chi phí DeepSeek</span><kbd>6</kbd></button>
+      <div class="side-foot">
+        <span id="leaseChip" class="lease have">CONTROL: operator</span>
+        <span class="mono hide-c" id="rttTxt">RTT -- ms</span>
+        <button class="btn sm" id="sideToggle" title="Thu gọn / mở rộng sidebar"><span aria-hidden="true">⇤</span><span class="lbl">Thu gọn</span></button>
+      </div>
+    </nav>
+
+    <main class="pages">
+      <!-- ======== 1. OVERVIEW ======== -->
+      <section class="page flow" id="pg-overview">
+        <div class="page-head"><h1>Tổng quan</h1><span class="sub">Giám sát nhanh toàn hệ thống ADAM · lab_square_map</span></div>
+        <div class="kp4">
+          <div class="bigk" data-goto="control"><div class="l">Robot <span class="st" id="ovStateSt">—</span></div><div class="n" id="ovPose">—</div><div class="d" id="ovPoseSub">—</div></div>
+          <div class="bigk"><div class="l">Pin <span class="st" id="ovBatSt">—</span></div><div class="ov-bat-row"><div class="n" id="ovBat">—</div><div class="ov-bat-pill" id="ovBatPill" aria-hidden="true"><div class="bat-fill" id="ovBatFill"></div><span class="bat-bolt"><svg viewBox="0 0 24 24" fill="#FFFFFF" stroke="#15803D" stroke-width="1.2" stroke-linejoin="round"><path d="M13 2L4.5 13.5H11.2L10 22L19.5 10.5H12.8L13 2Z"/></svg></span></div></div><div class="d" id="ovBatSub">—</div></div>
+          <div class="bigk" data-goto="control"><div class="l">Chế độ & hành trình <span class="st" id="ovNavSt">—</span></div><div class="n" id="ovMode">—</div><div class="d" id="ovModeSub">—</div><div class="mprog"><i id="ovProg"></i></div></div>
+          <div class="bigk" data-goto="cost"><div class="l">DeepSeek hôm nay <span class="st" id="ovCostSt">—</span></div><div class="n" id="ovCost">—</div><div class="d" id="ovCostSub">—</div><div class="mprog"><i id="ovCostBar"></i></div></div>
+        </div>
+        <div class="subs" id="subGrid"></div>
+        <div class="ov3">
+          <div class="panel"><div class="ph">Bản đồ <span class="sp"></span><span class="linkish" data-goto="control">Mở Điều khiển →</span></div>
+            <div class="miniwrap"><canvas id="mapMini"></canvas>
+              <div class="zctl" id="mMapZctl" title="Cuộn chuột để zoom · Kéo để di chuyển bản đồ">
+                <button type="button" id="mMapZOut" title="Thu nhỏ (−)">−</button>
+                <span class="zval" id="mMapZVal" title="Bấm để về 100%">100%</span>
+                <button type="button" id="mMapZIn" title="Phóng to (+)">+</button>
+                <span class="zsep"></span>
+                <button type="button" id="mMapZFit" title="Vừa khung">Fit</button>
+              </div>
+            </div>
+            <div class="minifoot"><span>pose <b id="mmPose">—</b></span><span>Nav2 <b id="mmNav">—</b></span></div></div>
+          <div class="panel"><div class="ph">Camera IMX500 <span class="sp"></span><span class="linkish" data-goto="camera">Mở Camera →</span></div>
+            <div class="miniwrap dark"><canvas id="camMini"></canvas>
+              <div class="zctl dark" id="mCamZctl" title="Cuộn chuột để zoom · Kéo để lia khi đang zoom">
+                <button type="button" id="mCamZOut" title="Thu nhỏ (−)">−</button>
+                <span class="zval" id="mCamZVal" title="Bấm để về 1.0×">1.0×</span>
+                <button type="button" id="mCamZIn" title="Phóng to (+)">+</button>
+                <span class="zsep"></span>
+                <button type="button" id="mCamZReset" title="Đặt lại 1.0×">Reset</button>
+              </div>
+            </div>
+            <div class="minifoot"><span>người <b id="mcPer">0</b> · khuôn mặt <b id="mcFace">0</b></span><span><b id="mcFps">—</b> fps</span></div></div>
+          <div class="panel" id="ovEvents"><div class="ph">Sự kiện gần nhất <span class="sp"></span><span class="linkish" data-goto="diag">Log →</span></div>
+            <div class="events" id="events"></div></div>
+        </div>
+      </section>
+
+      <!-- ======== 2. CONTROL ======== -->
+      <section class="page hidden" id="pg-control">
+        <div class="page-head"><h1>Điều khiển & Bản đồ</h1><span class="sub">Nav2 · RegulatedPurePursuit · collision_monitor</span></div>
+        <div class="page-body ctl">
+          <div class="col">
+            <div class="panel" id="ctrlPanel">
+              <div class="ph">Điều khiển <span class="sp"></span><span class="meta" id="ctrlMeta">MANUAL · /cmd_vel_teleop</span></div>
+              <div class="pb scroll" style="flex:1">
+            <!-- MANUAL -->
+            <div id="manualBox">
+              <div class="dpad" id="dpad">
+                <button class="key k-up" data-k="up" aria-label="Tiến"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M5 12l7-7 7 7"/></svg><small>W / ↑</small></button>
+                <button class="key k-left" data-k="left" aria-label="Quay trái"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><small>A / ←</small></button>
+                <button class="key k-down" data-k="down" aria-label="Lùi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M19 12l-7 7-7-7"/></svg><small>S / ↓</small></button>
+                <button class="key k-right" data-k="right" aria-label="Quay phải"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg><small>D / →</small></button>
+              </div>
+              <div class="deadman" id="deadman"><span>DEADMAN · nhả phím → 0</span><span id="dmTxt">idle</span></div>
+              <div class="sec-t" style="margin-top:12px">Giới hạn tốc độ</div>
+              <div class="slider-row"><span class="dim">v_lin</span><input type="range" id="vmax" min="0.05" max="0.30" step="0.01" value="0.20"><span class="mono" id="vmaxTxt">0.20 m/s</span></div>
+              <div class="slider-row"><span class="dim">w_ang</span><input type="range" id="wmax" min="0.15" max="0.60" step="0.05" value="0.50"><span class="mono" id="wmaxTxt">0.50 rad/s</span></div>
+              <div class="sec-t">Vận tốc thực tế <span class="mono dim3" style="font-weight:400;letter-spacing:0;text-transform:none">│ vạch trắng = lệnh</span></div>
+              <div class="gauge"><div class="gl"><span>v (m/s)</span><span class="mono" id="gvTxt">0.00</span></div><div class="gtrack"><div class="gfill" id="gvFill"></div><div class="gcmd" id="gvCmd"></div></div></div>
+              <div class="gauge"><div class="gl"><span>ω (rad/s)</span><span class="mono" id="gwTxt">0.00</span></div><div class="gtrack"><div class="gfill" id="gwFill"></div><div class="gcmd" id="gwCmd"></div></div></div>
+              <div class="wheels">
+                <div class="wheel">Bánh trái (M1)<b id="wL">0 mm/s</b></div>
+                <div class="wheel">Bánh phải (M2)<b id="wR">0 mm/s</b></div>
+              </div>
+            </div>
+            <!-- AUTO -->
+            <div id="autoBox" class="hidden">
+              <div class="sec-t">Teachpoints <span class="mono dim3" style="font-weight:400;letter-spacing:0;text-transform:none">lab_square_waypoints.yaml</span></div>
+              <div class="goal-list" id="goalList"></div>
+              <div class="dim3" style="font-size:13px;margin-top:5px">Hoặc kéo chuột trên bản đồ để đặt <span class="mono">2D Goal Pose</span>. Chọn đích khác khi đang chạy = preempt.</div>
+              <div class="sec-t">Tiến trình Nav2</div>
+              <div class="navstate"><span class="st" id="navSt">IDLE</span><span class="mono dim" id="navGoal">—</span></div>
+              <div class="prog"><i id="navProg"></i></div>
+              <dl class="kv">
+                <dt>Còn lại</dt><dd id="nRem">—</dd>
+                <dt>Đã đi</dt><dd id="nTrav">—</dd>
+                <dt>Thời gian / ETA</dt><dd id="nTime">—</dd>
+                <dt>Recoveries / StopCircle</dt><dd id="nRec">0 / 0</dd>
+                <dt>Controller</dt><dd>RPP · 20 Hz</dd>
+              </dl>
+              <div class="btnrow">
+                <button class="btn danger needs-op" id="cancelBtn">CANCEL</button>
+                <button class="btn primary needs-op hidden" id="resumeBtn">RESUME</button>
+              </div>
+              <div class="sec-t">Lưu teachpoint tại vị trí hiện tại</div>
+              <div style="display:flex;gap:6px"><input class="inp mono" id="tpName" placeholder="diem_3" style="flex:1"><button class="btn needs-op" id="tpSave">Lưu</button></div>
+              <div class="sec-t">Kết quả gần đây</div>
+              <table class="mini"><thead><tr><th>Đích</th><th>Kết quả</th><th class="r">t (s)</th><th class="r">sai số</th></tr></thead><tbody id="navHist"><tr><td colspan="4" class="dim3">chưa có</td></tr></tbody></table>
+            </div>
+          
+              </div>
+            </div>
+          </div>
+          <div class="col">
+        <div class="panel" id="mapPanel">
+          <div class="ph">Bản đồ · /map <span class="meta">lab_square_map 2.5 cm</span><span class="sp"></span>
+            <label class="chk"><input type="checkbox" data-layer="scan" checked>LiDAR /scan2</label>
+            <label class="chk"><input type="checkbox" data-layer="cost" checked>Costmap</label>
+            <label class="chk"><input type="checkbox" data-layer="path" checked>Path</label>
+            <label class="chk"><input type="checkbox" data-layer="trail" checked>Vệt</label>
+            
+          </div>
+          <div class="mapwrap">
+            <canvas id="map"></canvas>
+            <div class="maphint" id="mapHint">MANUAL · lái bằng WASD / mũi tên · cuộn để zoom</div>
+            <div class="cm-alert hidden" id="cmAlert">collision_monitor: STOP</div>
+            <div class="zctl" id="mapZctl" title="Cuộn chuột để zoom · Kéo để di chuyển bản đồ">
+              <button type="button" id="mapZOut" title="Thu nhỏ (−)">−</button>
+              <span class="zval" id="mapZVal" title="Bấm để về 100%">100%</span>
+              <button type="button" id="mapZIn" title="Phóng to (+)">+</button>
+              <span class="zsep"></span>
+              <button type="button" id="mapZFit" title="Vừa khung">Fit</button>
+              <button type="button" id="mapFollow" title="Tự bám theo robot">Bám robot</button>
+            </div>
+          </div>
+          <div class="mapfoot">
+            <span>pose <b id="fPose">0.000, 0.000, 0.0°</b></span>
+            <span>AMCL σ <b id="fCov">0.03 m</b></span>
+            <span>min range <b id="fMin">-- m</b></span>
+            <span>cursor <b id="fCur">—</b></span>
+          </div>
+        </div>
+        <div class="charts">
+          <div class="panel"><div class="ph">Vận tốc tuyến tính <span class="sp"></span><span class="legend"><span><i class="sw" style="background:var(--iuh-blue)"></i>lệnh</span><span><i class="sw" style="background:var(--s2)"></i>đo</span></span></div><div class="chart"><canvas id="chV"></canvas></div></div>
+          <div class="panel"><div class="ph">Điện áp pin <span class="meta">V</span><span class="sp"></span><span class="meta" id="chBTxt"></span></div><div class="chart"><canvas id="chB"></canvas></div></div>
+          <div class="panel"><div class="ph">Khoảng trống phía trước <span class="meta">m · ±30°</span><span class="sp"></span><span class="meta" id="chFTxt"></span></div><div class="chart"><canvas id="chF"></canvas></div></div>
+        </div>
+      
+          </div>
+        </div>
+      </section>
+
+      <!-- ======== 3. CAMERA & MEDIA ======== -->
+      <section class="page hidden" id="pg-camera">
+        <div class="page-head"><h1>Camera & Media</h1><span class="sub">Pi Camera IMX500 · Micro INMP441 · Loa ALSA</span></div>
+        <div class="page-body camp">
+          <div class="panel">
+            <div class="ph">Camera · IMX500 <span class="meta">emotion_detection · robot/vision/detections</span><span class="sp"></span><span class="meta" id="camMeta">-- fps</span><button class="btn sm" id="camExpand" title="Toàn màn hình (C)">Toàn màn hình</button></div>
+            <div class="camstage">
+              <canvas id="cam"></canvas>
+              <div class="zctl dark" id="camZctl" title="Cuộn chuột để zoom kỹ thuật số · Kéo để lia khi đang zoom">
+                <button type="button" id="camZOut" title="Thu nhỏ (−)">−</button>
+                <span class="zval" id="camZVal" title="Bấm để về 1.0×">1.0×</span>
+                <button type="button" id="camZIn" title="Phóng to (+)">+</button>
+                <span class="zsep"></span>
+                <button type="button" id="camZReset" title="Đặt lại 1.0×">Reset</button>
+              </div>
+            </div>
+            <div class="ovr" id="ovrBox" style="border-top:1px solid var(--line)">
+              <label class="chk"><input type="checkbox" data-ov="all" checked><b style="color:var(--text)">AI overlay</b></label>
+              <label class="chk"><input type="checkbox" data-ov="person" checked>Person</label>
+              <label class="chk"><input type="checkbox" data-ov="face" checked>Face</label>
+              <label class="chk"><input type="checkbox" data-ov="id" checked>Face ID</label>
+              <label class="chk"><input type="checkbox" data-ov="emo" checked>Cảm xúc</label>
+              <label class="chk"><input type="checkbox" data-ov="gaze" checked>Gaze</label>
+            </div>
+            <div class="caminfo">
+              <div><span>Độ phân giải</span><b>640×480</b></div>
+              <div><span>FPS</span><b id="ciFps">—</b></div>
+              <div><span>Người</span><b id="ciPer">0</b></div>
+              <div><span>Khuôn mặt</span><b id="ciFace">0</b></div>
+              <div><span>Detection age</span><b id="ciAge">—</b></div>
+            </div>
+            <div class="facewrap"><table class="mini"><thead><tr><th>ID</th><th>Danh tính (Face ID)</th><th>Cảm xúc</th><th class="r">Khoảng cách</th><th class="r">Góc</th></tr></thead><tbody id="faceBody"></tbody></table></div>
+          </div>
+          <div class="devcol">
+            <div class="panel"><div class="ph">Micro INMP441 <span class="sp"></span><span class="meta">robot/audio/input</span></div>
+              <div class="dev">
+                <div class="name"><span class="st ok" id="micSt">LISTENING</span></div>
+                <button class="tgl on" id="micT" aria-label="Bật/tắt micro"></button>
+                <div class="meter" id="micM"></div>
+                <div class="sub"><span id="micSub">VAD adaptive · floor −52 dBFS</span><span id="micDb">−∞ dB</span></div>
+                <div class="slider-row" style="grid-column:1/-1;grid-template-columns:92px 1fr 86px"><span class="dim">Ngưỡng VAD</span><input type="range" id="vadTh" class="needs-op" min="-50" max="-25" step="1" value="-38"><span class="mono" id="vadTxt">-38 dBFS</span></div>
+              </div></div>
+            <div class="panel"><div class="ph">Loa ALSA <span class="sp"></span><span class="meta">robot/audio/output</span></div>
+              <div class="dev">
+                <div class="name"><span class="st ok" id="spkSt">IDLE</span></div>
+                <button class="tgl on" id="spkT" aria-label="Bật/tắt loa"></button>
+                <div class="meter" id="spkM"></div>
+                <div class="slider-row" style="grid-column:1/-1;grid-template-columns:92px 1fr 56px"><span class="dim">Âm lượng</span><input type="range" id="vol" min="0" max="100" value="70"><span class="mono" id="volTxt">70%</span></div>
+                <div class="ttsrow"><input class="inp" id="ttsIn" value="Xin chào, tôi là robot ADAM."><button class="btn primary" id="ttsBtn">Phát thử</button></div>
+              </div></div>
+            <div class="panel"><div class="ph">Camera CSI <span class="sp"></span><span class="meta">Picamera2</span></div>
+              <div class="dev">
+                <div class="name"><span class="st ok" id="camSt">STREAMING</span></div>
+                <button class="tgl on" id="camT" aria-label="Bật/tắt camera stream"></button>
+                <div class="sub"><span>lores 640×480 · MJPEG :8090</span><span id="camKb">-- kB/f</span></div>
+                <div class="sub"><span>Tắt stream không dừng pipeline nhận diện</span><span></span></div>
+              </div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======== 4. DIAG ======== -->
+      <section class="page hidden" id="pg-diag">
+        <div class="page-head"><h1>Chẩn đoán & Log</h1><span class="sub">Ma trận sức khỏe · Quick actions · Live log</span></div>
+        <div class="page-body diag">
+
+      <div class="panel">
+        <div class="ph">Ma trận sức khỏe subsystem <span class="sp"></span><span class="sumline" id="healthSum"></span></div>
+        <div class="scroll" style="flex:1">
+          <table class="health"><thead><tr><th>Chỉ số</th><th style="text-align:right">Giá trị</th><th>Ngưỡng</th><th>Trạng thái</th><th>30 s</th></tr></thead><tbody id="healthBody"></tbody></table>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="ph">Quick debug actions <span class="sp"></span><span class="meta">mọi thao tác được ghi audit log</span></div>
+        <div class="pb scroll" style="flex:1">
+          <div class="actions">
+            <button class="act" data-act="ping"><b>Ping ESP32</b><span>PING → PONG qua adam_spine</span></button>
+            <button class="act needs-op" data-act="costmap"><b>Reset costmap</b><span>clear_entirely_*_costmap</span></button>
+            <button class="act" data-act="tts"><b>Test TTS</b><span>robot/audio/output → ack</span></button>
+            <button class="act needs-op" data-act="mqtt"><b>Reconnect MQTT</b><span>paho reconnect + resubscribe</span></button>
+            <button class="act needs-op" data-act="imu"><b>Hiệu chỉnh IMU</b><span>MPU6050 gyro bias (đứng yên 2 s)</span></button>
+            <button class="act" data-act="bundle"><b>Export diagnostic bundle</b><span>.json: health + logs + AI turns</span></button>
+          </div>
+          <div class="act-out" id="actOut">Chọn một thao tác…</div>
+        </div>
+      </div>
+      <div class="panel" id="logPanel">
+        <div class="ph">Live log console <span class="sp"></span><span class="meta" id="logCount">0 dòng</span></div>
+        <div class="logbar">
+          <div class="seg" id="srcSeg"></div>
+          <label class="chk"><input type="checkbox" data-lv="INFO" checked>INFO</label>
+          <label class="chk"><input type="checkbox" data-lv="WARN" checked>WARN</label>
+          <label class="chk"><input type="checkbox" data-lv="ERR" checked>ERR</label>
+          <input class="inp mono" id="logQ" placeholder="tìm kiếm… (regex /…/)">
+          <span class="paused-note hidden" id="pausedNote"></span>
+          <span class="sp"></span>
+          <button class="btn sm" id="logPause">Tạm dừng</button>
+          <button class="btn sm" id="logClear">Xóa view</button>
+          <button class="btn sm" id="logDl">Tải .log</button>
+        </div>
+        <div class="loglist" id="logList"></div>
+      </div>
+    
+        </div>
+      </section>
+
+      <!-- ======== 5. AI ======== -->
+      <section class="page hidden" id="pg-ai">
+        <div class="page-head"><h1>AI Hội thoại</h1><span class="sub">STT → EntityResolver / RAG → LLMRouter → TTS</span><span class="r"><span class="linkish" data-goto="cost">Chi phí DeepSeek →</span></span></div>
+        <div class="page-body ai">
+      <div class="tiles" id="aiTiles"></div>
+      <div class="panel" id="aiTurns">
+        <div class="ph">Lượt hội thoại <span class="sp"></span>
+          <span class="legend"><span><i class="sw" style="background:var(--s1)"></i>STT</span><span><i class="sw" style="background:var(--s2)"></i>RAG</span><span><i class="sw" style="background:var(--s3)"></i>LLM</span><span><i class="sw" style="background:var(--s4)"></i>TTS (first audio)</span></span>
+        </div>
+        <div class="injbar"><input class="inp" id="injIn" placeholder="Giả lập câu nói (text inject)… vd: So sánh ngành Điện tử và Tự động hóa"><button class="btn" id="injBtn">Gửi</button></div>
+        <div class="scroll" style="flex:1">
+          <table class="turns"><thead><tr><th>Giờ</th><th>Câu nói (STT)</th><th>Intent</th><th>RAG</th><th>LLM</th><th>Token / Chi phí</th><th style="text-align:right">Tổng</th><th><div class="wf-axis"><span>0</span><span>1s</span><span>2s</span><span>3s</span><span>4s</span><span>5s</span></div></th></tr></thead><tbody id="turnBody"></tbody></table>
+        </div>
+      </div>
+      <div class="panel" id="aiDetail">
+        <div class="ph">Chi tiết lượt <span class="sp"></span><span class="meta" id="detId">—</span></div>
+        <div class="pb scroll detail" id="detail" style="flex:1"><span class="dim3">Chọn một lượt để xem.</span></div>
+      </div>
+        </div>
+      </section>
+
+      <!-- ======== 6. COST ======== -->
+      <section class="page flow hidden" id="pg-cost">
+        <div class="page-head"><h1>Chi phí API DeepSeek</h1><span class="sub" id="costModel">deepseek-flash · USD · đơn giá tham chiếu</span>
+          <span class="r"><button class="btn" id="csvBtn">Xuất báo cáo .csv</button><button class="btn danger needs-op" id="resetDayBtn">Reset bộ đếm ngày</button></span></div>
+        <div class="page-body costp" style="display:flex;flex-direction:column;gap:12px">
+          <div class="kp4">
+            <div class="bigk"><div class="l">Số dư tài khoản <button class="btn sm" id="balBtn" title="Đồng bộ GET /user/balance">↻ Làm mới</button></div><div class="n" id="cBal">$—</div><div class="d" id="cBalT">/user/balance</div></div>
+            <div class="bigk"><div class="l">Chi tiêu hôm nay</div><div class="n" id="cToday">$—</div><div class="d" id="cTodayV">—</div></div>
+            <div class="bigk"><div class="l">Chi tiêu tháng này</div><div class="n" id="cMonth">$—</div><div class="d" id="cMonthV">—</div></div>
+            <div class="bigk"><div class="l">Tiết kiệm nhờ Qwen local</div><div class="n" id="cSave">$—</div><div class="d" id="cSaveV">—</div></div>
+          </div>
+          <div class="cg2">
+            <div class="panel"><div class="ph">Ngân sách & định tuyến <span class="sp"></span><span class="meta">DAILY_BUDGET_USD · LLM_ROUTING_MODE</span></div>
+              <div class="pb">
+                <div class="budget-row"><span class="st" id="cBudSt">—</span><span class="grow"></span><label class="dim" for="capIn">Hạn mức $</label><input class="inp mono cap-inp needs-op" id="capIn" type="number" min="0.005" max="50" step="0.005" value="0.045"><span class="dim">/ ngày</span></div>
+                <div class="bbar"><i id="cBudFill"></i><span class="tick" style="left:70%" title="ngưỡng cảnh báo 70%"></span></div>
+                <div class="btxt" id="cBudTxt">—</div>
+                <div class="sec-t" style="margin-top:16px">Chế độ định tuyến LLM</div>
+                <div class="seg" id="llmSeg"><button data-llm="local_first" class="needs-op on">local_first</button><button data-llm="local_only" class="needs-op">local_only</button><button data-llm="cloud_first" class="needs-op">cloud_first</button></div>
+                <div class="optrow"><span class="t">Tự chuyển <span class="mono">local_only</span> khi chạm hạn mức</span><button class="tgl onoff on needs-op" id="guardT" aria-label="Bật/tắt bảo vệ ngân sách"></button></div>
+                <div class="lock-note hidden" id="lockNote"></div>
+              </div></div>
+            <div class="panel"><div class="ph">Phân rã token hôm nay <span class="sp"></span><span class="meta">usage từ response DeepSeek</span></div>
+              <div class="pb">
+                <table class="tok"><thead><tr><th>Loại</th><th>Token</th><th>$ / 1M</th><th>Chi phí</th></tr></thead><tbody id="tokBody"></tbody></table>
+                <div class="btxt" id="saveTxt" style="margin-top:10px"></div>
+                <div class="foot dim3" style="font-size:12.5px;margin-top:10px;line-height:1.5">Đơn giá là <b>giá tham chiếu</b> cấu hình trong demo — đối chiếu bảng giá DeepSeek hiện hành trước khi đưa vào báo cáo. Số dư hiển thị là ước tính sau lượt cuối; giá trị chính thức lấy từ <span class="mono">GET /user/balance</span>.</div>
+              </div></div>
+          </div>
+          <div class="cg2">
+            <div class="panel"><div class="ph">Chi phí 7 ngày gần nhất <span class="sp"></span><span class="meta">USD · đường đỏ = hạn mức ngày</span></div>
+              <div class="pb"><div class="cbars" id="cBars"></div><div class="cdays" id="cDays"></div></div></div>
+            <div class="panel"><div class="ph">Lịch sử lượt gọi có tính phí <span class="sp"></span><span class="meta" id="ledgerCount">—</span></div>
+              <div class="ledgerwrap"><table class="ledger"><thead><tr><th>Giờ</th><th class="r">Lượt</th><th>Lý do định tuyến</th><th class="r">Hit</th><th class="r">Miss</th><th class="r">Out</th><th class="r">Chi phí</th></tr></thead><tbody id="ledgerBody"></tbody></table></div></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="statusbar" id="statusbar"></footer>
+</div>
+
+<div class="modal hidden" id="camModal">
+  <div class="box">
+    <div class="ph">Camera · IMX500 · xem trực tiếp <span class="sp"></span><span class="meta" id="camMeta2"></span>
+      <button class="btn sm" id="snapBtn">Chụp PNG</button><button class="btn sm" id="camClose">Đóng (Esc)</button></div>
+    <div class="camwrap"><canvas id="camBig"></canvas></div>
+    <div class="ovr" id="ovrBox2"></div>
+  </div>
+</div>
+
+<div class="help hidden" id="help">
+  <div class="ph" style="padding:0;border:0;height:24px">Phím tắt</div>
+  <table>
+    <tr><td>Lái tay (giữ phím)</td><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / mũi tên</td></tr>
+    <tr><td>E-STOP</td><td><kbd>Space</kbd></td></tr>
+    <tr><td>Đổi MANUAL / AUTO</td><td><kbd>M</kbd></td></tr>
+    <tr><td>Chuyển trang</td><td><kbd>1</kbd> … <kbd>6</kbd></td></tr>
+    <tr><td>Camera toàn màn hình</td><td><kbd>C</kbd></td></tr>
+    <tr><td>Đóng hộp thoại</td><td><kbd>Esc</kbd></td></tr>
+  </table>
+  <div class="dim3" style="font-size:13px;margin-top:8px">Khi con trỏ đang ở ô nhập liệu, phím tắt bị vô hiệu (Space gõ dấu cách) — dùng nút E-STOP trên header.</div>
+</div>
+<div class="toasts" id="toasts"></div>
+<div id="tip" class="hidden"></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

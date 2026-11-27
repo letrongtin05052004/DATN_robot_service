@@ -1,0 +1,15 @@
+[Unit]
+Description=ADAM Raspberry Pi 5 Health MQTT Publisher (CDT14 Dashboard)
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/bin/pi_health_publisher.py --host 127.0.0.1 --port 1883 --interval 2.0
+Restart=always
+RestartSec=3
+DynamicUser=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
