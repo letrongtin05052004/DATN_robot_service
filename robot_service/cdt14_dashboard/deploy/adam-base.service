@@ -1,0 +1,19 @@
+[Unit]
+Description=ADAM Base Layer (robot_state_publisher + adam_spine_bridge)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tinle
+Group=tinle
+EnvironmentFile=-/home/tinle/DATN/robot_service/cdt14_dashboard/var/service.env
+ExecStart=/usr/bin/env bash -c 'source /opt/ros/jazzy/setup.bash && source /home/tinle/DATN/robot_service/ROS2/install/setup.bash && exec ros2 launch adam_bringup real_lidar.launch.py spine_host:="${CDT14_SPINE_HOST:-100.76.109.87}" rviz:=false'
+Restart=on-failure
+RestartSec=3
+KillMode=control-group
+KillSignal=SIGINT
+TimeoutStopSec=8
+
+[Install]
+WantedBy=multi-user.target

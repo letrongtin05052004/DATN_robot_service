@@ -23,6 +23,64 @@ def quat_to_yaw(qz: float, qw: float) -> float:
     return math.atan2(2.0 * qw * qz, 1.0 - 2.0 * qz * qz)
 
 
+def compose_2d_tf(
+    a: tuple[float, float, float],
+    b: tuple[float, float, float],
+) -> tuple[float, float, float]:
+    """Compose two 2D transforms a ∘ b (e.g. map->odom ∘ odom->base_footprint)."""
+    ax, ay, ayaw = float(a[0]), float(a[1]), float(a[2])
+    bx, by, byaw = float(b[0]), float(b[1]), float(b[2])
+    c, s = math.cos(ayaw), math.sin(ayaw)
+    x = ax + bx * c - by * s
+    y = ay + bx * s + by * c
+    yaw = math.atan2(math.sin(ayaw + byaw), math.cos(ayaw + byaw))
+    return (x, y, yaw)
+
+
+def evaluate_manual_obstacle_guard(
+    r_cm: list[int],
+    vx: float,
+    *,
+    lidar_x: float = 0.165,
+    lidar_y: float = 0.020,
+    stop_radius_m: float = 0.35,
+    slow_radius_m: float = 0.60,
+) -> tuple[float, str]:
+    """B5: 360-deg base_footprint obstacle guard for MANUAL direct /cmd_vel.
+
+    Projects all 180 LaserScan rays into base_footprint (accounting for LiDAR offset),
+    then checks the half-plane of travel (bx >= 0 for vx > 0, bx <= 0 for vx < 0).
+    Stops translation inside stop_radius_m (0.35m >= StopCircle 0.33m) and scales
+    down speed inside slow_radius_m (0.60m).
+    """
+    if abs(vx) < 1e-6 or not r_cm:
+        return (float(vx), "none")
+
+    n = len(r_cm)
+    bin_w = (2.0 * math.pi) / float(n)
+    min_d = 99.0
+    forward = vx > 0.0
+    for idx, cm in enumerate(r_cm):
+        if cm <= 0:
+            continue
+        r_m = float(cm) / 100.0
+        ang = -math.pi + (idx + 0.5) * bin_w
+        bx = lidar_x + r_m * math.cos(ang)
+        by = lidar_y + r_m * math.sin(ang)
+        if (forward and bx >= 0.0) or ((not forward) and bx <= 0.0):
+            d = math.hypot(bx, by)
+            if d < min_d:
+                min_d = d
+
+    if min_d < stop_radius_m:
+        return (0.0, "stop")
+    if min_d < slow_radius_m:
+        span = max(0.05, slow_radius_m - stop_radius_m)
+        scale = max(0.25, min(1.0, (min_d - stop_radius_m) / span))
+        return (float(vx) * scale, "slowdown")
+    return (float(vx), "none")
+
+
 def downsample_laserscan_180(
     ranges: list[float],
     angle_min: float,
@@ -178,7 +236,15 @@ class RosBridge:
         self._odom_times: list[float] = []
         self._telem_times: list[float] = []
         self._odom_vel: tuple[float, float] = (0.0, 0.0)
+        self._odom_epoch: int = 1
+        self._last_odom_xy: tuple[float, float] | None = None
+        self._last_telem_mono: float = 0.0
+        self._bridge_was_seen: bool = False
+        self._bridge_missing: bool = False
         self._amcl_cov: list[float] = [0.0, 0.0]
+        self._amcl_seen: bool = False
+        self._tf_map_odom: tuple[float, float, float] | None = None
+        self._tf_odom_base: tuple[float, float, float] | None = None
 
         # Live ROS 2 handles (populated only inside _run when read_only=False)
         self._node: Any = None
@@ -189,6 +255,9 @@ class RosBridge:
         self._estop_cli: Any = None
         self._reset_estop_cli: Any = None
         self._cancel_final_cli: Any = None
+        self._lm_is_active_cli: Any = None
+        self._cancel_all_goals_cli: Any = None
+        self._nomotion_cli: Any = None
         self._clear_global_cli: Any = None
         self._clear_local_cli: Any = None
         self._nav_cli: Any = None
@@ -220,6 +289,117 @@ class RosBridge:
         with self._lock:
             cov = list(self._amcl_cov)
         return px, py, pyaw, src, cov
+
+    def get_map_to_odom_tf(self) -> tuple[float, float, float] | None:
+        """B1: Return latest map->odom 2D transform (x, y, yaw) or None."""
+        with self._lock:
+            return self._tf_map_odom
+
+    def get_odom_epoch(self) -> int:
+        """X2: Monotonic odom session counter; increments on bridge restart, telemetry >2s gap, or >0.2m odom jump."""
+        with self._lock:
+            return self._odom_epoch
+
+    def get_odom_to_base_tf(self) -> tuple[float, float, float] | None:
+        """B1: Return latest odom->base_footprint 2D transform (x, y, yaw) or None."""
+        with self._lock:
+            return self._tf_odom_base
+
+    def is_node_ready(self) -> bool:
+        """R2: Return True once rclpy Node is initialized and spinning."""
+        return self._node is not None
+
+    def is_amcl_localized(self, max_cov_var: float = 0.05) -> bool:
+        """B1/R1: Return True iff AMCL is fresh and per-axis variance max(cov_xx, cov_yy) <= max_cov_var (0.05 m^2)."""
+        with self._lock:
+            seen = self._amcl_seen
+            cov = list(self._amcl_cov)
+        if not seen or self.state.is_stale("amcl"):
+            return False
+        return max(abs(float(cov[0])), abs(float(cov[1]))) <= max_cov_var
+
+    def request_nomotion_update_sync(self) -> bool:
+        """R1: Trigger AMCL /request_nomotion_update so AMCL converges in place while stationary."""
+        if self.read_only or self._nomotion_cli is None:
+            return False
+        try:
+            if not self._nomotion_cli.service_is_ready():
+                return False
+            from std_srvs.srv import Empty
+
+            fut = self._nomotion_cli.call_async(Empty.Request())
+            deadline = time.monotonic() + 0.5
+            while not fut.done() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            return fut.done()
+        except Exception:
+            return False
+
+    def has_any_nav2_nodes(self) -> bool:
+        """B2: Return True if any core Nav2 node is still present in the ROS 2 graph."""
+        node = self._node
+        if node is None:
+            return False
+        nav2_names = {
+            "bt_navigator",
+            "controller_server",
+            "planner_server",
+            "collision_monitor",
+            "amcl",
+            "map_server",
+        }
+        try:
+            names = {n for n, _ns in node.get_node_names_and_namespaces()}
+            return bool(names & nav2_names)
+        except Exception:
+            return False
+
+    def is_nav2_lifecycle_active(self) -> bool:
+        """B4: True iff /lifecycle_manager_navigation/is_active returns True AND navigate_to_pose ready."""
+        if self.read_only or self._lm_is_active_cli is None or self._nav_cli is None:
+            return False
+        try:
+            if not self._nav_cli.server_is_ready():
+                return False
+            if not self._lm_is_active_cli.service_is_ready():
+                return False
+            from std_srvs.srv import Trigger
+
+            fut = self._lm_is_active_cli.call_async(Trigger.Request())
+            deadline = time.monotonic() + 0.5
+            while not fut.done() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            if not fut.done():
+                return False
+            res = fut.result()
+            return bool(res and getattr(res, "success", False))
+        except Exception:
+            return False
+
+    def cancel_all_nav2_goals_sync(self) -> bool:
+        """B2: Cancel ALL active NavigateToPose goals (UUID 0) — safe across Gateway restarts."""
+        self.cancel_nav2_goal()
+        if self.read_only or self._cancel_all_goals_cli is None:
+            return False
+        try:
+            if not self._cancel_all_goals_cli.service_is_ready():
+                return False
+            from action_msgs.srv import CancelGoal
+
+            req = CancelGoal.Request()
+            req.goal_info.goal_id.uuid = [0] * 16
+            fut = self._cancel_all_goals_cli.call_async(req)
+            deadline = time.monotonic() + 1.0
+            while not fut.done() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            if not fut.done():
+                return False
+            res = fut.result()
+            # CancelGoal.Response.ERROR_NONE == 0, ERROR_UNKNOWN_GOAL_ID == 2 (no active goal)
+            rc = getattr(res, "return_code", 0)
+            return int(rc) in (0, 2)
+        except Exception:
+            return False
 
     def has_node(self, node_name: str) -> bool:
         """Return True if a ROS 2 node with `node_name` is currently discovered in the graph."""
@@ -269,9 +449,9 @@ class RosBridge:
             msg.pose.pose.orientation.z = math.sin(float(yaw) * 0.5)
             msg.pose.pose.orientation.w = math.cos(float(yaw) * 0.5)
             cov = [0.0] * 36
-            cov[0] = 0.08
-            cov[7] = 0.08
-            cov[35] = 0.06
+            cov[0] = 0.01
+            cov[7] = 0.01
+            cov[35] = 0.02
             msg.pose.covariance = cov
             self._pub_initialpose.publish(msg)
             return True
@@ -290,14 +470,17 @@ class RosBridge:
             out_wz = float(wz)
             use_smoothed = self._pub_cmd is not None and self.has_cmd_vel_subscriber()
             if not use_smoothed and self._pub_cmd_direct is not None:
-                # In MANUAL with Nav2/collision_monitor stopped: guard forward motion using LiDAR front_min_m
-                if out_vx > 0.0:
-                    front_min = self.state.scan.get("front_min_m")
-                    if front_min is not None and float(front_min) < 0.35:
+                # B5: In MANUAL with Nav2/collision_monitor stopped: enforce scan age <= 0.3s
+                # and 360-deg base_footprint obstacle stop (0.35m) + slowdown (0.60m)
+                if abs(out_vx) > 1e-6:
+                    scan_age = self.state.source_age_s("scan")
+                    if scan_age is None or scan_age > 0.30:
                         out_vx = 0.0
                         self.state.update_section("collision", {"state": "stop"})
                     else:
-                        self.state.update_section("collision", {"state": "none"})
+                        r_cm = list(self.state.scan.get("r_cm") or [])
+                        out_vx, col_state = evaluate_manual_obstacle_guard(r_cm, out_vx)
+                        self.state.update_section("collision", {"state": col_state})
                 pub = self._pub_cmd_direct
             else:
                 pub = self._pub_cmd
@@ -563,6 +746,21 @@ class RosBridge:
                     bridge._estop_cli = self.create_client(Trigger, "/adam/estop")
                     bridge._reset_estop_cli = self.create_client(Trigger, "/adam/reset_estop")
                     bridge._cancel_final_cli = self.create_client(Trigger, "/adam/cancel_final")
+                    bridge._lm_is_active_cli = self.create_client(Trigger, "/lifecycle_manager_navigation/is_active")
+                    try:
+                        from std_srvs.srv import Empty
+
+                        bridge._nomotion_cli = self.create_client(Empty, "/request_nomotion_update")
+                    except Exception:
+                        pass
+                    try:
+                        from action_msgs.srv import CancelGoal
+
+                        bridge._cancel_all_goals_cli = self.create_client(
+                            CancelGoal, "/navigate_to_pose/_action/cancel_goal"
+                        )
+                    except Exception:
+                        pass
                     try:
                         from nav2_msgs.action import NavigateToPose
                         from nav2_msgs.srv import ClearEntireCostmap
@@ -603,7 +801,13 @@ class RosBridge:
                 now = time.monotonic()
                 vx = float(msg.twist.twist.linear.x)
                 wz = float(msg.twist.twist.angular.z)
+                ox = float(msg.pose.pose.position.x)
+                oy = float(msg.pose.pose.position.y)
                 with bridge._lock:
+                    if bridge._last_odom_xy is not None:
+                        if math.hypot(ox - bridge._last_odom_xy[0], oy - bridge._last_odom_xy[1]) > 0.20:
+                            bridge._odom_epoch += 1
+                    bridge._last_odom_xy = (ox, oy)
                     bridge._odom_vel = (vx, wz)
                 bridge.state.mark_rx("odom")
                 bridge.state.update_section("vel", {"v_meas": vx, "w_meas": wz})
@@ -620,6 +824,7 @@ class RosBridge:
                 if len(cov) >= 8:
                     with bridge._lock:
                         bridge._amcl_cov = [float(cov[0]), float(cov[7])]
+                        bridge._amcl_seen = True
                     cov_xy = math.sqrt(max(0.0, float(cov[0]) + float(cov[7])))
                     bridge.state.update_section("pose", {"cov_xy": round(cov_xy, 4)})
 
@@ -637,6 +842,10 @@ class RosBridge:
             def _on_telemetry(self, msg: String) -> None:
                 if parse_adam_telemetry_json(msg.data, bridge.state):
                     now = time.monotonic()
+                    with bridge._lock:
+                        if bridge._last_telem_mono > 0.0 and (now - bridge._last_telem_mono) > 2.0:
+                            bridge._odom_epoch += 1
+                        bridge._last_telem_mono = now
                     bridge._telem_times.append(now)
                     cutoff = now - 1.0
                     while bridge._telem_times and bridge._telem_times[0] < cutoff:
@@ -679,6 +888,40 @@ class RosBridge:
                         "yaw": quat_to_yaw(float(r.z), float(r.w)),
                         "src": "tf",
                     })
+                except Exception:
+                    pass
+                try:
+                    tf_mo = self.tf_buffer.lookup_transform("map", "odom", rclpy.time.Time())
+                    with bridge._lock:
+                        bridge._tf_map_odom = (
+                            float(tf_mo.transform.translation.x),
+                            float(tf_mo.transform.translation.y),
+                            quat_to_yaw(float(tf_mo.transform.rotation.z), float(tf_mo.transform.rotation.w)),
+                        )
+                except Exception:
+                    pass
+                try:
+                    tf_ob = self.tf_buffer.lookup_transform("odom", "base_footprint", rclpy.time.Time())
+                    with bridge._lock:
+                        bridge._tf_odom_base = (
+                            float(tf_ob.transform.translation.x),
+                            float(tf_ob.transform.translation.y),
+                            quat_to_yaw(float(tf_ob.transform.rotation.z), float(tf_ob.transform.rotation.w)),
+                        )
+                except Exception:
+                    pass
+                # X2: Increment odom_epoch if adam_spine_bridge disappears and reappears
+                try:
+                    names = {n for n, _ns in self.get_node_names_and_namespaces()}
+                    present = "adam_spine_bridge" in names
+                    with bridge._lock:
+                        if present:
+                            if bridge._bridge_was_seen and bridge._bridge_missing:
+                                bridge._odom_epoch += 1
+                            bridge._bridge_was_seen = True
+                            bridge._bridge_missing = False
+                        elif bridge._bridge_was_seen:
+                            bridge._bridge_missing = True
                 except Exception:
                     pass
 

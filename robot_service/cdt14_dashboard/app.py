@@ -113,6 +113,10 @@ class ConfirmBody(BaseModel):
     confirm: bool = False
 
 
+class ConfirmPoseBody(BaseModel):
+    pose: list[float] | None = None
+
+
 def _err(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={"ok": False, "error": {"code": code, "message": message}})
 
@@ -205,6 +209,7 @@ def create_app(
             var_dir=cfg.var_dir,
             spine_host=cfg.spine_host,
             map_yaml=cfg.nav_map_path,
+            systemd_unit=cfg.nav_systemd_unit,
             enabled=cfg.auto_manage_nav,
             ros_bridge=ros_bridge,
             on_log=push_log,
@@ -339,6 +344,8 @@ def create_app(
                         await hub.broadcast_event("lease_changed", lease.snapshot())
                     if tick % 50 == 0:
                         backup_8899_cached["running"] = await asyncio.to_thread(lease.is_backup_running, True)
+                    if tick % 864000 == 0:
+                        await asyncio.to_thread(audit.prune_old_files)
                     # Spec §4.4: AUTO_CANCEL_ON_OPERATOR_LOSS_S (both mock & P3 live)
                     nav_active = state.nav["state"] in ("PLANNING", "NAVIGATING", "FINAL_PI5", "REFINE_PI5")
                     if (not is_read_only) and cfg.auto_cancel_on_operator_loss_s > 0 and safety.mode == "AUTO" and nav_active and lease.current is None:
@@ -367,6 +374,11 @@ def create_app(
             ros_bridge.start()
         if mqtt_ro is not None:
             mqtt_ro.start()
+        if nav_manager is not None and nav_manager.enabled:
+            if hasattr(nav_manager, "start_recovery"):
+                nav_manager.start_recovery(safety, cancel_final_cb)
+            else:
+                await nav_manager.recover_on_startup(safety, cancel_final_cb)
         t_wd = asyncio.create_task(watchdog_loop())
         t_tel = asyncio.create_task(telemetry_loop())
         t_ai = asyncio.create_task(ai_poll_loop()) if ai_poller is not None else None
@@ -529,6 +541,8 @@ def create_app(
         _check_csrf(request)
         sess = _require_op(request, need_lease=True)
         _require_control_writable()
+        if nav_manager is not None and nav_manager.enabled and nav_manager.is_transitioning():
+            return _err(409, "NAV_STACK_TRANSITION", "Nav2 đang khởi động/tắt/khôi phục — chờ hoàn tất rồi đổi chế độ")
         new_mode = await safety.set_mode(body.mode, sess, _client_ip(request))
         nav_stack: dict[str, Any] | None = None
         if nav_manager is not None and nav_manager.enabled:
@@ -640,6 +654,12 @@ def create_app(
             return _err(409, "ESTOP_ACTIVE", "Không thể điều hướng khi E-STOP đang khóa")
         if safety.mode != "AUTO":
             return _err(409, "MODE_MISMATCH", "Chuyển sang chế độ AUTO trước khi gửi điểm đến")
+        if backend is None and nav_manager is not None and nav_manager.enabled:
+            ns = nav_manager.status()
+            if ns.get("state") != "active":
+                return _err(409, "NAV_STACK_NOT_READY", "Nav2 tự hành chưa ACTIVE — chờ khởi động xong")
+            if not nav_manager.is_localized():
+                return _err(409, "NOT_LOCALIZED", "AMCL chưa hội tụ (cov > 0.05) — đặt 2D Pose Estimate trước khi tự hành")
         try:
             if backend is not None:
                 res = await backend.goto(name=body.name, pose=body.pose)
@@ -669,6 +689,27 @@ def create_app(
             lease=lease.current.lease_id if lease.current else None,
         )
         return {"ok": True, **res}
+
+    @app.post("/api/nav/confirm_pose")
+    async def api_nav_confirm_pose(body: ConfirmPoseBody, request: Request):
+        _check_csrf(request)
+        sess = _require_op(request, need_lease=True)
+        _require_control_writable()
+        if body.pose is not None and len(body.pose) != 3:
+            return _err(400, "VALIDATION", "pose phải có đúng 3 phần tử [x, y, yaw]")
+        st = None
+        if nav_manager is not None:
+            st = await nav_manager.confirm_pose(body.pose)
+        audit.record(
+            user=sess.user,
+            role=sess.role,
+            ip=_client_ip(request),
+            action="nav.confirm_pose",
+            args={"pose": body.pose},
+            result="ok",
+            lease=lease.current.lease_id if lease.current else None,
+        )
+        return {"ok": True, "nav_stack": st}
 
     @app.post("/api/nav/cancel")
     async def api_nav_cancel(request: Request):
@@ -862,7 +903,7 @@ def create_app(
                 "nav_stack": nav_manager.status() if nav_manager is not None else None,
                 "cost": dict(state.cost),
                 "logs": logs_snap,
-                "recent_audit": audit.recent(100),
+                "recent_audit": audit.recent(100) if sess.role == "OPERATOR" else None,
                 "nav_history": list(hybrid_goto.history) if hybrid_goto is not None else [],
                 "ai_turns": None,
             }
@@ -1067,32 +1108,36 @@ def create_app(
                         seq = int(msg.get("seq", 0))
                     except (TypeError, ValueError):
                         continue
-                    # B2: P3 live safety guards — require collision_monitor + fresh esp32, odom, scan
+                    # B6 + B2: block teleop during Nav2 start/stop transitions & require fresh sensors
                     if backend is None and (abs(vx) > 1e-6 or abs(wz) > 1e-6):
                         block_code: str | None = None
                         block_msg = ""
-                        has_cm = ros_bridge is not None and ros_bridge.has_cmd_vel_subscriber()
-                        has_direct = (
-                            cfg.auto_manage_nav
-                            and ros_bridge is not None
-                            and getattr(ros_bridge, "has_direct_cmd_vel_subscriber", lambda: False)()
-                        )
-                        if not has_cm and not has_direct:
-                            block_code = "COLLISION_MONITOR_MISSING"
-                            block_msg = (
-                                "adam_spine_bridge / collision_monitor chưa sẵn sàng"
-                                if cfg.auto_manage_nav
-                                else "collision_monitor chưa sẵn sàng trên /cmd_vel_smoothed"
+                        if nav_manager is not None and nav_manager.is_transitioning():
+                            block_code = "NAV_STACK_TRANSITION"
+                            block_msg = "Nav2 đang bật/tắt — tạm khóa lái tay an toàn"
+                        else:
+                            has_cm = ros_bridge is not None and ros_bridge.has_cmd_vel_subscriber()
+                            has_direct = (
+                                cfg.auto_manage_nav
+                                and ros_bridge is not None
+                                and getattr(ros_bridge, "has_direct_cmd_vel_subscriber", lambda: False)()
                             )
-                        elif state.is_stale("esp32"):
-                            block_code = "ESP32_STALE"
-                            block_msg = "Mất tín hiệu ESP32 — khóa lái tay an toàn"
-                        elif state.is_stale("odom"):
-                            block_code = "ODOM_STALE"
-                            block_msg = "Mất tín hiệu /odom (> 0.5s) — khóa lái tay an toàn"
-                        elif state.is_stale("scan"):
-                            block_code = "SCAN_STALE"
-                            block_msg = "Mất tín hiệu LiDAR /scan_filtered (> 1.0s) — khóa lái tay an toàn"
+                            if not has_cm and not has_direct:
+                                block_code = "COLLISION_MONITOR_MISSING"
+                                block_msg = (
+                                    "adam_spine_bridge / collision_monitor chưa sẵn sàng"
+                                    if cfg.auto_manage_nav
+                                    else "collision_monitor chưa sẵn sàng trên /cmd_vel_smoothed"
+                                )
+                            elif state.is_stale("esp32"):
+                                block_code = "ESP32_STALE"
+                                block_msg = "Mất tín hiệu ESP32 — khóa lái tay an toàn"
+                            elif state.is_stale("odom"):
+                                block_code = "ODOM_STALE"
+                                block_msg = "Mất tín hiệu /odom (> 0.5s) — khóa lái tay an toàn"
+                            elif state.is_stale("scan"):
+                                block_code = "SCAN_STALE"
+                                block_msg = "Mất tín hiệu LiDAR /scan_filtered (> 1.0s) — khóa lái tay an toàn"
                         if block_code is not None:
                             safety.force_zero_tail(block_code.lower(), user=sess.user, role=sess.role, ip=ip)
                             if hub.should_send_lease_toast(sess.sid):

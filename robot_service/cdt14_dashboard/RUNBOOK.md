@@ -14,10 +14,13 @@
 | **Pi 5** | `adam-pi-health.service` | MQTT `robot/system/pi_health` | Tự khởi động (`systemd`) |
 | **Pi 5** | `adam-vision.service` | MJPEG `:8090`, MQTT `robot/vision/detections` | Tự khởi động (`systemd`) |
 | **Pi 5** | `audio-service.service` | MQTT `robot/audio/*` (Mic INMP441 + Loa MAX98357A) | Tự khởi động (`systemd`) |
+| **Laptop** | `adam-base.service` | `real_lidar.launch.py` (`adam_spine_bridge` + URDF) | Luôn chạy (`systemd`) |
+| **Laptop** | `adam-nav2.service` | `real_navigation.launch.py` (`launch_bridge:=false`) | **Tự bật khi `AUTO`, tự tắt khi `MANUAL`** |
 | **Laptop** | `cdt14-dashboard.service` | HTTP/WS `:8080` (FastAPI, 1 worker) | `systemd` (`deploy/install_service.sh`) |
 | **Laptop** | AI ADAM (`start_backend.sh`) | HTTP `:8008`, Tablet WS `:8765` | Chạy nền cùng `CDT14_INTERNAL_TOKEN` |
-| **Laptop** | Nav2 (`real_navigation.launch.py`) | ROS 2 Jazzy | **Tự bật khi gạt `AUTO`, tự tắt khi gạt `MANUAL`** |
 | **Tablet** | App **ADAM Face** | WS `ws://<Laptop-IP>:8765` | Kết nối tự động cùng mạng |
+
+> **Lưu ý debug:** Khi ở `AUTO`, `real_navigation.launch.py` cũng chạy thêm 1 instance `robot_state_publisher` giống hệt `adam-base.service` (cùng URDF/TF tĩnh, không sai TF, chỉ trùng tên node trong `ros2 node list`). Tất cả 3 unit dùng chung `ROS_DOMAIN_ID` (mặc định `0` trong `var/service.env` — mọi terminal debug `ros2 node list` / RViz phải export cùng `ROS_DOMAIN_ID`) và IP LAN Pi 5. `service.env.example` mặc định bind `127.0.0.1` (chỉ trình duyệt trên Laptop truy cập; nếu cần mở từ máy khác trong LAN thì thêm IP LAN vào `CDT14_HOST` và `CDT14_ALLOWED_HOSTS`).
 
 ---
 
@@ -59,7 +62,7 @@ ssh pi5@100.76.109.87 "systemctl is-active adam-spine mosquitto adam-pi-health a
 
 - **`MANUAL`:** Toàn bộ stack tự hành Nav2 + `adam_nav_bridge` bị **tắt sạch** để giải phóng CPU/RAM. Lái tay WASD/Joystick vẫn hoạt động qua `adam_spine_bridge` kèm khóa an toàn LiDAR chặn tiến khi vật cản `< 0.35 m` và deadman watchdog `300 ms`.
 - **`AUTO`:** Dashboard tự khởi chạy `real_navigation.launch.py` (`~5–8s`), tự khôi phục `/initialpose` từ vị trí AMCL cuối cùng. Xe đứng yên chờ OPERATOR chọn điểm Teachpoint.
-- **Khởi động lại Gateway giữa lúc `AUTO`:** Nav2 đang chạy **được giữ nguyên** (không kill đột ngột), UI tự reconnect trong `≤ 5s`.
+- **Khởi động lại Gateway giữa lúc `AUTO`:** Khi chạy bằng **3 tầng systemd** (`adam-base`, `adam-nav2`, `cdt14-dashboard`), Nav2 sống độc lập qua lần restart Gateway; Gateway tự khóa `recovering`, hủy mọi goal mồ côi trong `≤ 5s` và báo `ORPHAN_RECOVERED` *(lưu ý: chế độ subprocess dự phòng dùng `KillMode=control-group` chỉ dành cho dev, Gate G5 áp dụng cho chế độ 3 tầng systemd)*.
 - **E-STOP (`Space` hoặc nút đỏ):** Dừng tức thì ở mọi chế độ, hủy goal Nav2 + `/adam/cancel_final`.
 
 ---

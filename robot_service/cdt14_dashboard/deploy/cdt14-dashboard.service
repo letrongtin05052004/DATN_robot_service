@@ -1,6 +1,6 @@
 [Unit]
 Description=CDT14 Dashboard Gateway (Robot ADAM - IUH)
-After=network-online.target
+After=network-online.target adam-base.service
 Wants=network-online.target
 
 [Service]
@@ -11,17 +11,16 @@ WorkingDirectory=/home/tinle/DATN/robot_service/cdt14_dashboard
 Environment="CDT14_MOCK=0"
 Environment="CDT14_READ_ONLY=0"
 Environment="CDT14_AUTO_MANAGE_NAV=1"
-Environment="CDT14_HOST=0.0.0.0"
+Environment="CDT14_NAV_SYSTEMD_UNIT=adam-nav2.service"
+Environment="CDT14_NAV_MAP=/home/tinle/DATN/robot_service/ROS2/maps/lab_square_map.yaml"
+Environment="CDT14_HOST=127.0.0.1"
 Environment="CDT14_PORT=8080"
-Environment="CDT14_MQTT_HOST=100.76.109.87"
-Environment="CDT14_SPINE_HOST=100.76.109.87"
-Environment="CDT14_PI_CAMERA_URL=http://100.76.109.87:8090"
 Environment="CDT14_AI_URL=http://127.0.0.1:8008"
 EnvironmentFile=-/home/tinle/DATN/robot_service/cdt14_dashboard/var/service.env
 ExecStart=/home/tinle/DATN/robot_service/cdt14_dashboard/run_gateway.sh
 Restart=on-failure
 RestartSec=3
-KillMode=process
+KillMode=control-group
 TimeoutStopSec=10
 
 [Install]
