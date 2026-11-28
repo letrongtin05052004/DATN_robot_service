@@ -26,15 +26,20 @@
 
 ## 2. Lệnh Bật / Tắt / Kiểm tra nhanh
 
-### Cài đặt & quản lý `cdt14-dashboard.service` trên Laptop
+### Cài đặt & quản lý trên Laptop (tự bật kèm AI ADAM + Base, không tự chạy lúc mở máy)
 ```bash
-# Cài đặt service (chỉ chạy 1 lần)
+# Cài đặt 1 lần duy nhất
 sudo /home/tinle/DATN/robot_service/cdt14_dashboard/deploy/install_service.sh
 
-# Điều khiển & xem log
-sudo systemctl status cdt14-dashboard.service
-sudo systemctl restart cdt14-dashboard.service
-journalctl -u cdt14-dashboard.service -f
+# Khi cần dùng robot (tự bật cùng lúc: Dashboard + AI ADAM + Base; Nav2 bật khi gạt AUTO)
+sudo adam-dash start
+
+# Khi dùng xong (tắt sạch toàn bộ kể cả Nav2)
+sudo adam-dash stop
+
+# Xem trạng thái / log
+adam-dash status
+journalctl -u cdt14-dashboard.service -u adam-ai.service -u adam-nav2.service -f
 ```
 
 ### Kiểm tra nhanh tất cả dịch vụ trên Pi 5

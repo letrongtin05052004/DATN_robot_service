@@ -1,7 +1,7 @@
 [Unit]
 Description=CDT14 Dashboard Gateway (Robot ADAM - IUH)
-After=network-online.target adam-base.service
-Wants=network-online.target
+After=network-online.target adam-base.service adam-ai.service
+Wants=network-online.target adam-base.service adam-ai.service
 
 [Service]
 Type=simple

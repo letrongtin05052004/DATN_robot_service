@@ -1,0 +1,17 @@
+[Unit]
+Description=AI ADAM Backend (:8008 HTTP + :8765 Tablet WebSocket)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tinle
+Group=tinle
+WorkingDirectory=/home/tinle/DATN/robot_service/AI ADAM
+EnvironmentFile=-/home/tinle/DATN/robot_service/cdt14_dashboard/var/service.env
+ExecStart=/usr/bin/env bash -c 'export CDT14_INTERNAL_TOKEN="$(cat /home/tinle/DATN/robot_service/cdt14_dashboard/var/.internal_token 2>/dev/null || true)"; export MQTT_BROKER_IP="${CDT14_MQTT_HOST:-100.76.109.87}"; exec /home/tinle/DATN/robot_service/start_backend.sh'
+Restart=on-failure
+RestartSec=3
+KillMode=control-group
+KillSignal=SIGINT
+TimeoutStopSec=10
