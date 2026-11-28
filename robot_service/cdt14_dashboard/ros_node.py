@@ -183,6 +183,8 @@ class RosBridge:
         # Live ROS 2 handles (populated only inside _run when read_only=False)
         self._node: Any = None
         self._pub_cmd: Any = None
+        self._pub_cmd_direct: Any = None
+        self._pub_initialpose: Any = None
         self._pub_final: Any = None
         self._estop_cli: Any = None
         self._reset_estop_cli: Any = None
@@ -219,6 +221,17 @@ class RosBridge:
             cov = list(self._amcl_cov)
         return px, py, pyaw, src, cov
 
+    def has_node(self, node_name: str) -> bool:
+        """Return True if a ROS 2 node with `node_name` is currently discovered in the graph."""
+        node = self._node
+        if node is None:
+            return False
+        try:
+            names = [n for n, _ns in node.get_node_names_and_namespaces()]
+            return node_name in names
+        except Exception:
+            return False
+
     def has_cmd_vel_subscriber(self) -> bool:
         """Return True iff `collision_monitor` itself is subscribed to /cmd_vel_smoothed (B2)."""
         node = self._node
@@ -230,18 +243,72 @@ class RosBridge:
         except Exception:
             return False
 
+    def has_direct_cmd_vel_subscriber(self) -> bool:
+        """Return True if `adam_spine_bridge` (or any non-self node) is subscribed to /cmd_vel."""
+        node = self._node
+        if node is None or self.read_only:
+            return False
+        try:
+            infos = node.get_subscriptions_info_by_topic("/cmd_vel")
+            return any(getattr(info, "node_name", "") == "adam_spine_bridge" for info in infos)
+        except Exception:
+            return False
+
+    def publish_initial_pose(self, x: float, y: float, yaw: float) -> bool:
+        """Publish PoseWithCovarianceStamped to /initialpose to restore AMCL localization."""
+        if self.read_only or self._pub_initialpose is None or self._node is None:
+            return False
+        try:
+            from geometry_msgs.msg import PoseWithCovarianceStamped
+
+            msg = PoseWithCovarianceStamped()
+            msg.header.frame_id = "map"
+            msg.header.stamp = self._node.get_clock().now().to_msg()
+            msg.pose.pose.position.x = float(x)
+            msg.pose.pose.position.y = float(y)
+            msg.pose.pose.orientation.z = math.sin(float(yaw) * 0.5)
+            msg.pose.pose.orientation.w = math.cos(float(yaw) * 0.5)
+            cov = [0.0] * 36
+            cov[0] = 0.08
+            cov[7] = 0.08
+            cov[35] = 0.06
+            msg.pose.covariance = cov
+            self._pub_initialpose.publish(msg)
+            return True
+        except Exception as exc:
+            self._log("ROS2", "WARN", f"publish_initial_pose failed: {exc}")
+            return False
+
     def publish_twist(self, vx: float, wz: float) -> None:
-        """Publish Twist to /cmd_vel_smoothed (ALWAYS routed through collision_monitor)."""
-        if self.read_only or self._pub_cmd is None:
+        """Publish Twist via /cmd_vel_smoothed (when collision_monitor active) or /cmd_vel in MANUAL."""
+        if self.read_only or (self._pub_cmd is None and self._pub_cmd_direct is None):
             return
         try:
             from geometry_msgs.msg import Twist
 
+            out_vx = float(vx)
+            out_wz = float(wz)
+            use_smoothed = self._pub_cmd is not None and self.has_cmd_vel_subscriber()
+            if not use_smoothed and self._pub_cmd_direct is not None:
+                # In MANUAL with Nav2/collision_monitor stopped: guard forward motion using LiDAR front_min_m
+                if out_vx > 0.0:
+                    front_min = self.state.scan.get("front_min_m")
+                    if front_min is not None and float(front_min) < 0.35:
+                        out_vx = 0.0
+                        self.state.update_section("collision", {"state": "stop"})
+                    else:
+                        self.state.update_section("collision", {"state": "none"})
+                pub = self._pub_cmd_direct
+            else:
+                pub = self._pub_cmd
+
+            if pub is None:
+                return
             msg = Twist()
-            msg.linear.x = float(vx)
-            msg.angular.z = float(wz)
-            self._pub_cmd.publish(msg)
-            self.state.update_section("vel", {"v_cmd": round(float(vx), 3), "w_cmd": round(float(wz), 3)})
+            msg.linear.x = out_vx
+            msg.angular.z = out_wz
+            pub.publish(msg)
+            self.state.update_section("vel", {"v_cmd": round(out_vx, 3), "w_cmd": round(out_wz, 3)})
         except Exception as exc:
             self._log("ROS2", "ERR", f"publish_twist failed: {exc}")
 
@@ -490,6 +557,8 @@ class RosBridge:
                     from std_srvs.srv import Trigger
 
                     bridge._pub_cmd = self.create_publisher(Twist, "/cmd_vel_smoothed", 10)
+                    bridge._pub_cmd_direct = self.create_publisher(Twist, "/cmd_vel", 10)
+                    bridge._pub_initialpose = self.create_publisher(PoseWithCovarianceStamped, "/initialpose", 10)
                     bridge._pub_final = self.create_publisher(PoseStamped, "/adam/final_goal", 10)
                     bridge._estop_cli = self.create_client(Trigger, "/adam/estop")
                     bridge._reset_estop_cli = self.create_client(Trigger, "/adam/reset_estop")

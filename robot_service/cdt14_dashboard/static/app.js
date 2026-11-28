@@ -433,10 +433,17 @@ $$('#modeSeg button').forEach(b => b.addEventListener('click', async () => {
   const m = b.dataset.mode;
   if (m === S.mode) return;
   try {
-    await apiReq('POST', '/api/control/mode', { mode: m });
+    const r = await apiReq('POST', '/api/control/mode', { mode: m });
     if (m === 'AUTO') releaseAll('mode→AUTO');
     applyModeUI(m);
     pushLog('SYS', 'INFO', `mode → ${m}`);
+    const ns = r && r.nav_stack;
+    if (ns && ns.enabled) {
+      if (ns.state === 'starting') toast('AUTO: Đang khởi động toàn bộ stack Nav2 (~5–8s)...', 'ok');
+      else if (ns.state === 'active') toast('AUTO: Nav2 đã sẵn sàng nhận điểm đến', 'ok');
+      else if (ns.state === 'stopped') toast('MANUAL: Đã tắt toàn bộ stack tự hành Nav2', 'ok');
+      else if (ns.state === 'failed') toast(`Lỗi bật Nav2: ${ns.error || 'xem var/nav2_stack.log'}`, 'err');
+    }
   } catch (e) {
     toast(e.message, 'warn');
   }

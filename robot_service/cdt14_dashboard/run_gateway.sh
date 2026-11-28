@@ -11,6 +11,9 @@ fi
 
 export PYTHONPATH="$DIR/..:${PYTHONPATH:-}"
 export CDT14_MOCK="${CDT14_MOCK:-1}"
+if [[ -z "${CDT14_INTERNAL_TOKEN:-}" && -f "$DIR/var/.internal_token" ]]; then
+  export CDT14_INTERNAL_TOKEN="$(cat "$DIR/var/.internal_token")"
+fi
 
 if [[ "$CDT14_MOCK" == "0" && -f /opt/ros/jazzy/setup.bash ]]; then
   set +u

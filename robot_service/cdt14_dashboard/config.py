@@ -82,6 +82,9 @@ class AppConfig:
     mqtt_port: int = 1883
     ai_backend_url: str = "http://127.0.0.1:8008"
     pi_camera_url: str = "http://192.168.1.175:8090"
+    auto_manage_nav: bool = False
+    spine_host: str = "192.168.1.121"
+    nav_map_path: str = "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/maps/lab_square_map.yaml"
 
 
 def _parse_bind(bind_value: str) -> tuple[str, int]:
@@ -163,6 +166,13 @@ def load_config(
         environ.get("CDT14_AUTO_CANCEL_LOSS_S", str(server_cfg.get("auto_cancel_on_operator_loss_s", 5.0)))
     )
 
+    mqtt_host = environ.get("CDT14_MQTT_HOST", "192.168.1.121")
+    auto_nav_env = environ.get("CDT14_AUTO_MANAGE_NAV")
+    if auto_nav_env is not None:
+        auto_manage_nav = auto_nav_env == "1"
+    else:
+        auto_manage_nav = (not mock) and (not read_only) and bool(server_cfg.get("auto_manage_nav", True))
+
     return AppConfig(
         bind_host=bind_host,
         bind_port=bind_port,
@@ -176,8 +186,14 @@ def load_config(
         lease_ttl_s=lease_ttl_s,
         auto_cancel_on_operator_loss_s=auto_cancel_s,
         internal_token=environ.get("CDT14_INTERNAL_TOKEN", ""),
-        mqtt_host=environ.get("CDT14_MQTT_HOST", "192.168.1.121"),
+        mqtt_host=mqtt_host,
         mqtt_port=int(environ.get("CDT14_MQTT_PORT", "1883")),
         ai_backend_url=environ.get("CDT14_AI_URL", "http://127.0.0.1:8008").rstrip("/"),
         pi_camera_url=environ.get("CDT14_PI_CAMERA_URL", "http://192.168.1.175:8090").rstrip("/"),
+        auto_manage_nav=auto_manage_nav,
+        spine_host=environ.get("CDT14_SPINE_HOST", mqtt_host),
+        nav_map_path=environ.get(
+            "CDT14_NAV_MAP",
+            "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/maps/lab_square_map.yaml",
+        ),
     )

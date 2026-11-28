@@ -26,6 +26,7 @@ from .hybrid_goto import HybridGotoCoordinator
 from .lease import ControlLeaseManager, LeaseError, probe_tcp_port
 from .mock import MockRobotBackend
 from .mqtt_client import MqttTelemetryClient
+from .nav_manager import NavStackManager
 from .ros_node import RosBridge
 from .safety import SafetyController, SafetyError
 from .state import StateStore
@@ -125,6 +126,7 @@ def create_app(
     *,
     backup_check=None,
     ros_bridge_override: Any = None,
+    nav_manager_override: Any = None,
     waypoints_paths: tuple[Path, ...] | None = None,
 ) -> FastAPI:
     cfg = config if config is not None else load_config()
@@ -193,6 +195,20 @@ def create_app(
             )
             ai_poller = AiStatusPoller(cfg.ai_backend_url, state, internal_token=cfg.internal_token)
             cam_proxy = PiCameraProxy(cfg.pi_camera_url, internal_token=cfg.internal_token)
+
+    nav_manager: NavStackManager | None = None
+    if nav_manager_override is not None:
+        nav_manager = nav_manager_override
+    elif backend is None and not is_read_only:
+        nav_manager = NavStackManager(
+            state,
+            var_dir=cfg.var_dir,
+            spine_host=cfg.spine_host,
+            map_yaml=cfg.nav_map_path,
+            enabled=cfg.auto_manage_nav,
+            ros_bridge=ros_bridge,
+            on_log=push_log,
+        )
 
     probe_fn = (
         backup_check
@@ -346,6 +362,7 @@ def create_app(
                         no_holder_auto_since = None
                 await asyncio.sleep(0.1)
 
+        audit.prune_old_files()
         if ros_bridge is not None and ros_bridge_override is None:
             ros_bridge.start()
         if mqtt_ro is not None:
@@ -364,6 +381,9 @@ def create_app(
                 t_ai.cancel()
             tasks = [t for t in (t_wd, t_tel, t_ai) if t is not None]
             await asyncio.gather(*tasks, return_exceptions=True)
+            if nav_manager is not None:
+                # Gate G5: preserve active AUTO Nav2 stack on Gateway restart
+                await nav_manager.shutdown(preserve_running=True)
             if ros_bridge is not None and ros_bridge_override is None:
                 ros_bridge.stop()
             if mqtt_ro is not None:
@@ -510,7 +530,13 @@ def create_app(
         sess = _require_op(request, need_lease=True)
         _require_control_writable()
         new_mode = await safety.set_mode(body.mode, sess, _client_ip(request))
-        return {"ok": True, "mode": new_mode}
+        nav_stack: dict[str, Any] | None = None
+        if nav_manager is not None and nav_manager.enabled:
+            if new_mode == "AUTO":
+                nav_stack = await nav_manager.start_auto()
+            else:
+                nav_stack = await nav_manager.stop_auto()
+        return {"ok": True, "mode": new_mode, "nav_stack": nav_stack}
 
     @app.post("/api/control/estop")
     async def api_estop(body: EStopBody, request: Request):
@@ -829,14 +855,16 @@ def create_app(
                 logs_snap = list(live_logs)
             return {
                 "ok": True,
-                "source": "live_ro_p2" if is_read_only else "live_p3",
+                "source": "live_ro_p2" if is_read_only else "live_p5",
                 "version": __version__,
                 "exported_at": datetime.now(TZ_VN).isoformat(timespec="seconds"),
                 "health": state.health,
+                "nav_stack": nav_manager.status() if nav_manager is not None else None,
+                "cost": dict(state.cost),
                 "logs": logs_snap,
+                "recent_audit": audit.recent(100),
                 "nav_history": list(hybrid_goto.history) if hybrid_goto is not None else [],
                 "ai_turns": None,
-                "cost": None,
             }
         return {
             "ok": True,
@@ -1043,9 +1071,19 @@ def create_app(
                     if backend is None and (abs(vx) > 1e-6 or abs(wz) > 1e-6):
                         block_code: str | None = None
                         block_msg = ""
-                        if ros_bridge is None or not ros_bridge.has_cmd_vel_subscriber():
+                        has_cm = ros_bridge is not None and ros_bridge.has_cmd_vel_subscriber()
+                        has_direct = (
+                            cfg.auto_manage_nav
+                            and ros_bridge is not None
+                            and getattr(ros_bridge, "has_direct_cmd_vel_subscriber", lambda: False)()
+                        )
+                        if not has_cm and not has_direct:
                             block_code = "COLLISION_MONITOR_MISSING"
-                            block_msg = "collision_monitor chưa sẵn sàng trên /cmd_vel_smoothed"
+                            block_msg = (
+                                "adam_spine_bridge / collision_monitor chưa sẵn sàng"
+                                if cfg.auto_manage_nav
+                                else "collision_monitor chưa sẵn sàng trên /cmd_vel_smoothed"
+                            )
                         elif state.is_stale("esp32"):
                             block_code = "ESP32_STALE"
                             block_msg = "Mất tín hiệu ESP32 — khóa lái tay an toàn"

@@ -15,13 +15,27 @@ TZ_VN = ZoneInfo("Asia/Ho_Chi_Minh")
 class AuditLogger:
     """Thread-safe JSONL audit logger storing files in var/audit-YYYYMMDD.jsonl."""
 
-    def __init__(self, var_dir: Path, retention_days: int = 30) -> None:
+    def __init__(self, var_dir: Path, retention_days: int = 30, max_bytes: int = 10_000_000) -> None:
         self.var_dir = Path(var_dir)
         self.retention_days = retention_days
+        self.max_bytes = max(1024, int(max_bytes))
         self._lock = threading.Lock()
         self._recent: list[dict[str, Any]] = []
         self._recent_max = 500
         self.var_dir.mkdir(parents=True, exist_ok=True)
+
+    def _rotate_if_oversized(self, path: Path) -> None:
+        """Rotate active daily audit file if it exceeds max_bytes (audit-YYYYMMDD.1.jsonl ...)."""
+        try:
+            if not path.exists() or path.stat().st_size < self.max_bytes:
+                return
+            stem = path.stem  # audit-YYYYMMDD
+            idx = 1
+            while (self.var_dir / f"{stem}.{idx}.jsonl").exists():
+                idx += 1
+            path.rename(self.var_dir / f"{stem}.{idx}.jsonl")
+        except OSError:
+            pass
 
     def _now(self) -> datetime:
         return datetime.now(TZ_VN)
@@ -54,6 +68,7 @@ class AuditLogger:
         line = json.dumps(entry, ensure_ascii=False, separators=(",", ":"))
         path = self._file_for(now)
         with self._lock:
+            self._rotate_if_oversized(path)
             with path.open("a", encoding="utf-8") as fh:
                 fh.write(line + "\n")
             self._recent.append(entry)
@@ -71,8 +86,8 @@ class AuditLogger:
         removed = 0
         with self._lock:
             for p in self.var_dir.glob("audit-*.jsonl"):
-                stem = p.stem.removeprefix("audit-")
-                if len(stem) == 8 and stem.isdigit() and stem < cutoff:
+                day_part = p.stem.removeprefix("audit-").split(".", 1)[0]
+                if len(day_part) == 8 and day_part.isdigit() and day_part < cutoff:
                     p.unlink(missing_ok=True)
                     removed += 1
         return removed
