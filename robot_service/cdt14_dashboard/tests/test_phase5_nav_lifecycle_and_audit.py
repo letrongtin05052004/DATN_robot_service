@@ -574,3 +574,20 @@ async def test_cross_process_saved_transform_always_invalidated(tmp_path: Path):
     assert mgr.status()["pose_confirmed"] is False
     assert mgr.status()["has_saved_map_odom"] is False
 
+
+def test_esp32_link_down_flag_marks_stale():
+    from cdt14_dashboard.ros_node import parse_adam_telemetry_json
+
+    state = StateStore({"esp32": 0.6}, {"esp32": 0.4}, empty_defaults=True)
+    # flags=192 (0x80 LINK_DOWN | 0x40 LIDAR_DOWN) -> must NOT mark esp32 connected
+    raw_down = '{"v_bat_mv": -1, "flags": 192, "esp_state": "IDLE", "esp_fault": 0}'
+    assert parse_adam_telemetry_json(raw_down, state) is False
+    assert state.is_stale("esp32") is True
+    assert state.health["esp32"]["esp_state"] == "LINK_DOWN"
+
+    # flags=0 (link UP) -> marks esp32 fresh
+    raw_up = '{"v_bat_mv": 24100, "flags": 0, "esp_state": "OK", "esp_fault": 0}'
+    assert parse_adam_telemetry_json(raw_up, state) is True
+    assert state.is_stale("esp32") is False
+    assert state.health["esp32"]["esp_state"] == "OK"
+

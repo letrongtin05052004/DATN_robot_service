@@ -144,19 +144,33 @@ def occupancy_grid_to_png(width: int, height: int, data: list[int]) -> tuple[byt
     return png, hashlib.sha256(png).hexdigest()[:16]
 
 
+LINK_DOWN_FLAG = 0x80
+
+
 def parse_adam_telemetry_json(raw: str, state: StateStore) -> bool:
-    """Parse /adam/telemetry JSON (5 Hz) published by adam_spine_bridge.py."""
+    """Parse /adam/telemetry JSON (5 Hz) published by adam_spine_bridge.py.
+
+    Returns True iff ESP32 link is UP (bit 0x80 LINK_DOWN_FLAG is clear).
+    When LINK_DOWN_FLAG is set, does NOT mark esp32 fresh so Dashboard accurately
+    reports ESP32 offline instead of fake 5 Hz.
+    """
     try:
         d = json.loads(raw)
         if not isinstance(d, dict):
             return False
     except Exception:
         return False
-    state.mark_rx("esp32")
+
+    flags = int(d.get("flags", 0) or 0)
+    link_down = bool(flags & LINK_DOWN_FLAG)
+
     esp_upd: dict[str, Any] = {}
     if "esp_fault" in d:
         esp_upd["esp_fault"] = int(d["esp_fault"])
-    if "esp_state" in d:
+    if link_down:
+        esp_upd["esp_state"] = "LINK_DOWN"
+        esp_upd["t_rate_hz"] = 0.0
+    elif "esp_state" in d:
         esp_upd["esp_state"] = str(d["esp_state"])
     if "t_seq_drops" in d:
         esp_upd["t_seq_drops"] = int(d["t_seq_drops"])
@@ -166,6 +180,11 @@ def parse_adam_telemetry_json(raw: str, state: StateStore) -> bool:
         esp_upd["imu_valid"] = bool(d["imu_valid"])
     if esp_upd:
         state.update_section("health", esp_upd, subsection="esp32")
+
+    if link_down:
+        return False
+
+    state.mark_rx("esp32")
 
     vel_upd: dict[str, Any] = {}
     if "vel_l" in d:
