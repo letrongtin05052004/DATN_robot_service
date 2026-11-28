@@ -88,6 +88,8 @@ def handle_mqtt_message(
         vis_upd: dict[str, Any] = {"faces": faces}
         if data.get("captured_at_ms") is not None:
             vis_upd["frame_ts"] = str(data["captured_at_ms"])
+        if data.get("fps") is not None:
+            vis_upd["fps"] = round(float(data["fps"]), 1)
         state.update_section("vision", vis_upd)
 
     elif topic == "robot/vision/person_boxes":
@@ -106,6 +108,8 @@ def handle_mqtt_message(
         vis_upd = {"persons": persons}
         if data.get("captured_at_ms") is not None:
             vis_upd["frame_ts"] = str(data["captured_at_ms"])
+        if data.get("fps") is not None:
+            vis_upd["fps"] = round(float(data["fps"]), 1)
         state.update_section("vision", vis_upd)
 
     elif topic == "robot/audio/control/state":
@@ -125,7 +129,7 @@ def handle_mqtt_message(
 
 
 class MqttTelemetryClient:
-    """Non-blocking paho-mqtt subscriber (read-only in P2)."""
+    """Non-blocking paho-mqtt client (read-only in P2, publishes robot/audio/control in P4)."""
 
     def __init__(
         self,
@@ -133,14 +137,28 @@ class MqttTelemetryClient:
         port: int,
         state: StateStore,
         on_log: Callable[[str, str, str], None] | None = None,
+        *,
+        read_only: bool = False,
     ) -> None:
         self.host = host
         self.port = port
         self.state = state
         self._on_log = on_log
+        self.read_only = read_only
         self._client: Any = None
         self._msg_times: list[float] = []
         self._lock = threading.Lock()
+
+    def publish_audio_control(self, cmd: str, value: Any, req_id: str = "") -> bool:
+        """Publish Spec §6.2 command to robot/audio/control (QoS 1). Blocked in read_only mode."""
+        if self.read_only or self._client is None:
+            return False
+        payload = json.dumps({"cmd": str(cmd), "value": value, "req_id": str(req_id)}, separators=(",", ":"))
+        try:
+            info = self._client.publish("robot/audio/control", payload, qos=1, retain=False)
+            return getattr(info, "rc", 1) == 0
+        except Exception:
+            return False
 
     def start(self) -> None:
         try:

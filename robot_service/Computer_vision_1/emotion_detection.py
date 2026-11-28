@@ -1286,6 +1286,14 @@ def process_vision_step(
             payload["gesture_session_id"] = None
 
         state.last_face_seen = True
+        fh_img, fw_img = frame.shape[:2]
+        if fw_img > 0 and fh_img > 0:
+            payload["bbox"] = [
+                round(x / float(fw_img), 4),
+                round(y / float(fh_img), 4),
+                round(w / float(fw_img), 4),
+                round(h / float(fh_img), 4),
+            ]
         if SHOW_WINDOW and frame is not None:
             overlay_confidence = smoother.display_confidence()
             if quality_metrics.get("pose", 1.0) < 0.30:
@@ -1293,12 +1301,13 @@ def process_vision_step(
             elif quality_metrics.get("pose", 1.0) < 0.65:
                 overlay_confidence = min(overlay_confidence, 0.84)
             cv2.rectangle(frame, (x, y), (x + w, y + h), (0, 255, 0), 2)
+            label_name = f"{payload.get('name')} | " if payload.get("name") else ""
             cv2.putText(
                 frame,
-                f"{state.current_emotion}: {overlay_confidence:.2f}",
+                f"{label_name}{state.current_emotion}: {overlay_confidence:.2f}",
                 (x, max(25, y - 10)),
                 cv2.FONT_HERSHEY_SIMPLEX,
-                0.8,
+                0.7,
                 (0, 255, 0),
                 2,
             )
@@ -1403,6 +1412,12 @@ def run(
         state = VisionRuntimeState()
         stats_started = time.monotonic()
         last_frame_now: Optional[float] = None
+        mjpeg_srv = None
+        try:
+            from mjpeg_server import maybe_start_from_env as _start_mjpeg
+            mjpeg_srv = _start_mjpeg()
+        except Exception as _mjpeg_exc:
+            print(f"[Vision MJPEG] Disabled: {_mjpeg_exc}")
 
         print(f"Bắt đầu MediaPipe + CNN FER ({CNN_FPS:g} CNN FPS). Nhấn ESC để thoát...")
         while True:
@@ -1435,9 +1450,15 @@ def run(
             )
             decision = step["decision"]
 
+            if mjpeg_srv is not None:
+                # Keep MJPEG stream 100% clean (no blurry JPEG-baked boxes); Dashboard draws crisp HiDPI vector Face bbox
+                mjpeg_srv.update_frame(frame)
+
             if mqtt_connected:
+                live_fps = round(state.npu_frame_count / max(0.2, now - stats_started), 1)
                 if step["should_publish_detection"] and step["payload"] is not None:
                     try:
+                        step["payload"]["fps"] = live_fps
                         client.publish(
                             MQTT_TOPIC, json.dumps(step["payload"], ensure_ascii=False)
                         )
@@ -1445,6 +1466,7 @@ def run(
                         print(f"[Vision MQTT] Lỗi gửi dữ liệu: {exc}")
                 if step["person_box_payload"] is not None and VISION_PERSON_BOX_TOPIC:
                     try:
+                        step["person_box_payload"]["fps"] = live_fps
                         client.publish(
                             VISION_PERSON_BOX_TOPIC,
                             json.dumps(step["person_box_payload"], ensure_ascii=False),
@@ -1473,7 +1495,11 @@ def run(
                     print("Thoát chương trình nhận diện...")
                     break
             elif step["gated_idle"] and VISION_IDLE_SLEEP_SECONDS > 0:
-                time.sleep(VISION_IDLE_SLEEP_SECONDS)
+                # Keep stream smooth while a live dashboard viewer is connected
+                if mjpeg_srv is not None and mjpeg_srv.has_clients():
+                    time.sleep(min(0.015, VISION_IDLE_SLEEP_SECONDS))
+                else:
+                    time.sleep(VISION_IDLE_SLEEP_SECONDS)
     except KeyboardInterrupt:
         print("Dừng chương trình nhận diện theo yêu cầu...")
     finally:

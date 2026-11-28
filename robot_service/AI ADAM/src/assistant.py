@@ -13,6 +13,7 @@ if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
 from src import config
+from src.cost_ledger import get_cost_ledger, get_turn_history
 from src.llm_router import DeepSeekClient, DeepSeekError, ModelRouter
 from src.scope_guard import InputScopeGuard, SAFE_REFUSAL_RESPONSE
 from src.social_dialogue import (
@@ -760,6 +761,9 @@ class AdmissionAssistant:
 
     def __init__(self, force_rebuild=False):
         self.llm = get_llm()
+        self.cost_ledger = get_cost_ledger()
+        self._last_route_reason: str = "direct"
+        self._last_turn_id: int = 0
         self.deepseek = DeepSeekClient(
             api_key=config.DEEPSEEK_API_KEY,
             base_url=config.DEEPSEEK_BASE_URL,
@@ -767,8 +771,15 @@ class AdmissionAssistant:
             timeout_seconds=config.DEEPSEEK_TIMEOUT_SECONDS,
             max_tokens=config.DEEPSEEK_MAX_TOKENS,
             enabled=config.DEEPSEEK_ENABLED,
+            on_usage=self._on_deepseek_usage,
         )
-        self.model_router = ModelRouter(self.deepseek, mode=config.LLM_ROUTING_MODE)
+        initial_mode = self.cost_ledger.get_routing_mode() if self.cost_ledger else config.LLM_ROUTING_MODE
+        self.model_router = ModelRouter(self.deepseek, mode=initial_mode or config.LLM_ROUTING_MODE)
+        try:
+            from src import camera_server as _cs
+            _cs.register_assistant(self)
+        except Exception:
+            pass
         self.session_manager = SessionManager(
             max_turns=config.SESSION_MAX_TURNS,
             idle_timeout=config.SESSION_IDLE_TIMEOUT,
@@ -961,6 +972,25 @@ class AdmissionAssistant:
         """Khởi tạo nạp dữ liệu CSDL."""
         self._ensure_db_entities_loaded()
 
+    def _on_deepseek_usage(self, usage: dict, model: str) -> None:
+        ledger = getattr(self, "cost_ledger", None)
+        if ledger is None:
+            return
+        try:
+            mode = getattr(getattr(self, "model_router", None), "mode", config.LLM_ROUTING_MODE)
+            rec = ledger.record_call(
+                model=model,
+                route_mode=mode,
+                reason=getattr(self, "_last_route_reason", "cloud"),
+                usage=usage,
+                turn_id=getattr(self, "_last_turn_id", 0),
+                usage_source=str(usage.get("usage_source") or "api"),
+            )
+            self._last_turn_usage = dict(usage)
+            self._last_turn_cost_usd = float(rec.get("cost_usd", 0.0))
+        except Exception:
+            pass
+
     def is_cloud_allowed(self, question: str, scope_decision=None) -> bool:
         """Bất biến D7(b) v1.2: Chốt chặn duy nhất kiểm soát lưu lượng gửi lên Cloud."""
         if not question:
@@ -1017,6 +1047,12 @@ class AdmissionAssistant:
 
         # 6. Kiểm tra quy tắc nguồn nội bộ
         if self._requires_verified_internal_source(question):
+            return False
+
+        # 7. Spec §6.3 Cost Guard (strict AND — only turns True -> False, never weakens D7(b))
+        ledger = getattr(self, "cost_ledger", None)
+        if ledger is not None and ledger.is_cloud_locked():
+            print("[Cost Guard] cloud blocked: daily_budget_exceeded")
             return False
 
         return True
@@ -6317,6 +6353,60 @@ class AdmissionAssistant:
         return any(marker in lowered for marker in follow_up_markers)
 
     def stream_answer(self, question: str, force_provider=None, from_stt=False, raw_stt: str | None = None, asr_candidate=None):
+        """Wrapper around _stream_answer_core that records real turns & turn_id for CDT14 Dashboard."""
+        import time as _time
+        t0 = _time.monotonic()
+        turn_id = get_turn_history().reserve_id()
+        self._last_turn_id = turn_id
+        self._last_route_reason = "direct"
+        self._last_turn_usage = None
+        self._last_turn_cost_usd = 0.0
+        chunks: list[str] = []
+        try:
+            for chunk in self._stream_answer_core(
+                question,
+                force_provider=force_provider,
+                from_stt=from_stt,
+                raw_stt=raw_stt,
+                asr_candidate=asr_candidate,
+            ):
+                if isinstance(chunk, str):
+                    chunks.append(chunk)
+                yield chunk
+        finally:
+            elapsed_ms = int(round((_time.monotonic() - t0) * 1000.0))
+            provider = str(getattr(self, "last_provider", "local") or "local")
+            mode = str(getattr(getattr(self, "model_router", None), "mode", config.LLM_ROUTING_MODE))
+            ledger = getattr(self, "cost_ledger", None)
+            if ledger is not None and provider != "deepseek":
+                ledger.record_local_turn()
+            reply_text = "".join(chunks).strip()
+            turn_rec = {
+                "text": str(question or ""),
+                "stt": {"engine": "stt" if from_stt else "text", "conf": 1.0, "ms": 0},
+                "intent": str(getattr(self, "_last_route_reason", "direct")),
+                "entity": "",
+                "rag": [],
+                "route": {
+                    "mode": mode,
+                    "provider": provider,
+                    "reason": str(getattr(self, "_last_route_reason", "direct")),
+                    "fallback": provider == "local_fallback",
+                    "blocked": bool(ledger is not None and ledger.is_cloud_locked()),
+                },
+                "llm": {
+                    "model": config.DEEPSEEK_MODEL if provider == "deepseek" else config.LLM_MODEL,
+                    "ms": elapsed_ms,
+                },
+                "tts": {"engine": "edge", "ms": 0},
+                "cost_usd": round(float(getattr(self, "_last_turn_cost_usd", 0.0)), 6),
+                "reply": reply_text,
+            }
+            if getattr(self, "_last_turn_usage", None):
+                turn_rec["usage"] = dict(self._last_turn_usage)
+            get_turn_history().append(turn_rec, turn_id=turn_id)
+
+    def _stream_answer_core(self, question: str, force_provider=None, from_stt=False, raw_stt: str | None = None, asr_candidate=None):
         """Sinh câu trả lời qua router và tự fallback về Qwen local nếu cloud lỗi.
 
         DeepSeek chỉ được gọi sau khi câu hỏi vượt qua kiểm tra phạm vi.
@@ -7554,6 +7644,7 @@ class AdmissionAssistant:
             resolved_question,
             force_provider=routing_override,
         )
+        self._last_route_reason = decision.reason
 
         # Lớp phòng thủ chiều sâu số 2: Ngăn chặn triệt để nếu decision vẫn là deepseek nhưng vi phạm D7(b)
         if force_provider is None and decision.provider == "deepseek" and not cloud_permitted:

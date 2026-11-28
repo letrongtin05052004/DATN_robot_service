@@ -51,7 +51,7 @@ const S = {
   wMax: 0.50,
   keys: new Set(),
   layers: { scan: true, cost: true, path: true, trail: true },
-  ov: { all: true, person: true, face: true, id: true, emo: true, gaze: true },
+  ov: { all: true, person: false, face: true, id: true, emo: true, gaze: true },
   camStream: true,
   tel: null,
   lastTelAt: 0,
@@ -905,6 +905,54 @@ const chF = new Chart($('#chF'), { series: [{ name: 'min range', color: '#153E90
    ============================================================================ */
 const CAMZ = { z: 1, px: 0, py: 0, drag: null, moved: false };
 const MINICAMZ = { z: 1, px: 0, py: 0, drag: null, moved: false };
+const CAM_LIVE = { activeEl: null, ready: false, failedAt: 0 };
+
+function syncNativeCamStream() {
+  const modalOpen = !$('#camModal').classList.contains('hidden');
+  const wantId = (!S.user || !S.camStream)
+    ? null
+    : (modalOpen ? 'camBigImg' : (S.tab === 'camera' ? 'camImg' : (S.tab === 'overview' ? 'camMiniImg' : null)));
+  const wantEl = wantId ? $('#' + wantId) : null;
+  if (CAM_LIVE.activeEl && CAM_LIVE.activeEl !== wantEl) {
+    CAM_LIVE.activeEl.src = '';
+    CAM_LIVE.activeEl.classList.add('hidden');
+    CAM_LIVE.activeEl = null;
+    CAM_LIVE.ready = false;
+  }
+  if (!wantEl) return;
+  if (CAM_LIVE.activeEl === wantEl) return;
+  if (Date.now() - CAM_LIVE.failedAt < 3000) return;
+
+  CAM_LIVE.activeEl = wantEl;
+  CAM_LIVE.ready = false;
+  wantEl.onload = () => {
+    if (CAM_LIVE.activeEl === wantEl) {
+      CAM_LIVE.ready = true;
+      wantEl.classList.remove('hidden');
+    }
+  };
+  wantEl.onerror = () => {
+    if (CAM_LIVE.activeEl === wantEl) {
+      CAM_LIVE.ready = false;
+      CAM_LIVE.activeEl = null;
+      CAM_LIVE.failedAt = Date.now();
+      wantEl.src = '';
+      wantEl.classList.add('hidden');
+    }
+  };
+  wantEl.classList.remove('hidden');
+  wantEl.src = '/api/media/camera.mjpg?t=' + Date.now();
+}
+
+function ensureLiveCamImg() { syncNativeCamStream(); }
+function stopLiveCamImg() {
+  if (CAM_LIVE.activeEl) {
+    CAM_LIVE.activeEl.src = '';
+    CAM_LIVE.activeEl.classList.add('hidden');
+    CAM_LIVE.activeEl = null;
+  }
+  CAM_LIVE.ready = false;
+}
 function clampCamPan(Z, w, h) { const mx = Math.max(0, (w * Math.max(0, Z.z - 1)) / 2), my = Math.max(0, (h * Math.max(0, Z.z - 1)) / 2); Z.px = clamp(Z.px, -mx, mx); Z.py = clamp(Z.py, -my, my); }
 function setCamZoomFor(Z, cSel, vSel, tabName, nz) {
   Z.z = clamp(Math.round(nz * 20) / 20, 0.5, 4.0);
@@ -916,8 +964,15 @@ function setCamZoomFor(Z, cSel, vSel, tabName, nz) {
 function drawCam(c, big) {
   if (!c || !c.clientWidth || !c.clientHeight) return;
   const { x, w, h } = sizeCanvas(c);
-  x.fillStyle = '#050607'; x.fillRect(0, 0, w, h);
   const vis = (S.tel && S.tel.vision) || { persons: [], faces: [], fps: 0, age_ms: null };
+  ensureLiveCamImg();
+  const imgEl = c.id === 'cam' ? $('#camImg') : (c.id === 'camMini' ? $('#camMiniImg') : (c.id === 'camBig' ? $('#camBigImg') : null));
+  const hasLiveNative = Boolean(S.camStream && imgEl && CAM_LIVE.activeEl === imgEl && CAM_LIVE.ready);
+  if (hasLiveNative) {
+    x.clearRect(0, 0, w, h);
+  } else {
+    x.fillStyle = '#050607'; x.fillRect(0, 0, w, h);
+  }
   if (!S.camStream) {
     x.fillStyle = '#94A3B8'; x.font = '14px ' + css('--sans'); x.textAlign = 'center'; x.textBaseline = 'middle';
     x.fillText('CAMERA STREAM OFF', w / 2, h / 2 - 8);
@@ -932,47 +987,86 @@ function drawCam(c, big) {
   const Z = c.id === 'cam' ? CAMZ : (c.id === 'camMini' ? MINICAMZ : null);
   const useZ = Z && Math.abs(Z.z - 1) > 0.001;
   if (Z) clampCamPan(Z, fw, fh);
+  if (imgEl) {
+    imgEl.style.transform = useZ ? `translate(${Z.px}px, ${Z.py}px) scale(${Z.z})` : '';
+  }
 
   x.save();
   if (useZ) { x.translate(w / 2 + Z.px, h / 2 + Z.py); x.scale(Z.z, Z.z); x.translate(-w / 2, -h / 2); }
   x.beginPath(); x.rect(fx, fy, fw, fh); x.clip();
   x.translate(fx, fy);
 
-  // Dark live feed viewport (P4 will draw MJPEG <img> here; P1 draws live telemetry scene + real JSON overlays)
-  x.fillStyle = '#181C22'; x.fillRect(0, 0, fw, fh * 0.48);
-  x.fillStyle = '#111418'; x.fillRect(0, fh * 0.48, fw, fh * 0.52);
-  x.strokeStyle = 'rgba(148,163,184,.12)'; x.lineWidth = 1;
-  for (let i = 1; i < 4; i++) { x.beginPath(); x.moveTo(fw * i / 4, 0); x.lineTo(fw * i / 4, fh); x.stroke(); }
+  if (!hasLiveNative) {
+    x.fillStyle = '#181C22'; x.fillRect(0, 0, fw, fh * 0.48);
+    x.fillStyle = '#111418'; x.fillRect(0, fh * 0.48, fw, fh * 0.52);
+    x.strokeStyle = 'rgba(148,163,184,.12)'; x.lineWidth = 1;
+    for (let i = 1; i < 4; i++) { x.beginPath(); x.moveTo(fw * i / 4, 0); x.lineTo(fw * i / 4, fh); x.stroke(); }
+  }
 
   const stale = vis.age_ms == null || vis.age_ms > 3000;
-  x.font = `${fs}px ${css('--sans')}`;
-  const label = (tx, ty, txt, col) => {
-    const tw = x.measureText(txt).width + 8;
-    const lx = clamp(tx, 2, Math.max(2, fw - tw - 2)), ly = clamp(ty, fs + 6, fh - 2);
-    x.fillStyle = 'rgba(11,13,15,.85)'; x.fillRect(lx, ly - fs - 5, tw, fs + 5);
-    x.fillStyle = col; x.textAlign = 'left'; x.textBaseline = 'bottom'; x.fillText(txt, lx + 4, ly - 2);
+  x.font = `600 ${fs}px ${css('--sans')}`;
+  const label = (tx, ty, txt, col, borderCol = 'rgba(34,197,94,.65)') => {
+    const padX = 8, hBox = fs + 8;
+    const tw = x.measureText(txt).width + padX * 2;
+    const lx = clamp(tx, 4, Math.max(4, fw - tw - 4));
+    const ly = clamp(ty, hBox + 4, fh - 4);
+    const rx = lx, ry = ly - hBox, r = 5;
+    x.save();
+    x.beginPath();
+    x.roundRect(rx, ry, tw, hBox, r);
+    x.fillStyle = 'rgba(11,17,30,.88)';
+    x.fill();
+    x.strokeStyle = borderCol;
+    x.lineWidth = 1.2;
+    x.stroke();
+    x.fillStyle = col;
+    x.textAlign = 'left';
+    x.textBaseline = 'middle';
+    x.fillText(txt, rx + padX, ry + hBox / 2 + 0.5);
+    x.restore();
+  };
+
+  const drawSharpFaceBox = (rx, ry, rw, rh, isStale) => {
+    const col = isStale ? '#94A3B8' : '#22C55E';
+    const clen = Math.max(10, Math.min(24, Math.min(rw, rh) * 0.24));
+    x.save();
+    // Crisp subtle full frame
+    x.strokeStyle = isStale ? 'rgba(148,163,184,.45)' : 'rgba(34,197,94,.45)';
+    x.lineWidth = 1.2;
+    x.strokeRect(Math.round(rx) + 0.5, Math.round(ry) + 0.5, Math.round(rw), Math.round(rh));
+    // High-contrast 4-corner AI brackets
+    x.lineCap = 'round';
+    x.lineJoin = 'round';
+    x.strokeStyle = col;
+    x.lineWidth = 2.8;
+    x.shadowColor = isStale ? 'transparent' : 'rgba(34,197,94,.55)';
+    x.shadowBlur = isStale ? 0 : 6;
+    x.beginPath();
+    // Top-left
+    x.moveTo(rx, ry + clen); x.lineTo(rx, ry); x.lineTo(rx + clen, ry);
+    // Top-right
+    x.moveTo(rx + rw - clen, ry); x.lineTo(rx + rw, ry); x.lineTo(rx + rw, ry + clen);
+    // Bottom-right
+    x.moveTo(rx + rw, ry + rh - clen); x.lineTo(rx + rw, ry + rh); x.lineTo(rx + rw - clen, ry + rh);
+    // Bottom-left
+    x.moveTo(rx + clen, ry + rh); x.lineTo(rx, ry + rh); x.lineTo(rx, ry + rh - clen);
+    x.stroke();
+    x.restore();
   };
 
   if (S.ov.all) {
     if (stale) x.setLineDash([4, 4]);
-    (vis.persons || []).forEach(p => {
-      if (!S.ov.person || !p.bbox) return;
-      const [bx, by, bw, bh] = p.bbox;
-      x.strokeStyle = stale ? '#64748B' : '#4C9AFF'; x.lineWidth = 1.6;
-      x.strokeRect(bx * fw, by * fh, bw * fw, bh * fh);
-      label(bx * fw, by * fh, `person ${(p.score || 0).toFixed(2)}`, stale ? '#94A3B8' : '#9CC6FF');
-    });
     (vis.faces || []).forEach(f => {
       if (!S.ov.face) return;
       const parts = [];
-      if (S.ov.id && f.identity) parts.push(`${f.identity} ${(f.id_score || 0).toFixed(2)}`);
-      if (S.ov.emo && f.emotion) parts.push(`${f.emotion} ${(f.emo_score || 0).toFixed(2)}`);
+      if (S.ov.id && f.identity) parts.push(`${f.identity}`);
+      if (S.ov.emo && f.emotion) parts.push(`${f.emotion} ${Math.round((f.emo_score || 0) * 100)}%`);
       if (Array.isArray(f.bbox) && f.bbox.length === 4) {
         const [bx, by, bw, bh] = f.bbox;
-        x.strokeStyle = stale ? '#64748B' : '#2FB171'; x.lineWidth = 1.6;
-        x.strokeRect(bx * fw, by * fh, bw * fw, bh * fh);
-        if (parts.length) label(bx * fw, (by + bh) * fh + fs + 6, parts.join(' · '), stale ? '#94A3B8' : '#8FD9B3');
-        if (S.ov.gaze && f.gaze) label((bx + bw) * fw + 4, by * fh + fs + 4, 'gaze: ' + f.gaze, stale ? '#94A3B8' : '#F0C65A');
+        const rx = bx * fw, ry = by * fh, rw = bw * fw, rh = bh * fh;
+        drawSharpFaceBox(rx, ry, rw, rh, stale);
+        if (parts.length) label(rx, ry - 4, parts.join(' · '), stale ? '#CBD5E1' : '#ECFDF5', stale ? '#64748B' : '#22C55E');
+        if (S.ov.gaze && f.gaze) label(rx, ry + rh + fs + 12, 'Gaze: ' + f.gaze, stale ? '#94A3B8' : '#FDE68A', 'rgba(245,168,0,.65)');
       } else if (Array.isArray(f.point) && f.point.length === 2) {
         // Real emotion_detection.py normalized center (face_x, face_y in [-1, 1] or [0, 1])
         const px = (f.point[0] >= 0 && f.point[0] <= 1 ? f.point[0] : (f.point[0] + 1) / 2) * fw;
@@ -1013,12 +1107,28 @@ function wireCamZoom(sel, Z, setter, resetter, inSel, outSel, valSel, rstSel, al
 wireCamZoom('#cam', CAMZ, z => setCamZoomFor(CAMZ, '#cam', '#camZVal', 'camera', z), () => { CAMZ.z = 1; CAMZ.px = 0; CAMZ.py = 0; setCamZoomFor(CAMZ, '#cam', '#camZVal', 'camera', 1); }, '#camZIn', '#camZOut', '#camZVal', '#camZReset', true);
 wireCamZoom('#camMini', MINICAMZ, z => setCamZoomFor(MINICAMZ, '#camMini', '#mCamZVal', 'overview', z), () => { MINICAMZ.z = 1; MINICAMZ.px = 0; MINICAMZ.py = 0; setCamZoomFor(MINICAMZ, '#camMini', '#mCamZVal', 'overview', 1); }, '#mCamZIn', '#mCamZOut', '#mCamZVal', '#mCamZReset', false);
 
-function openModal() { if (!S.user) return; $('#camModal').classList.remove('hidden'); requestAnimationFrame(() => drawCam($('#camBig'), true)); }
-function closeModal() { $('#camModal').classList.add('hidden'); }
+function openModal() { if (!S.user) return; $('#camModal').classList.remove('hidden'); syncNativeCamStream(); requestAnimationFrame(() => drawCam($('#camBig'), true)); }
+function closeModal() { $('#camModal').classList.add('hidden'); syncNativeCamStream(); }
 $('#camExpand').addEventListener('click', openModal);
 $('#camClose').addEventListener('click', closeModal);
 $('#camModal').addEventListener('click', e => { if (e.target.id === 'camModal') closeModal(); });
-$('#snapBtn').addEventListener('click', () => { const a = document.createElement('a'); a.href = $('#camBig').toDataURL('image/png'); a.download = `cdt14_cam_${Date.now()}.png`; a.click(); });
+$('#snapBtn').addEventListener('click', () => {
+  const c = $('#camBig'), imgEl = $('#camBigImg');
+  const out = document.createElement('canvas');
+  out.width = c.width; out.height = c.height;
+  const ox = out.getContext('2d');
+  ox.fillStyle = '#050607'; ox.fillRect(0, 0, out.width, out.height);
+  if (imgEl && !imgEl.classList.contains('hidden') && imgEl.naturalWidth > 0) {
+    const rC = c.getBoundingClientRect(), rI = imgEl.getBoundingClientRect();
+    const sx = out.width / (rC.width || 1), sy = out.height / (rC.height || 1);
+    try { ox.drawImage(imgEl, (rI.left - rC.left) * sx, (rI.top - rC.top) * sy, rI.width * sx, rI.height * sy); } catch {}
+  }
+  ox.drawImage(c, 0, 0);
+  const a = document.createElement('a');
+  a.href = out.toDataURL('image/png');
+  a.download = `cdt14_cam_${Date.now()}.png`;
+  a.click();
+});
 $('#ovrBox2').innerHTML = $('#ovrBox').innerHTML;
 $$('[data-ov]').forEach(c => c.addEventListener('change', () => { S.ov[c.dataset.ov] = c.checked; $$('[data-ov]').forEach(x => { x.checked = S.ov[x.dataset.ov]; if (x.dataset.ov !== 'all') x.disabled = !S.ov.all; }); }));
 
@@ -1051,6 +1161,7 @@ $('#camT').addEventListener('click', async () => {
   try {
     await apiReq('POST', '/api/media/camera', { stream: next });
     S.camStream = next;
+    if (next) ensureLiveCamImg(); else stopLiveCamImg();
     $('#camT').classList.toggle('on', next);
     $('#camSt').className = 'st ' + (next ? 'ok' : 'stale');
     $('#camSt').textContent = next ? 'STREAMING' : 'OFF';

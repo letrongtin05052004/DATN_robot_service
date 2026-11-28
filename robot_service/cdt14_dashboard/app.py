@@ -12,14 +12,15 @@ from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import __version__
-from .ai_client import AiStatusPoller
+from .ai_client import AiStatusPoller, AiUpstreamError
 from .audit import AuditLogger
 from .auth import AuthError, AuthService, Session
+from .camera_proxy import CameraProxyError, PiCameraProxy
 from .config import AppConfig, PACKAGE_DIR, load_config
 from .hybrid_goto import HybridGotoCoordinator
 from .lease import ControlLeaseManager, LeaseError, probe_tcp_port
@@ -168,6 +169,7 @@ def create_app(
     hybrid_goto: HybridGotoCoordinator | None = None
     mqtt_ro: MqttTelemetryClient | None = None
     ai_poller: AiStatusPoller | None = None
+    cam_proxy: PiCameraProxy | None = None
     live_waypoints: dict[str, Any] = {}
     if not cfg.mock:
         wp_read_path = waypoints_paths[-1] if waypoints_paths else None
@@ -186,8 +188,11 @@ def create_app(
             if hasattr(ros_bridge, "set_final_status_callback"):
                 ros_bridge.set_final_status_callback(hybrid_goto.on_final_status)
         if ros_bridge_override is None:
-            mqtt_ro = MqttTelemetryClient(cfg.mqtt_host, cfg.mqtt_port, state, on_log=push_log)
-            ai_poller = AiStatusPoller(cfg.ai_backend_url, state)
+            mqtt_ro = MqttTelemetryClient(
+                cfg.mqtt_host, cfg.mqtt_port, state, on_log=push_log, read_only=is_read_only
+            )
+            ai_poller = AiStatusPoller(cfg.ai_backend_url, state, internal_token=cfg.internal_token)
+            cam_proxy = PiCameraProxy(cfg.pi_camera_url, internal_token=cfg.internal_token)
 
     probe_fn = (
         backup_check
@@ -365,6 +370,8 @@ def create_app(
                 mqtt_ro.stop()
             if ai_poller is not None:
                 await ai_poller.close()
+            if cam_proxy is not None:
+                await cam_proxy.close()
 
     app = FastAPI(title="CDT14 Dashboard Gateway", version=__version__, lifespan=lifespan)
     app.state.cfg = cfg
@@ -389,6 +396,14 @@ def create_app(
 
     @app.exception_handler(SafetyError)
     async def _handle_safety_err(_req: Request, exc: SafetyError):
+        return _err(exc.status, exc.code, exc.message)
+
+    @app.exception_handler(AiUpstreamError)
+    async def _handle_ai_err(_req: Request, exc: AiUpstreamError):
+        return _err(exc.status, exc.code, exc.message)
+
+    @app.exception_handler(CameraProxyError)
+    async def _handle_cam_err(_req: Request, exc: CameraProxyError):
         return _err(exc.status, exc.code, exc.message)
 
     # ---- Auth & CSRF Helpers ----
@@ -674,13 +689,37 @@ def create_app(
         return {"ok": True, **res}
 
     # ---- Media & Camera ----
+    @app.get("/api/media/camera.mjpg")
+    async def api_media_camera_mjpg(request: Request):
+        from starlette.background import BackgroundTask
+        _require_session(request)
+        if cam_proxy is None:
+            return _err(503, "UPSTREAM_UNAVAILABLE", "Camera MJPEG proxy chỉ khả dụng ở chế độ live")
+        stream_iter, close_cb = await cam_proxy.open_mjpeg_stream()
+        return StreamingResponse(
+            stream_iter,
+            media_type="multipart/x-mixed-replace; boundary=frame",
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+            background=BackgroundTask(close_cb),
+        )
+
+    @app.get("/api/media/camera.jpg")
+    async def api_media_camera_jpg(request: Request):
+        _require_session(request)
+        if cam_proxy is None:
+            return _err(503, "UPSTREAM_UNAVAILABLE", "Camera snapshot chỉ khả dụng ở chế độ live")
+        jpg = await cam_proxy.get_snapshot()
+        return Response(content=jpg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
     @app.post("/api/media/mic")
     async def api_media_mic(body: MicBody, request: Request):
         _check_csrf(request)
         sess = _require_op(request)
-        _require_p4_writable()
-        state.audio["mic"] = body.enabled
-        state.audio["vad_state"] = "listening" if body.enabled else "muted"
+        _require_control_writable()
+        if backend is None:
+            if mqtt_ro is None or not mqtt_ro.publish_audio_control("mic", body.enabled):
+                return _err(503, "UPSTREAM_UNAVAILABLE", "MQTT audio control chưa sẵn sàng")
+        state.update_section("audio", {"mic": body.enabled, "vad_state": "listening" if body.enabled else "muted"})
         audit.record(user=sess.user, role=sess.role, ip=_client_ip(request), action="media.mic", args={"enabled": body.enabled}, result="ok")
         return {"ok": True, "mic": body.enabled}
 
@@ -688,11 +727,21 @@ def create_app(
     async def api_media_speaker(body: SpeakerBody, request: Request):
         _check_csrf(request)
         sess = _require_op(request)
-        _require_p4_writable()
+        _require_control_writable()
+        if backend is None:
+            if mqtt_ro is None:
+                return _err(503, "UPSTREAM_UNAVAILABLE", "MQTT audio control chưa sẵn sàng")
+            if body.enabled is not None and not mqtt_ro.publish_audio_control("speaker", body.enabled):
+                return _err(503, "UPSTREAM_UNAVAILABLE", "Gửi lệnh MQTT speaker thất bại")
+            if body.volume is not None and not mqtt_ro.publish_audio_control("volume", body.volume):
+                return _err(503, "UPSTREAM_UNAVAILABLE", "Gửi lệnh MQTT volume thất bại")
+        upd: dict[str, Any] = {}
         if body.enabled is not None:
-            state.audio["speaker"] = body.enabled
+            upd["speaker"] = body.enabled
         if body.volume is not None:
-            state.audio["volume"] = body.volume
+            upd["volume"] = body.volume
+        if upd:
+            state.update_section("audio", upd)
         audit.record(user=sess.user, role=sess.role, ip=_client_ip(request), action="media.speaker", args=body.model_dump(exclude_none=True), result="ok")
         return {"ok": True, "speaker": state.audio["speaker"], "volume": state.audio["volume"]}
 
@@ -700,8 +749,11 @@ def create_app(
     async def api_media_vad(body: VadBody, request: Request):
         _check_csrf(request)
         sess = _require_op(request)
-        _require_p4_writable()
-        state.audio["vad_threshold_dbfs"] = body.threshold_dbfs
+        _require_control_writable()
+        if backend is None:
+            if mqtt_ro is None or not mqtt_ro.publish_audio_control("vad", body.threshold_dbfs):
+                return _err(503, "UPSTREAM_UNAVAILABLE", "MQTT audio control chưa sẵn sàng")
+        state.update_section("audio", {"vad_threshold_dbfs": body.threshold_dbfs})
         audit.record(user=sess.user, role=sess.role, ip=_client_ip(request), action="media.vad", args={"threshold_dbfs": body.threshold_dbfs}, result="ok")
         return {"ok": True, "vad_threshold_dbfs": body.threshold_dbfs}
 
@@ -709,8 +761,13 @@ def create_app(
     async def api_media_camera(body: CameraControlBody, request: Request):
         _check_csrf(request)
         sess = _require_op(request)
-        _require_p4_writable()
-        backend.camera_stream_enabled = body.stream  # type: ignore[union-attr]
+        _require_control_writable()
+        if backend is not None:
+            backend.camera_stream_enabled = body.stream
+        else:
+            if cam_proxy is None:
+                return _err(503, "UPSTREAM_UNAVAILABLE", "Camera proxy chưa sẵn sàng")
+            await cam_proxy.set_stream(body.stream)
         audit.record(user=sess.user, role=sess.role, ip=_client_ip(request), action="media.camera", args={"stream": body.stream}, result="ok")
         return {"ok": True, "stream": body.stream}
 
@@ -718,9 +775,16 @@ def create_app(
     async def api_media_tts(body: TtsBody, request: Request):
         _check_csrf(request)
         sess = _require_op(request)
-        _require_p4_writable()
-        msg_id = f"tts_{int(datetime.now(TZ_VN).timestamp() * 1000) % 100000}"
-        push_log("AUDIO", "INFO", f"TTS test queued ({msg_id}): {body.text}")
+        _require_control_writable()
+        if backend is not None:
+            msg_id = f"tts_{int(datetime.now(TZ_VN).timestamp() * 1000) % 100000}"
+            push_log("AUDIO", "INFO", f"TTS test queued ({msg_id}): {body.text}")
+        else:
+            if ai_poller is None:
+                return _err(503, "UPSTREAM_UNAVAILABLE", "AI ADAM TTS chưa sẵn sàng")
+            res = await ai_poller.send_tts(body.text)
+            msg_id = str(res.get("message_id", ""))
+            push_log("AUDIO", "INFO", f"TTS live queued ({msg_id}): {body.text}")
         audit.record(user=sess.user, role=sess.role, ip=_client_ip(request), action="media.tts", args={"len": len(body.text)}, result="ok")
         return {"ok": True, "message_id": msg_id}
 
@@ -791,7 +855,9 @@ def create_app(
     async def api_ai_turns(request: Request, since_id: int = 0):
         _require_session(request)
         if backend is None:
-            return _err(503, "UPSTREAM_UNAVAILABLE", "AI turns endpoint sẽ nối ở Pha 4")
+            if is_read_only or ai_poller is None:
+                return _err(503, "UPSTREAM_UNAVAILABLE", "AI turns chưa khả dụng ở chế độ hiện tại")
+            return await ai_poller.get_turns(since_id=since_id)
         items = [t for t in backend.turns if t["id"] > since_id]
         return {"ok": True, "turns": items}
 
@@ -799,9 +865,15 @@ def create_app(
     async def api_ai_inject(body: AiInjectBody, request: Request):
         _check_csrf(request)
         sess = _require_op(request)
-        _require_p4_writable()
-        turn = backend.inject_ai_text(body.text)  # type: ignore[union-attr]
-        audit.record(user=sess.user, role=sess.role, ip=_client_ip(request), action="ai.inject", args={"turn_id": turn["id"]}, result="ok")
+        _require_control_writable()
+        if backend is not None:
+            turn = backend.inject_ai_text(body.text)
+        else:
+            if ai_poller is None:
+                return _err(503, "UPSTREAM_UNAVAILABLE", "AI ADAM chưa sẵn sàng")
+            res = await ai_poller.inject_text(body.text)
+            turn = res.get("turn", {})
+        audit.record(user=sess.user, role=sess.role, ip=_client_ip(request), action="ai.inject", args={"turn_id": turn.get("id")}, result="ok")
         await hub.broadcast_event("ai_turn", turn)
         return {"ok": True, "turn": turn}
 
@@ -809,15 +881,22 @@ def create_app(
     async def api_ai_routing_get(request: Request):
         _require_session(request)
         if backend is None:
-            return _err(503, "UPSTREAM_UNAVAILABLE", "AI routing endpoint sẽ nối ở Pha 4")
+            if is_read_only or ai_poller is None:
+                return _err(503, "UPSTREAM_UNAVAILABLE", "AI routing chưa khả dụng")
+            return await ai_poller.get_routing()
         return {"ok": True, "mode": backend.routing_mode, "locked": backend.is_cost_locked()}
 
     @app.post("/api/ai/routing")
     async def api_ai_routing_post(body: AiRoutingBody, request: Request):
         _check_csrf(request)
         sess = _require_op(request)
-        _require_p4_writable()
-        res = backend.set_routing_mode(body.mode)  # type: ignore[union-attr]
+        _require_control_writable()
+        if backend is not None:
+            res = backend.set_routing_mode(body.mode)
+        else:
+            if ai_poller is None:
+                return _err(503, "UPSTREAM_UNAVAILABLE", "AI ADAM chưa sẵn sàng")
+            res = await ai_poller.set_routing(body.mode)
         audit.record(user=sess.user, role=sess.role, ip=_client_ip(request), action="ai.routing", args={"mode": body.mode}, result="ok")
         return {"ok": True, **res}
 
@@ -825,15 +904,22 @@ def create_app(
     async def api_ai_cost(request: Request):
         _require_session(request)
         if backend is None:
-            return _err(503, "UPSTREAM_UNAVAILABLE", "DeepSeek cost ledger sẽ nối ở Pha 4")
+            if is_read_only or ai_poller is None:
+                return _err(503, "UPSTREAM_UNAVAILABLE", "DeepSeek cost ledger chưa khả dụng")
+            return await ai_poller.get_cost()
         return {"ok": True, **backend.cost_summary()}
 
     @app.post("/api/ai/cost/budget")
     async def api_ai_budget(body: AiBudgetBody, request: Request):
         _check_csrf(request)
         sess = _require_op(request)
-        _require_p4_writable()
-        res = backend.set_budget(body.daily_budget_usd, body.auto_fallback_local_only)  # type: ignore[union-attr]
+        _require_control_writable()
+        if backend is not None:
+            res = backend.set_budget(body.daily_budget_usd, body.auto_fallback_local_only)
+        else:
+            if ai_poller is None:
+                return _err(503, "UPSTREAM_UNAVAILABLE", "AI ADAM chưa sẵn sàng")
+            res = await ai_poller.set_budget(body.daily_budget_usd, body.auto_fallback_local_only)
         audit.record(user=sess.user, role=sess.role, ip=_client_ip(request), action="ai.budget", args=body.model_dump(), result="ok")
         return {"ok": True, **res}
 
@@ -841,10 +927,15 @@ def create_app(
     async def api_ai_reset_day(body: ConfirmBody, request: Request):
         _check_csrf(request)
         sess = _require_op(request)
-        _require_p4_writable()
+        _require_control_writable()
         if not body.confirm:
             return _err(400, "VALIDATION", "Cần confirm=true để reset bộ đếm ngày")
-        res = backend.reset_day_cost()  # type: ignore[union-attr]
+        if backend is not None:
+            res = backend.reset_day_cost()
+        else:
+            if ai_poller is None:
+                return _err(503, "UPSTREAM_UNAVAILABLE", "AI ADAM chưa sẵn sàng")
+            res = await ai_poller.reset_day_cost()
         audit.record(user=sess.user, role=sess.role, ip=_client_ip(request), action="ai.reset_day", args={}, result="ok")
         return {"ok": True, **res}
 
@@ -852,8 +943,13 @@ def create_app(
     async def api_ai_balance_refresh(request: Request):
         _check_csrf(request, require_json=False)
         sess = _require_session(request)
-        _require_p4_writable()
-        res = backend.refresh_balance()  # type: ignore[union-attr]
+        _require_control_writable()
+        if backend is not None:
+            res = backend.refresh_balance()
+        else:
+            if ai_poller is None:
+                return _err(503, "UPSTREAM_UNAVAILABLE", "AI ADAM chưa sẵn sàng")
+            res = await ai_poller.refresh_balance()
         audit.record(user=sess.user, role=sess.role, ip=_client_ip(request), action="ai.balance_refresh", args={}, result="ok")
         return {"ok": True, **res}
 
@@ -861,8 +957,11 @@ def create_app(
     async def api_ai_cost_csv(request: Request):
         _require_session(request)
         if backend is None:
-            return _err(503, "UPSTREAM_UNAVAILABLE", "DeepSeek cost CSV sẽ nối ở Pha 4")
-        csv_text = backend.export_cost_csv()
+            if is_read_only or ai_poller is None:
+                return _err(503, "UPSTREAM_UNAVAILABLE", "DeepSeek cost CSV chưa khả dụng")
+            csv_text = await ai_poller.export_cost_csv()
+        else:
+            csv_text = backend.export_cost_csv()
         return PlainTextResponse(
             content=csv_text,
             media_type="text/csv; charset=utf-8",

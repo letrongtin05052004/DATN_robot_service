@@ -400,7 +400,7 @@ table.turns td.r{text-align:right;font-family:var(--mono)}
 .key{background:#fff;box-shadow:0 1px 0 rgba(15,23,42,.04)}
 .key.on{box-shadow:none}
 .tile{border-top:3px solid var(--iuh-blue)}
-.camwrap canvas{background:#0B111E}
+.camwrap canvas{background:transparent}
 .modal .box{box-shadow:0 20px 50px rgba(15,23,42,.3)}
 .goal .nm{color:var(--iuh-blue)}
 
@@ -515,8 +515,10 @@ main.pages{flex:1;min-width:0;position:relative;background:var(--bg)}
 
 /* camera page */
 .camp{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:12px;height:100%}
-.camstage{flex:1;min-height:0;position:relative;background:#0B111E}
+.camstage{flex:1;min-height:0;position:relative;background:#0B111E;overflow:hidden}
 .camstage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:zoom-in}
+.cam-mjpg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;user-select:none;transform-origin:center center}
+.miniwrap.dark{overflow:hidden}
 .caminfo{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line);flex:none}
 .caminfo div{padding:8px 14px;border-right:1px solid var(--line);min-width:0}
 .caminfo div:last-child{border-right:0}
@@ -665,7 +667,7 @@ table.ledger td.why{white-space:normal;color:var(--text-2);min-width:200px}
             </div>
             <div class="minifoot"><span>pose <b id="mmPose">—</b></span><span>Nav2 <b id="mmNav">—</b></span></div></div>
           <div class="panel"><div class="ph">Camera IMX500 <span class="sp"></span><span class="linkish" data-goto="camera">Mở Camera →</span></div>
-            <div class="miniwrap dark"><canvas id="camMini"></canvas>
+            <div class="miniwrap dark"><img id="camMiniImg" class="cam-mjpg hidden" alt=""><canvas id="camMini"></canvas>
               <div class="zctl dark" id="mCamZctl" title="Cuộn chuột để zoom · Kéo để lia khi đang zoom">
                 <button type="button" id="mCamZOut" title="Thu nhỏ (−)">−</button>
                 <span class="zval" id="mCamZVal" title="Bấm để về 1.0×">1.0×</span>
@@ -782,6 +784,7 @@ table.ledger td.why{white-space:normal;color:var(--text-2);min-width:200px}
           <div class="panel">
             <div class="ph">Camera · IMX500 <span class="meta">emotion_detection · robot/vision/detections</span><span class="sp"></span><span class="meta" id="camMeta">-- fps</span><button class="btn sm" id="camExpand" title="Toàn màn hình (C)">Toàn màn hình</button></div>
             <div class="camstage">
+              <img id="camImg" class="cam-mjpg hidden" alt="">
               <canvas id="cam"></canvas>
               <div class="zctl dark" id="camZctl" title="Cuộn chuột để zoom kỹ thuật số · Kéo để lia khi đang zoom">
                 <button type="button" id="camZOut" title="Thu nhỏ (−)">−</button>
@@ -793,7 +796,6 @@ table.ledger td.why{white-space:normal;color:var(--text-2);min-width:200px}
             </div>
             <div class="ovr" id="ovrBox" style="border-top:1px solid var(--line)">
               <label class="chk"><input type="checkbox" data-ov="all" checked><b style="color:var(--text)">AI overlay</b></label>
-              <label class="chk"><input type="checkbox" data-ov="person" checked>Person</label>
               <label class="chk"><input type="checkbox" data-ov="face" checked>Face</label>
               <label class="chk"><input type="checkbox" data-ov="id" checked>Face ID</label>
               <label class="chk"><input type="checkbox" data-ov="emo" checked>Cảm xúc</label>
@@ -949,7 +951,7 @@ table.ledger td.why{white-space:normal;color:var(--text-2);min-width:200px}
   <div class="box">
     <div class="ph">Camera · IMX500 · xem trực tiếp <span class="sp"></span><span class="meta" id="camMeta2"></span>
       <button class="btn sm" id="snapBtn">Chụp PNG</button><button class="btn sm" id="camClose">Đóng (Esc)</button></div>
-    <div class="camwrap"><canvas id="camBig"></canvas></div>
+    <div class="camwrap"><img id="camBigImg" class="cam-mjpg hidden" alt=""><canvas id="camBig"></canvas></div>
     <div class="ovr" id="ovrBox2"></div>
   </div>
 </div>

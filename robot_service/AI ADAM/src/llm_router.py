@@ -12,7 +12,7 @@ import unicodedata
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from typing import Dict, Iterable, Iterator, List, Optional
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional
 
 
 class DeepSeekError(RuntimeError):
@@ -30,6 +30,7 @@ class DeepSeekClient:
         timeout_seconds: float = 20.0,
         max_tokens: int = 160,
         enabled: bool = False,
+        on_usage: Optional[Callable[[Dict[str, Any], str], None]] = None,
     ):
         self._api_key = (api_key or "").strip()
         self.base_url = (base_url or "https://api.deepseek.com").rstrip("/")
@@ -37,6 +38,7 @@ class DeepSeekClient:
         self.timeout_seconds = timeout_seconds
         self.max_tokens = max_tokens
         self.enabled = bool(enabled)
+        self.on_usage = on_usage
 
     @property
     def available(self) -> bool:
@@ -46,7 +48,7 @@ class DeepSeekClient:
         if not self.available:
             raise DeepSeekError("DeepSeek API chưa được bật hoặc chưa có DEEPSEEK_API_KEY.")
 
-        payload = {
+        payload: Dict[str, Any] = {
             "model": self.model,
             "messages": messages,
             "stream": stream,
@@ -54,6 +56,8 @@ class DeepSeekClient:
             # Robot ưu tiên phản hồi nhanh, chỉ phát nội dung cuối cùng, không dùng CoT.
             "thinking": {"type": "disabled"},
         }
+        if stream:
+            payload["stream_options"] = {"include_usage": True}
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         return urllib.request.Request(
             url=f"{self.base_url}/chat/completions",
@@ -78,6 +82,27 @@ class DeepSeekClient:
         except TimeoutError as exc:
             raise DeepSeekError("DeepSeek API phản hồi quá thời gian cho phép.") from exc
 
+    def _emit_usage(self, usage: Optional[Dict[str, Any]], messages: List[Dict[str, str]], out_text: str) -> None:
+        if self.on_usage is None:
+            return
+        if isinstance(usage, dict) and (
+            "prompt_tokens" in usage or "completion_tokens" in usage or "prompt_cache_miss_tokens" in usage
+        ):
+            rec = dict(usage)
+            rec["usage_source"] = "api"
+        else:
+            in_chars = sum(len(str(m.get("content", ""))) for m in messages)
+            rec = {
+                "prompt_cache_hit_tokens": 0,
+                "prompt_cache_miss_tokens": max(1, in_chars // 3),
+                "completion_tokens": max(1, len(out_text) // 3),
+                "usage_source": "estimated",
+            }
+        try:
+            self.on_usage(rec, self.model)
+        except Exception:
+            pass
+
     def invoke(self, messages: List[Dict[str, str]]) -> str:
         request = self._build_request(messages, stream=False)
         with self._open(request) as response:
@@ -92,34 +117,51 @@ class DeepSeekClient:
                     raise DeepSeekError(
                         f"DeepSeek API kết thúc bất thường (finish_reason={finish_reason})."
                     )
-                return choice["message"]["content"] or ""
+                content = choice["message"]["content"] or ""
+                self._emit_usage(payload.get("usage"), messages, content)
+                return content
             except (KeyError, IndexError, TypeError, ValueError, UnicodeDecodeError) as exc:
                 raise DeepSeekError("DeepSeek API trả về dữ liệu không hợp lệ.") from exc
 
     def stream(self, messages: List[Dict[str, str]]) -> Iterator[str]:
         request = self._build_request(messages, stream=True)
+        stream_usage: Optional[Dict[str, Any]] = None
+        chunks: List[str] = []
         with self._open(request) as response:
-            for raw_line in response:
-                try:
-                    line = raw_line.decode("utf-8").strip()
-                except UnicodeDecodeError:
-                    continue
-                if not line or not line.startswith("data:"):
-                    continue
+            try:
+                for raw_line in response:
+                    try:
+                        line = raw_line.decode("utf-8").strip()
+                    except UnicodeDecodeError:
+                        continue
+                    if not line or not line.startswith("data:"):
+                        continue
 
-                data = line[5:].strip()
-                if data == "[DONE]":
-                    break
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
 
-                try:
-                    event = json.loads(data)
-                    delta = event["choices"][0].get("delta", {})
-                    # Chỉ phát content; reasoning_content không bao giờ được gửi tới TTS/tablet.
-                    content = delta.get("content")
-                except (KeyError, IndexError, TypeError, ValueError):
-                    continue
-                if content:
-                    yield content
+                    try:
+                        event = json.loads(data)
+                    except ValueError:
+                        continue
+                    if isinstance(event, dict) and isinstance(event.get("usage"), dict):
+                        stream_usage = event["usage"]
+                    try:
+                        choices = event.get("choices") or []
+                        if not choices:
+                            continue
+                        delta = choices[0].get("delta", {})
+                        # Chỉ phát content; reasoning_content không bao giờ được gửi tới TTS/tablet.
+                        content = delta.get("content")
+                    except (KeyError, IndexError, TypeError, ValueError):
+                        continue
+                    if content:
+                        chunks.append(content)
+                        yield content
+            finally:
+                if chunks or stream_usage is not None:
+                    self._emit_usage(stream_usage, messages, "".join(chunks))
 
 
 @dataclass(frozen=True)
@@ -150,6 +192,13 @@ class ModelRouter:
     def __init__(self, deepseek_client: DeepSeekClient, mode: str = "local_first"):
         self.deepseek_client = deepseek_client
         self.mode = mode if mode in {"local_first", "cloud_first", "local_only"} else "local_first"
+
+    def set_mode(self, mode: str) -> str:
+        normalized = (mode or "").strip().lower()
+        if normalized not in {"local_first", "cloud_first", "local_only"}:
+            raise ValueError(f"Chế độ routing không hợp lệ: {mode!r}")
+        self.mode = normalized
+        return self.mode
 
     @staticmethod
     def _normalize(text: str) -> str:

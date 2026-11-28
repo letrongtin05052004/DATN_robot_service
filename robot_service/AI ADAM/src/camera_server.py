@@ -51,7 +51,21 @@ def _trace_id(value: Any) -> str:
 _ACK_LOG_ID_ALLOWED = frozenset(
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
 )
-_ACK_LOG_STATUSES = ("queued", "playing", "played", "failed", "cancelled")
+_ACK_LOG_STATUSES = ("queued", "playing", "played", "skipped_muted", "failed", "cancelled")
+_ASSISTANT_REF = None
+_ASSISTANT_LOCK = threading.Lock()
+
+
+def register_assistant(assistant) -> None:
+    """Register live AdmissionAssistant instance for /internal/* control endpoints."""
+    global _ASSISTANT_REF
+    with _ASSISTANT_LOCK:
+        _ASSISTANT_REF = assistant
+
+
+def get_registered_assistant():
+    with _ASSISTANT_LOCK:
+        return _ASSISTANT_REF
 
 
 def _ack_log_id(value) -> str:
@@ -303,7 +317,7 @@ def _on_audio_ack_status(msg_id, status, duration_ms=None):
     with _ACTIVE_PLAYING_LOCK:
         if status == "playing":
             _ACTIVE_PLAYING_SEGMENTS.add(msg_id)
-        elif status in {"played", "failed", "cancelled"}:
+        elif status in {"played", "skipped_muted", "failed", "cancelled"}:
             _ACTIVE_PLAYING_SEGMENTS.discard(msg_id)
     _notify_audio_ack_callbacks(msg_id, status, duration_ms)
 
@@ -392,8 +406,8 @@ def wait_for_turn_audio_playback(timeout_per_segment: float = 20.0, max_retries:
 
         with _ACK_LOCK:
             cached = _ACK_RESULTS.get(msg_id)
-        if cached and cached.get("status") == "played":
-            seg["status"] = "played"
+        if cached and cached.get("status") in {"played", "skipped_muted"}:
+            seg["status"] = cached.get("status")
             continue
         if cached and cached.get("status") in {"failed", "cancelled"}:
             safe_print(f"[Avatar MQTT] [Segment {idx}/{len(segments)}] Pi báo {cached['status']} (msg_id={msg_id}): {cached.get('error')}")
@@ -404,8 +418,8 @@ def wait_for_turn_audio_playback(timeout_per_segment: float = 20.0, max_retries:
         pb_event = threading.Event()
         with _ACK_LOCK:
             cached = _ACK_RESULTS.get(msg_id)
-            if cached and cached.get("status") == "played":
-                seg["status"] = "played"
+            if cached and cached.get("status") in {"played", "skipped_muted"}:
+                seg["status"] = cached.get("status")
                 seg_ok = True
             elif cached and cached.get("status") in {"failed", "cancelled"}:
                 seg["status"] = cached["status"]
@@ -423,8 +437,8 @@ def wait_for_turn_audio_playback(timeout_per_segment: float = 20.0, max_retries:
 
             with _ACK_LOCK:
                 cached = _ACK_RESULTS.get(msg_id)
-            if cached and cached.get("status") == "played":
-                seg["status"] = "played"
+            if cached and cached.get("status") in {"played", "skipped_muted"}:
+                seg["status"] = cached.get("status")
                 seg_ok = True
             elif cached and cached.get("status") in {"failed", "cancelled"}:
                 safe_print(f"[Avatar MQTT] [Segment {idx}/{len(segments)}] Pi báo {cached['status']} (msg_id={msg_id}): {cached.get('error')}")
@@ -460,7 +474,7 @@ def wait_for_audio_playback(message_id: str | None = None, timeout: float = 20.0
         res = _ACK_RESULTS.get(target_id)
         if res:
             st = res.get("status")
-            if st == "played":
+            if st in {"played", "skipped_muted"}:
                 return True
             elif st in {"failed", "cancelled"}:
                 safe_print(f"[Avatar MQTT] Pi báo phát âm thanh thất bại (msg_id={target_id}): {res.get('error')}")
@@ -692,7 +706,22 @@ class AvatarHTTPRequestHandler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
             with STATE_LOCK:
-                data = json.dumps(STATE)
+                payload = dict(STATE)
+            ws_cnt = 0
+            try:
+                from src import ws_server as _ws_mod
+                srv = getattr(_ws_mod, "_default_server", None)
+                if srv is not None:
+                    lock = getattr(srv, "_clients_lock", None)
+                    if lock is not None:
+                        with lock:
+                            ws_cnt = len(getattr(srv, "_clients", ()))
+                    else:
+                        ws_cnt = len(getattr(srv, "_clients", ()))
+            except Exception:
+                ws_cnt = 0
+            payload["ws_clients"] = int(ws_cnt)
+            data = json.dumps(payload)
             self.wfile.write(data.encode("utf-8"))
             
         elif self.path.startswith("/set_speaking"):
@@ -775,11 +804,152 @@ class AvatarHTTPRequestHandler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
             self.wfile.write(chunk_bytes)
+        elif self.path.startswith("/internal/"):
+            self._handle_internal_get()
+            return
         else:
             self.send_response(404)
             self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
             self.wfile.write(b"Not found")
+
+    def _send_json(self, code: int, payload: dict):
+        raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _check_internal_auth(self) -> bool:
+        import hmac
+        expected = os.getenv("CDT14_INTERNAL_TOKEN", "").strip()
+        got = (self.headers.get("X-CDT14-Token") or "").strip()
+        if not expected or not hmac.compare_digest(got, expected):
+            self._send_json(401, {"ok": False, "error": "unauthorized"})
+            return False
+        return True
+
+    def _handle_internal_get(self):
+        if not self._check_internal_auth():
+            return
+        from urllib.parse import urlparse, parse_qs
+        from src.cost_ledger import get_cost_ledger, get_turn_history
+
+        parsed = urlparse(self.path)
+        path = parsed.path
+        ledger = get_cost_ledger()
+
+        if path == "/internal/ai/turns":
+            qs = parse_qs(parsed.query)
+            try:
+                since_id = int(qs.get("since_id", ["0"])[0])
+            except ValueError:
+                since_id = 0
+            self._send_json(200, {"ok": True, "turns": get_turn_history().list_since(since_id)})
+        elif path == "/internal/ai/routing":
+            asst = get_registered_assistant()
+            mode = getattr(getattr(asst, "model_router", None), "mode", None) or ledger.get_routing_mode()
+            self._send_json(200, {"ok": True, "mode": mode, "locked": ledger.is_cloud_locked()})
+        elif path == "/internal/ai/cost":
+            self._send_json(200, {"ok": True, **ledger.summary()})
+        elif path == "/internal/ai/cost/ledger.csv":
+            csv_bytes = ledger.export_csv().encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/csv; charset=utf-8")
+            self.send_header("Content-Length", str(len(csv_bytes)))
+            self.end_headers()
+            self.wfile.write(csv_bytes)
+        else:
+            self._send_json(404, {"ok": False, "error": "not_found"})
+
+    def do_POST(self):
+        if not self.path.startswith("/internal/"):
+            self._send_json(404, {"ok": False, "error": "not_found"})
+            return
+        if not self._check_internal_auth():
+            return
+        from urllib.parse import urlparse
+        from src.cost_ledger import get_cost_ledger, get_turn_history
+
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        raw_body = self.rfile.read(min(length, 65536)) if length > 0 else b"{}"
+        try:
+            body = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+            if not isinstance(body, dict):
+                body = {}
+        except Exception:
+            self._send_json(400, {"ok": False, "error": "invalid_json"})
+            return
+
+        path = urlparse(self.path).path
+        ledger = get_cost_ledger()
+
+        if path == "/internal/ai/inject":
+            text = str(body.get("text", "")).strip()
+            if not text or len(text) > 300:
+                self._send_json(400, {"ok": False, "error": "invalid_text"})
+                return
+            with STATE_LOCK:
+                STATE["conversation_active"] = True
+            ok = publish_voice_query(text, metadata={"source": "dashboard_inject"})
+            if not ok:
+                self._send_json(409, {"ok": False, "error": "PIPELINE_BUSY"})
+                return
+            self._send_json(200, {"ok": True, "queued": True, "text": text})
+        elif path == "/internal/ai/routing":
+            mode = str(body.get("mode", "")).strip().lower()
+            try:
+                mode = ledger.set_routing_mode(mode)
+                asst = get_registered_assistant()
+                if asst is not None and getattr(asst, "model_router", None) is not None:
+                    asst.model_router.set_mode(mode)
+            except ValueError as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+                return
+            self._send_json(200, {"ok": True, "mode": mode, "locked": ledger.is_cloud_locked()})
+        elif path == "/internal/ai/cost/budget":
+            try:
+                cap = float(body.get("daily_budget_usd", 0.50))
+                auto_fb = bool(body.get("auto_fallback_local_only", True))
+                res = ledger.set_budget(cap, auto_fb)
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+                return
+            self._send_json(200, {"ok": True, **res})
+        elif path == "/internal/ai/cost/reset_day":
+            if not body.get("confirm"):
+                self._send_json(400, {"ok": False, "error": "confirm_required"})
+                return
+            self._send_json(200, {"ok": True, **ledger.reset_day()})
+        elif path == "/internal/ai/balance/refresh":
+            try:
+                res = ledger.refresh_balance(config.DEEPSEEK_API_KEY, config.DEEPSEEK_BASE_URL, force=True)
+            except Exception as exc:
+                self._send_json(503, {"ok": False, "error": str(exc)})
+                return
+            self._send_json(200, {"ok": True, **res})
+        elif path == "/internal/tts":
+            text = str(body.get("text", "")).strip()
+            if not text or len(text) > 200:
+                self._send_json(400, {"ok": False, "error": "invalid_text"})
+                return
+            try:
+                from src.tts_stream import download_tts
+                audio_bytes = download_tts(text)
+                if not audio_bytes:
+                    self._send_json(503, {"ok": False, "error": "tts_synthesis_failed"})
+                    return
+                ok = publish_audio_to_pi(audio_bytes)
+                msg_id = get_last_published_message_id() or ""
+                if not ok:
+                    self._send_json(503, {"ok": False, "error": "mqtt_publish_failed", "message_id": msg_id})
+                    return
+                self._send_json(200, {"ok": True, "message_id": msg_id})
+            except Exception as exc:
+                self._send_json(503, {"ok": False, "error": f"tts_error: {exc}"})
+        else:
+            self._send_json(404, {"ok": False, "error": "not_found"})
 
     def log_message(self, format, *args):
         print(f"[Avatar HTTP] {format % args}")
@@ -883,10 +1053,10 @@ def run_camera():
                             if len(_ACK_RESULTS) > _ACK_RESULTS_MAX:
                                 _ACK_RESULTS.popitem(last=False)
                             waiter = _ACK_WAITERS.get(msg_id)
-                            if waiter and st in {"queued", "playing", "played", "failed", "cancelled"}:
+                            if waiter and st in {"queued", "playing", "played", "skipped_muted", "failed", "cancelled"}:
                                 waiter.set()
                             pb_waiter = _PLAYBACK_WAITERS.get(msg_id)
-                            if pb_waiter and st in {"played", "failed", "cancelled"}:
+                            if pb_waiter and st in {"played", "skipped_muted", "failed", "cancelled"}:
                                 pb_waiter.set()
                         # Giữ nguyên prefix legacy 'Pi ACK: msg_id=<id> status=<status>'
                         # (ID không quote) cho collector cũ, rồi mới thêm mốc thời gian.

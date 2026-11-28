@@ -174,12 +174,180 @@ def on_connect(client, userdata, flags, rc, properties=None):
         print(f"[Audio Service] Connected successfully to Mosquitto Broker at {config.MQTT_BROKER}")
         client.subscribe(config.MQTT_AUDIO_OUTPUT_TOPIC, qos=1)
         client.subscribe(config.MQTT_AUDIO_STATUS_TOPIC, qos=1)
+        ctrl_topic = getattr(config, "MQTT_AUDIO_CONTROL_TOPIC", "robot/audio/control")
+        if ctrl_topic:
+            client.subscribe(ctrl_topic, qos=1)
         nav_topic = getattr(config, "MQTT_NAV_MOVING_TOPIC", "robot/navigation/moving")
         if nav_topic:
             client.subscribe(nav_topic, qos=0)
+        publish_audio_control_state(client)
         print(f"[Audio Service] Subscribed to topic: {config.MQTT_AUDIO_OUTPUT_TOPIC} (QoS 1)")
     else:
         print(f"[Audio Service] MQTT connection failed with code {rc}")
+
+
+_AUDIO_CTRL_LOCK = threading.Lock()
+
+
+def _rms_to_dbfs(rms: float) -> int:
+    import math
+    val = max(1.0, float(rms))
+    return max(-50, min(-25, int(round(20.0 * math.log10(val / 32768.0)))))
+
+
+def _dbfs_to_rms(dbfs: float) -> float:
+    return max(30.0, float(round(32768.0 * (10.0 ** (float(dbfs) / 20.0)))))
+
+
+def _speaker_max_boost() -> float:
+    return max(0.1, float(getattr(config, "SPEAKER_VOLUME_MAX_BOOST", 3.0)))
+
+
+_USER_VAD_BASE_RMS: float | None = None
+_AUDIO_CTRL_STATE = {
+    "mic": True,
+    "speaker": True,
+    "volume": max(
+        0,
+        min(
+            100,
+            int(round(float(getattr(config, "SPEAKER_VOLUME_BOOST", 1.5)) / _speaker_max_boost() * 100.0)),
+        ),
+    ),
+    "vad_threshold_dbfs": _rms_to_dbfs(getattr(config, "SILENCE_THRESHOLD", 180)),
+    "vad_state": "listening",
+    "mic_level": 0.0,
+    "spk_level": 0.0,
+}
+
+
+def _apply_runtime_vad_threshold(rms_thresh: float, *, nav_active: bool = False) -> None:
+    """Apply runtime VAD base threshold directly to mic_recorder.vad_tracker & silence_threshold."""
+    rec = mic_recorder
+    if rec is None:
+        return
+    tracker = getattr(rec, "vad_tracker", None)
+    if tracker is None:
+        return
+    ceiling = float(getattr(tracker, "ceiling", getattr(config, "VAD_THRESHOLD_CEILING", 1200)))
+    base = min(float(rms_thresh), ceiling)
+    if nav_active:
+        base = max(base, float(getattr(config, "NAV_SILENCE_THRESHOLD", 280)))
+    tracker.base_threshold = base
+    tracker.threshold = compute_vad_threshold(
+        float(getattr(tracker, "noise_floor", 0.0)),
+        base_threshold=tracker.base_threshold,
+        multiplier=float(getattr(tracker, "multiplier", getattr(config, "VAD_NOISE_MULTIPLIER", 3.0))),
+        margin=float(getattr(tracker, "margin", getattr(config, "VAD_NOISE_MARGIN", 80))),
+        ceiling=ceiling,
+    )
+    rec.silence_threshold = tracker.threshold
+
+
+def _is_mic_publish_enabled() -> bool:
+    with _AUDIO_CTRL_LOCK:
+        return bool(_AUDIO_CTRL_STATE["mic"])
+
+
+def _is_speaker_enabled() -> bool:
+    with _AUDIO_CTRL_LOCK:
+        return bool(_AUDIO_CTRL_STATE["speaker"])
+
+
+def publish_audio_control_state(client=None, req_id: str = "") -> None:
+    active = client or _MQTT_CLIENT
+    if active is None:
+        return
+    topic = getattr(config, "MQTT_AUDIO_CONTROL_STATE_TOPIC", "robot/audio/control/state")
+    with _AUDIO_CTRL_LOCK:
+        snap = dict(_AUDIO_CTRL_STATE)
+        if not snap["mic"]:
+            snap["vad_state"] = "muted"
+        elif snap["vad_state"] == "muted":
+            snap["vad_state"] = "listening"
+    snap["req_id"] = str(req_id or "")
+    snap["ts"] = int(time.time() * 1000)
+    try:
+        active.publish(topic, json.dumps(snap), qos=0, retain=True)
+    except Exception:
+        pass
+
+
+def _apply_alsa_volume(volume_pct: int) -> None:
+    import subprocess
+    ctrl = getattr(config, "ALSA_VOLUME_CONTROL", "Master")
+    pct = max(0, min(100, int(volume_pct)))
+    try:
+        subprocess.run(
+            ["amixer", "sset", ctrl, f"{pct}%"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=2,
+            check=False,
+        )
+    except Exception:
+        pass
+
+
+def handle_audio_control_command(client, payload_bytes: bytes) -> None:
+    """Handle Spec §6.2 robot/audio/control JSON commands (mic, speaker, volume, vad, meter)."""
+    try:
+        data = json.loads(payload_bytes.decode("utf-8"))
+        if not isinstance(data, dict):
+            return
+    except Exception:
+        return
+    cmd = str(data.get("cmd", "")).strip().lower()
+    val = data.get("value")
+    req_id = str(data.get("req_id", ""))
+    changed = False
+    vol_to_apply: int | None = None
+    with _AUDIO_CTRL_LOCK:
+        if cmd == "mic":
+            _AUDIO_CTRL_STATE["mic"] = bool(val)
+            _AUDIO_CTRL_STATE["vad_state"] = "listening" if bool(val) else "muted"
+            changed = True
+        elif cmd == "speaker":
+            _AUDIO_CTRL_STATE["speaker"] = bool(val)
+            changed = True
+        elif cmd == "volume":
+            try:
+                v = max(0, min(100, int(round(float(val)))))
+                _AUDIO_CTRL_STATE["volume"] = v
+                config.SPEAKER_VOLUME_BOOST = round((v / 100.0) * _speaker_max_boost(), 2)
+                vol_to_apply = v
+                changed = True
+            except (TypeError, ValueError):
+                return
+        elif cmd == "vad":
+            global _USER_VAD_BASE_RMS
+            try:
+                dbfs = max(-50, min(-25, int(round(float(val)))))
+                _AUDIO_CTRL_STATE["vad_threshold_dbfs"] = dbfs
+                rms_thresh = _dbfs_to_rms(dbfs)
+                _USER_VAD_BASE_RMS = rms_thresh
+                config.SILENCE_THRESHOLD = int(round(rms_thresh))
+                changed = True
+            except (TypeError, ValueError):
+                return
+        elif cmd == "meter":
+            changed = True
+    if cmd == "vad" and changed and _USER_VAD_BASE_RMS is not None:
+        _apply_runtime_vad_threshold(_USER_VAD_BASE_RMS, nav_active=_is_nav_moving_active())
+    if vol_to_apply is not None:
+        threading.Thread(target=_apply_alsa_volume, args=(vol_to_apply,), daemon=True).start()
+    if changed:
+        publish_audio_control_state(client, req_id=req_id)
+
+
+def _audio_control_heartbeat_loop():
+    """Spec §6.2: publish retained robot/audio/control/state every 5 s so Gateway never marks audio STALE."""
+    while running:
+        publish_audio_control_state()
+        for _ in range(25):
+            if not running:
+                break
+            time.sleep(0.2)
 
 def playback_worker(client=None):
     """Worker luồng riêng phát tuần tự từng packet âm thanh, không chặn MQTT loop."""
@@ -209,6 +377,13 @@ def playback_worker(client=None):
         active_client = client or _MQTT_CLIENT
         try:
             if cancel_event.is_set():
+                continue
+            if not _is_speaker_enabled():
+                print(f"[Audio Service] [seq={seq}] Speaker muted -> skipped_muted ({msg_tag}).")
+                if message_id:
+                    with dedupe_lock:
+                        dedupe_cache[message_id] = "skipped_muted"
+                    send_ack(active_client, message_id, "skipped_muted")
                 continue
             if speaker_player is not None:
                 speaker_player.cancel_event = cancel_event
@@ -433,6 +608,8 @@ def on_message(client, userdata, msg):
                     remote_idle = True
                 if not playback_active.is_set() and playback_queue.empty():
                     schedule_microphone_resume()
+        elif msg.topic == getattr(config, "MQTT_AUDIO_CONTROL_TOPIC", "robot/audio/control"):
+            handle_audio_control_command(client, msg.payload)
         elif msg.topic == getattr(config, "MQTT_NAV_MOVING_TOPIC", "robot/navigation/moving"):
             if getattr(msg, "retain", False) is True:
                 return
@@ -517,7 +694,10 @@ def microphone_worker(client):
                 f"margin={int(tracker.margin)}, min_speech={mic_recorder.min_speech_duration:.2f}s)."
             )
         elif (not active) and nav_vad_applied and baseline_vad is not None:
-            tracker.base_threshold, tracker.margin, mic_recorder.min_speech_duration = baseline_vad
+            saved_base = _USER_VAD_BASE_RMS if _USER_VAD_BASE_RMS is not None else baseline_vad[0]
+            tracker.base_threshold = min(float(saved_base), float(tracker.ceiling))
+            tracker.margin = baseline_vad[1]
+            mic_recorder.min_speech_duration = baseline_vad[2]
             tracker.threshold = compute_vad_threshold(
                 tracker.noise_floor,
                 base_threshold=tracker.base_threshold,
@@ -551,7 +731,7 @@ def microphone_worker(client):
             wav_bytes = mic_recorder.record_phrase(
                 stop_checker=_mic_stop_checker
             )
-            if wav_bytes and running and microphone_enabled.is_set():
+            if wav_bytes and running and microphone_enabled.is_set() and _is_mic_publish_enabled():
                 size_kb = len(wav_bytes) / 1024.0
                 prefix = "[LOOPBACK TEST] " if getattr(config, 'ENABLE_LOOPBACK_TEST', False) else ""
                 print(f"[Audio Service] {prefix}Phrase captured ({size_kb:.1f} KB). Publishing to MQTT {config.MQTT_AUDIO_INPUT_TOPIC}...")
@@ -640,6 +820,10 @@ def main():
     # Start the microphone capture worker.
     mic_thread = threading.Thread(target=microphone_worker, args=(client,), daemon=True)
     mic_thread.start()
+
+    # Spec §6.2: 5s retained heartbeat on robot/audio/control/state
+    hb_thread = threading.Thread(target=_audio_control_heartbeat_loop, name="audio-ctrl-hb", daemon=True)
+    hb_thread.start()
 
     print("[Audio Service] Audio Service is up and running. Press Ctrl+C to exit.")
     try:

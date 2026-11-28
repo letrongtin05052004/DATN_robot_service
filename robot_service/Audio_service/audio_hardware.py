@@ -1375,7 +1375,12 @@ class I2SSpeakerPlayer:
             )
             return False
 
-        boost_factor = getattr(config, 'SPEAKER_VOLUME_BOOST', 0.5)
+        boost_factor = float(getattr(config, 'SPEAKER_VOLUME_BOOST', 1.5))
+        af_filter = (
+            f"volume={boost_factor:.2f},alimiter=limit=0.95:attack=5:release=50:level=false"
+            if boost_factor > 1.0
+            else f"volume={boost_factor:.2f}"
+        )
 
         with tempfile.TemporaryDirectory(prefix="audio_playback_") as temp_dir:
             input_file = os.path.join(temp_dir, f"input.{fmt}")
@@ -1391,7 +1396,7 @@ class I2SSpeakerPlayer:
             cmd_ffmpeg = [
                 "ffmpeg", "-y", "-v", "warning",
                 "-i", input_file,
-                "-af", f"volume={boost_factor}",
+                "-af", af_filter,
                 "-ar", "48000", "-ac", "2",
                 "-f", "wav", output_file
             ]

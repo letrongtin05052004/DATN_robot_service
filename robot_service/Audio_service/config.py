@@ -9,6 +9,9 @@ MQTT_AUDIO_INPUT_TOPIC = "robot/audio/input"
 MQTT_AUDIO_OUTPUT_TOPIC = "robot/audio/output"
 MQTT_AUDIO_STATUS_TOPIC = "robot/audio/status"
 MQTT_AUDIO_ACK_TOPIC = "robot/audio/ack"
+MQTT_AUDIO_CONTROL_TOPIC = "robot/audio/control"
+MQTT_AUDIO_CONTROL_STATE_TOPIC = "robot/audio/control/state"
+ALSA_VOLUME_CONTROL = os.getenv("ADAM_ALSA_VOLUME_CONTROL", "Master")
 MQTT_NAV_MOVING_TOPIC = os.getenv("ADAM_AUDIO_NAV_MOVING_TOPIC", "robot/navigation/moving")
 ACK_CACHE_SIZE = 500
 
@@ -80,8 +83,10 @@ LOOPBACK_SPEECH_START_CHUNKS = 3
 LOOPBACK_MIN_SPEECH_VARIATION = 0.05
 LOOPBACK_MIN_SPEECH_SPREAD = 10.0
 
-# Speaker output (software gain: 1.0 = 100%)
-SPEAKER_VOLUME_BOOST = 0.5
+# Speaker output (software gain; Dashboard 0-100% maps linearly to 0.0..SPEAKER_VOLUME_MAX_BOOST)
+# TTS audio sits ~6-10 dB quieter than mastered YouTube music, so allow up to 3.0x with ffmpeg alimiter.
+SPEAKER_VOLUME_MAX_BOOST = 3.0
+SPEAKER_VOLUME_BOOST = 1.5
 
 # Keep the microphone muted briefly after the final ALSA playback completes so
 # that speaker reverberation cannot immediately trigger VAD/STT.
