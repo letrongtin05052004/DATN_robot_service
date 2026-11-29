@@ -712,6 +712,13 @@ table.ledger td.why{white-space:normal;color:var(--text-2);min-width:200px}
             </div>
             <!-- AUTO -->
             <div id="autoBox" class="hidden">
+              <div id="poseConfirmBox" style="background:#FEF3C7;border:1px solid #F59E0B;border-radius:8px;padding:8px 10px;margin-bottom:10px">
+                <div style="font-size:12.5px;font-weight:700;color:#92400E;margin-bottom:6px">Xác nhận vị trí AMCL trước khi tự hành</div>
+                <div class="btnrow" style="margin:0;gap:6px">
+                  <button class="btn primary sm needs-op" id="btnConfirmHome" style="flex:1">Robot đang ở Home (0, 0)</button>
+                  <button class="btn sm needs-op" id="btnConfirmAmcl" title="Chỉ dùng khi thấy vị trí robot trên bản đồ đã khớp thực tế">Tin AMCL hiện tại</button>
+                </div>
+              </div>
               <div class="sec-t">Teachpoints <span class="mono dim3" style="font-weight:400;letter-spacing:0;text-transform:none">lab_square_waypoints.yaml</span></div>
               <div class="goal-list" id="goalList"></div>
               <div class="dim3" style="font-size:13px;margin-top:5px">Hoặc kéo chuột trên bản đồ để đặt <span class="mono">2D Goal Pose</span>. Chọn đích khác khi đang chạy = preempt.</div>

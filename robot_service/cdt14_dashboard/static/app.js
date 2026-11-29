@@ -640,6 +640,18 @@ $('#cancelBtn').addEventListener('click', async () => {
   try { await apiReq('POST', '/api/nav/cancel'); toast('Đã hủy hành trình Nav2', 'warn'); }
   catch (e) { toast(e.message, 'err'); }
 });
+$('#btnConfirmHome')?.addEventListener('click', async () => {
+  try {
+    await apiReq('POST', '/api/nav/confirm_pose', { pose: [0.0, 0.0, 0.0] });
+    toast('Đã xác nhận Robot ở Home (0, 0, 0) & hội tụ AMCL — bấm GO được ngay!', 'ok');
+  } catch (e) { toast(e.message, 'warn'); }
+});
+$('#btnConfirmAmcl')?.addEventListener('click', async () => {
+  try {
+    await apiReq('POST', '/api/nav/confirm_pose', { pose: null });
+    toast('Đã xác nhận vị trí AMCL hiện tại — bấm GO được ngay!', 'ok');
+  } catch (e) { toast(e.message, 'warn'); }
+});
 $('#resumeBtn').addEventListener('click', async () => {
   try { await apiReq('POST', '/api/nav/resume'); toast('Đang tiếp tục hành trình', 'ok'); }
   catch (e) { toast(e.message, 'err'); }
@@ -1411,6 +1423,8 @@ function renderActivePage(m) {
     $('#fPose').textContent = m.pose.x != null ? `${fmt(m.pose.x, 3)}, ${fmt(m.pose.y, 3)}, ${fmt(deg(m.pose.yaw), 1)}°` : '—';
     $('#fCov').textContent = m.pose.cov_xy != null ? `${fmt(m.pose.cov_xy, 3)} m` : '—';
     $('#fMin').textContent = m.scan.front_min_m != null ? `${fmt(m.scan.front_min_m)} m` : '—';
+    const pcBox = $('#poseConfirmBox');
+    if (pcBox) pcBox.classList.toggle('hidden', m.nav.pose_confirmed === true || S.mode !== 'AUTO');
     $('#navSt').textContent = m.nav.state;
     $('#navGoal').textContent = m.nav.goal || '—';
     $('#nRem').textContent = m.nav.remaining_m != null ? `${fmt(m.nav.remaining_m)} m` : '—';
