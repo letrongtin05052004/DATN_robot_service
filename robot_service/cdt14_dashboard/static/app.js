@@ -667,10 +667,18 @@ $('#btnConfirmHome')?.addEventListener('click', async () => {
   } catch (e) { toast(e.message, 'warn'); }
 });
 $('#btnConfirmAmcl')?.addEventListener('click', async () => {
+  const btn = $('#btnConfirmAmcl');
   try {
-    await apiReq('POST', '/api/nav/confirm_pose', { pose: null });
-    toast('Đã xác nhận vị trí AMCL hiện tại — bấm GO được ngay!', 'ok');
+    if (btn) { btn.disabled = true; btn.textContent = 'Đang dò vị trí...'; }
+    toast('Đang rải hạt AMCL & xoay nhẹ để tự tìm vị trí trên bản đồ (~5s)...', 'info');
+    const res = await apiReq('POST', '/api/nav/global_localize');
+    const p = res.pose || [0, 0, 0];
+    const deg = (p[2] * 180 / Math.PI).toFixed(1);
+    toast(`Đã định vị tại (${p[0].toFixed(2)}, ${p[1].toFixed(2)}, ${deg}°) — bấm GO được ngay!`, res.localized ? 'ok' : 'warn');
   } catch (e) { toast(e.message, 'warn'); }
+  finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Tự dò vị trí (AMCL)'; }
+  }
 });
 $('#resumeBtn').addEventListener('click', async () => {
   try { await apiReq('POST', '/api/nav/resume'); toast('Đang tiếp tục hành trình', 'ok'); }

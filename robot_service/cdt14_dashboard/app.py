@@ -711,6 +711,31 @@ def create_app(
         )
         return {"ok": True, "nav_stack": st}
 
+    @app.post("/api/nav/global_localize")
+    async def api_nav_global_localize(request: Request):
+        _check_csrf(request, require_json=False)
+        sess = _require_op(request, need_lease=True)
+        _require_control_writable()
+        if safety.estop:
+            return _err(409, "ESTOP_ACTIVE", "Reset E-STOP trước khi tự dò vị trí AMCL")
+        await cancel_nav_cb("global_localize")
+        await cancel_final_cb()
+        if nav_manager is None:
+            return _err(503, "NAV_UNAVAILABLE", "NavManager chưa sẵn sàng")
+        res = await nav_manager.global_localize(stop_check=lambda: bool(safety.estop))
+        audit.record(
+            user=sess.user,
+            role=sess.role,
+            ip=_client_ip(request),
+            action="nav.global_localize",
+            args={},
+            result="ok" if res.get("ok") else "fail",
+            lease=lease.current.lease_id if lease.current else None,
+        )
+        if not res.get("ok"):
+            return _err(503, "GLOBAL_LOC_FAIL", str(res.get("error", "Không gọi được /reinitialize_global_localization")))
+        return res
+
     @app.post("/api/nav/cancel")
     async def api_nav_cancel(request: Request):
         _check_csrf(request, require_json=False)

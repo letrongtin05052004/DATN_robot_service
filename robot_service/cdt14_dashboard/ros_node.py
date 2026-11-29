@@ -277,6 +277,7 @@ class RosBridge:
         self._lm_is_active_cli: Any = None
         self._cancel_all_goals_cli: Any = None
         self._nomotion_cli: Any = None
+        self._global_loc_cli: Any = None
         self._clear_global_cli: Any = None
         self._clear_local_cli: Any = None
         self._nav_cli: Any = None
@@ -353,6 +354,77 @@ class RosBridge:
             return fut.done()
         except Exception:
             return False
+
+    def reinitialize_global_localization_sync(self) -> bool:
+        """Scatter AMCL particles uniformly over free space via /reinitialize_global_localization."""
+        if self.read_only or self._global_loc_cli is None:
+            return False
+        try:
+            if not self._global_loc_cli.service_is_ready():
+                return False
+            from std_srvs.srv import Empty
+
+            fut = self._global_loc_cli.call_async(Empty.Request())
+            deadline = time.monotonic() + 1.0
+            while not fut.done() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            return fut.done()
+        except Exception:
+            return False
+
+    def spin_to_localize_sync(
+        self,
+        duration_s: float = 7.0,
+        min_spin_s: float = 2.8,
+        omega: float = 0.65,
+        stop_check: Callable[[], bool] | None = None,
+    ) -> dict[str, Any]:
+        """Scatter AMCL globally and gently spin in place until AMCL converges onto true pose."""
+        if self.read_only:
+            return {"ok": False, "localized": False, "error": "read_only"}
+        ok_glob = self.reinitialize_global_localization_sync()
+        if not ok_glob:
+            return {"ok": False, "localized": False, "error": "global_localization_unavailable"}
+
+        # Give AMCL a brief moment to scatter particles before spinning
+        time.sleep(0.25)
+        self.request_nomotion_update_sync()
+
+        t0 = time.monotonic()
+        converged = False
+        try:
+            while (time.monotonic() - t0) < duration_s:
+                if stop_check is not None and stop_check():
+                    break
+                self.publish_twist(0.0, float(omega))
+                time.sleep(0.10)
+                elapsed = time.monotonic() - t0
+                if elapsed >= min_spin_s and self.is_amcl_localized(max_cov_var=0.04):
+                    converged = True
+                    break
+        finally:
+            for _ in range(4):
+                self.publish_twist(0.0, 0.0)
+                time.sleep(0.04)
+
+        # Final stationary nomotion update to tighten covariance
+        time.sleep(0.20)
+        self.request_nomotion_update_sync()
+        time.sleep(0.20)
+        localized = converged or self.is_amcl_localized(max_cov_var=0.05)
+        with self._lock:
+            pose = list(self._amcl_pose) if hasattr(self, "_amcl_pose") and self._amcl_pose else None
+            cov = list(self._amcl_cov)
+        if pose is None:
+            p = self.state.pose
+            pose = [float(p.get("x", 0.0)), float(p.get("y", 0.0)), float(p.get("yaw", 0.0))]
+        return {
+            "ok": True,
+            "localized": bool(localized),
+            "pose": [round(float(pose[0]), 3), round(float(pose[1]), 3), round(float(pose[2]), 3)],
+            "cov": [round(float(cov[0]), 4), round(float(cov[1]), 4)],
+            "elapsed_s": round(time.monotonic() - t0, 2),
+        }
 
     def has_any_nav2_nodes(self) -> bool:
         """B2: Return True if any core Nav2 node is still present in the ROS 2 graph."""
@@ -771,6 +843,7 @@ class RosBridge:
                         from std_srvs.srv import Empty
 
                         bridge._nomotion_cli = self.create_client(Empty, "/request_nomotion_update")
+                        bridge._global_loc_cli = self.create_client(Empty, "/reinitialize_global_localization")
                     except Exception:
                         pass
                     try:

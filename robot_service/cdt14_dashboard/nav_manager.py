@@ -195,6 +195,28 @@ class NavStackManager:
         await self._trigger_nomotion_updates()
         return self.status()
 
+    async def global_localize(self, stop_check: Callable[[], bool] | None = None) -> dict[str, Any]:
+        """Scatter AMCL particles across the whole map and spin gently to self-localize automatically."""
+        if self.ros_bridge is None:
+            return {"ok": False, "error": "ros_bridge_unavailable", "nav_stack": self.status()}
+        fn = getattr(self.ros_bridge, "spin_to_localize_sync", None)
+        if not callable(fn):
+            return {"ok": False, "error": "global_localize_unsupported", "nav_stack": self.status()}
+        self._log("INFO", "Bắt đầu Tự dò vị trí (AMCL Global Localization + xoay nhẹ)...")
+        res = await asyncio.to_thread(fn, 7.0, 2.8, 0.65, stop_check)
+        if res.get("ok"):
+            self._pose_confirmed = True
+            self._set_stack_state(self._stack_state, self._last_error)
+            p = res.get("pose", [0.0, 0.0, 0.0])
+            self._log(
+                "INFO",
+                f"Tự dò vị trí hoàn tất ({res.get('elapsed_s', 0)}s): "
+                f"({p[0]:.2f}, {p[1]:.2f}, {math.degrees(p[2]):.1f}°) localized={res.get('localized')}",
+            )
+        else:
+            self._log("WARN", f"Tự dò vị trí thất bại: {res.get('error')}")
+        return {**res, "nav_stack": self.status()}
+
     def status(self) -> dict[str, Any]:
         pid = self._proc.pid if (self._proc is not None and self._proc.poll() is None) else self._pgid
         return {
