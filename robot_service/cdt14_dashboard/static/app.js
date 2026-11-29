@@ -353,6 +353,20 @@ function onEvent(m) {
     S.turns = S.turns.slice(0, 200);
     renderTurns();
     refreshCost();
+  } else if (m.kind === 'nav_result' && m.data) {
+    const d = m.data;
+    if (d.goal && d.result) {
+      S.navHistory.unshift({
+        goal: d.goal,
+        result: d.result,
+        t: d.t != null ? d.t : 0,
+        err_cm: d.err_cm != null ? d.err_cm : null,
+      });
+      S.navHistory = S.navHistory.slice(0, 20);
+      renderNavHist();
+      const errTxt = d.err_cm != null ? ` · sai số ${(+d.err_cm).toFixed(1)} cm` : '';
+      toast(`${d.goal}: ${d.result} (${(+d.t || 0).toFixed(1)} s${errTxt})`, d.result === 'SUCCEEDED' ? 'ok' : 'warn');
+    }
   } else if (m.kind === 'toast' && m.data && m.data.message) {
     toast(m.data.message, 'warn');
   }
