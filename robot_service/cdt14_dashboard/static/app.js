@@ -935,7 +935,7 @@ class Chart {
     });
   }
 }
-const chV = new Chart($('#chV'), { series: [{ name: 'lệnh', color: '#153E90' }, { name: 'đo', color: '#eb6834' }], min: -0.25, max: 0.35, dec: 2 });
+const chV = new Chart($('#chV'), { series: [{ name: 'lệnh', color: '#153E90' }, { name: 'đo', color: '#eb6834' }], min: -0.25, max: 0.55, dec: 2 });
 const chB = new Chart($('#chB'), { series: [{ name: 'v_bat', color: '#153E90' }], dec: 2 });
 const chF = new Chart($('#chF'), { series: [{ name: 'min range', color: '#153E90' }], min: 0, max: 3, dec: 1 });
 
@@ -1438,6 +1438,11 @@ function renderActivePage(m) {
   } else if (p === 'control') {
     $('#gvTxt').textContent = `${fmt(m.vel.v_meas)} / ${fmt(m.vel.v_cmd)}`;
     $('#gwTxt').textContent = `${fmt(m.vel.w_meas)} / ${fmt(m.vel.w_cmd)}`;
+    const gvF = $('#gvFill'), gvC = $('#gvCmd'), gwF = $('#gwFill'), gwC = $('#gwCmd');
+    if (gvF) gvF.style.width = `${clamp(Math.abs(m.vel.v_meas || 0) / 0.50 * 100, 0, 100)}%`;
+    if (gvC) gvC.style.left = `${clamp(Math.abs(m.vel.v_cmd || 0) / 0.50 * 100, 0, 100)}%`;
+    if (gwF) gwF.style.width = `${clamp(Math.abs(m.vel.w_meas || 0) / 0.85 * 100, 0, 100)}%`;
+    if (gwC) gwC.style.left = `${clamp(Math.abs(m.vel.w_cmd || 0) / 0.85 * 100, 0, 100)}%`;
     $('#wL').textContent = m.vel.v_l_mmps != null ? `${m.vel.v_l_mmps} mm/s` : '—';
     $('#wR').textContent = m.vel.v_r_mmps != null ? `${m.vel.v_r_mmps} mm/s` : '—';
     $('#fPose').textContent = m.pose.x != null ? `${fmt(m.pose.x, 3)}, ${fmt(m.pose.y, 3)}, ${fmt(deg(m.pose.yaw), 1)}°` : '—';
