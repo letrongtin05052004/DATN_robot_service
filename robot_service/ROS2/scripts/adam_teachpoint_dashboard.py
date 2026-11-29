@@ -4,19 +4,24 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import math
+import sqlite3
 import subprocess
 import threading
 import time
+from datetime import datetime, timezone, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+from PIL import Image, ImageDraw
 from action_msgs.msg import GoalStatus
 from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, Twist
 from nav2_msgs.action import NavigateToPose
-from nav_msgs.msg import Odometry
+from nav_msgs.msg import OccupancyGrid, Odometry
 import rclpy
 from rclpy.action import ActionClient
 from rclpy.node import Node
@@ -28,21 +33,113 @@ import yaml
 
 MAP_DIR = Path("/home/tinle/DATN/robot_service/ROS2/maps")
 CFG_DIR = Path("/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/config")
+SQLITE_DB = Path("/home/tinle/DATN/robot_service/AI ADAM/data/khoa_co_khi.db")
+ACTIVE_MAP_ID = "floor_x3_map"
+TZ_VN = timezone(timedelta(hours=7))
+
+
+def _sqlite_list_rooms() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Return (room_options, saved_teachpoints) from khoa_co_khi.db."""
+    options: list[dict[str, Any]] = [
+        {"id": "home", "label": "home — Điểm xuất phát / Sạc"},
+        {"id": "sanh_chinh", "label": "sanh_chinh — Sảnh chính tầng X3"},
+        {"id": "thang_may", "label": "thang_may — Khu Thang máy"},
+        {"id": "nha_ve_sinh", "label": "nha_ve_sinh — Khu Nhà vệ sinh"},
+    ]
+    saved: list[dict[str, Any]] = []
+    if not SQLITE_DB.exists():
+        return options, saved
+    con = sqlite3.connect(str(SQLITE_DB))
+    try:
+        cur = con.cursor()
+        for ma, ten in cur.execute(
+            "SELECT ma_phong, ten_tieng_viet FROM phong_ban WHERE ma_phong LIKE 'X03%' ORDER BY ma_phong"
+        ).fetchall():
+            options.append({"id": str(ma), "label": f"{ma} — {ten}"})
+        for row in cur.execute(
+            "SELECT id, ma_phong, name, pose_x, pose_y, pose_yaw, updated_at FROM teachpoints WHERE map_id=? ORDER BY updated_at DESC",
+            (ACTIVE_MAP_ID,),
+        ).fetchall():
+            saved.append(
+                {
+                    "id": row[0],
+                    "ma_phong": row[1] or "",
+                    "name": row[2],
+                    "x": float(row[3]),
+                    "y": float(row[4]),
+                    "yaw": float(row[5]),
+                    "yaw_deg": round(math.degrees(float(row[5])), 1),
+                    "updated_at": row[6],
+                }
+            )
+    finally:
+        con.close()
+    return options, saved
+
+
+def _sqlite_save_teachpoint(
+    wp_id: str, x: float, y: float, yaw: float, cov: list[float]
+) -> str:
+    """Save teachpoint into SQLite (teachpoints + matching phong_ban row) and return display name."""
+    now_iso = datetime.now(TZ_VN).isoformat(timespec="seconds")
+    cov_str = json.dumps(cov)
+    disp_name = wp_id
+    if not SQLITE_DB.exists():
+        return disp_name
+    con = sqlite3.connect(str(SQLITE_DB))
+    try:
+        cur = con.cursor()
+        # Match phong_ban case-insensitively (e.g. x03.07 or X03.07)
+        row = cur.execute(
+            "SELECT ma_phong, ten_tieng_viet FROM phong_ban WHERE UPPER(ma_phong) = UPPER(?)",
+            (wp_id,),
+        ).fetchone()
+        ma_phong = row[0] if row else None
+        if row:
+            disp_name = f"{row[0]} ({row[1]})"
+            cur.execute(
+                """UPDATE phong_ban
+                   SET map_id=?, pose_x=?, pose_y=?, pose_yaw=?, amcl_cov=?, pose_updated_at=?
+                   WHERE ma_phong=?""",
+                (ACTIVE_MAP_ID, round(x, 4), round(y, 4), round(yaw, 4), cov_str, now_iso, ma_phong),
+            )
+        cur.execute(
+            """INSERT INTO teachpoints (id, ma_phong, name, map_id, pose_x, pose_y, pose_yaw, amcl_cov, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET
+                 ma_phong=excluded.ma_phong,
+                 name=excluded.name,
+                 map_id=excluded.map_id,
+                 pose_x=excluded.pose_x,
+                 pose_y=excluded.pose_y,
+                 pose_yaw=excluded.pose_yaw,
+                 amcl_cov=excluded.amcl_cov,
+                 updated_at=excluded.updated_at""",
+            (wp_id, ma_phong, disp_name, ACTIVE_MAP_ID, round(x, 4), round(y, 4), round(yaw, 4), cov_str, now_iso),
+        )
+        con.commit()
+    finally:
+        con.close()
+    return disp_name
 
 HTML_PAGE = """<!DOCTYPE html>
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<title>ADAM Control & Teachpoint Dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>ADAM Control & SLAM Mobile Dashboard</title>
 <style>
-  body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 20px; }
-  .wrap { max-width: 900px; margin: 0 auto; }
-  h1 { font-size: 22px; margin-bottom: 6px; color: #38bdf8; }
-  .sub { color: #94a3b8; font-size: 13px; margin-bottom: 18px; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; }
-  .dpad { display: grid; grid-template-columns: repeat(3, 68px); gap: 8px; justify-content: center; margin: 12px 0; }
-  .key { height: 60px; border-radius: 10px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 22px; font-weight: 700; cursor: pointer; user-select: none; display: flex; align-items: center; justify-content: center; }
+  body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 12px; -webkit-user-select: none; user-select: none; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  h1 { font-size: 19px; margin: 4px 0 6px; color: #38bdf8; }
+  .sub { color: #94a3b8; font-size: 12.5px; margin-bottom: 12px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 14px; }
+  .map-box { background: #0f172a; border: 1px solid #334155; border-radius: 10px; overflow: hidden; text-align: center; margin-bottom: 12px; min-height: 220px; display: flex; align-items: center; justify-content: center; }
+  .map-box img { max-width: 100%; max-height: 46vh; object-fit: contain; display: block; margin: 0 auto; }
+  .dpad { display: grid; grid-template-columns: repeat(3, 82px); gap: 10px; justify-content: center; margin: 10px 0; touch-action: none; }
+  .key { height: 74px; border-radius: 14px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 28px; font-weight: 700; cursor: pointer; user-select: none; touch-action: none; display: flex; align-items: center; justify-content: center; }
   .key.active { background: #0284c7; border-color: #38bdf8; transform: scale(0.96); }
   .key.stop { background: #991b1b; border-color: #ef4444; font-size: 13px; }
   .row { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
@@ -60,27 +157,34 @@ HTML_PAGE = """<!DOCTYPE html>
 <div class="wrap">
   <h1>ROBOT ADAM — Điều Khiển Tay & Chạy Thử Teachpoint (Lai B2)</h1>
   <div class="sub">Dùng <b>4 phím mũi tên (↑ ↓ ← →)</b> hoặc <b>W A S D</b> để lái tay. Dùng bảng bên phải để bấm gọi xe tự hành tới <b>home / diem_1 / diem_2</b>.</div>
+  <div class="card" style="margin-bottom:14px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+      <b>Bản đồ SLAM trực tiếp (như RViz2)</b>
+      <span id="map_info" style="font-size:12px; color:#94a3b8;">Đang chờ /map...</span>
+    </div>
+    <div class="map-box"><img id="slam_map" alt="SLAM Map"></div>
+  </div>
   <div class="grid">
     <div class="card">
-      <h3>1. Điều khiển Bằng Phím Hướng</h3>
+      <h3>1. Điều khiển Cảm ứng / Phím Hướng</h3>
       <div class="dpad">
         <div></div>
-        <div class="key" id="k-up" onmousedown="pressKey('up')" onmouseup="releaseAll()" onmouseleave="releaseAll()">↑</div>
+        <div class="key" id="k-up" onmousedown="pressKey('up')" onmouseup="releaseAll()" onmouseleave="releaseAll()" ontouchstart="event.preventDefault();pressKey('up')" ontouchend="event.preventDefault();releaseAll()" ontouchcancel="releaseAll()">↑</div>
         <div></div>
-        <div class="key" id="k-left" onmousedown="pressKey('left')" onmouseup="releaseAll()" onmouseleave="releaseAll()">←</div>
-        <div class="key stop" id="k-stop" onclick="stopNow()">STOP</div>
-        <div class="key" id="k-right" onmousedown="pressKey('right')" onmouseup="releaseAll()" onmouseleave="releaseAll()">→</div>
+        <div class="key" id="k-left" onmousedown="pressKey('left')" onmouseup="releaseAll()" onmouseleave="releaseAll()" ontouchstart="event.preventDefault();pressKey('left')" ontouchend="event.preventDefault();releaseAll()" ontouchcancel="releaseAll()">←</div>
+        <div class="key stop" id="k-stop" onclick="stopNow()" ontouchstart="event.preventDefault();stopNow()">STOP</div>
+        <div class="key" id="k-right" onmousedown="pressKey('right')" onmouseup="releaseAll()" onmouseleave="releaseAll()" ontouchstart="event.preventDefault();pressKey('right')" ontouchend="event.preventDefault();releaseAll()" ontouchcancel="releaseAll()">→</div>
         <div></div>
-        <div class="key" id="k-down" onmousedown="pressKey('down')" onmouseup="releaseAll()" onmouseleave="releaseAll()">↓</div>
+        <div class="key" id="k-down" onmousedown="pressKey('down')" onmouseup="releaseAll()" onmouseleave="releaseAll()" ontouchstart="event.preventDefault();pressKey('down')" ontouchend="event.preventDefault();releaseAll()" ontouchcancel="releaseAll()">↓</div>
         <div></div>
       </div>
       <div class="row">
-        <label>Tốc độ thẳng: <b id="v_lbl">0.30</b> m/s</label>
-        <input type="range" id="v_lin" min="0.15" max="0.50" step="0.05" value="0.30" oninput="v_lbl.textContent=Number(this.value).toFixed(2)">
+        <label>Tốc độ thẳng: <b id="v_lbl">0.20</b> m/s</label>
+        <input type="range" id="v_lin" min="0.15" max="0.50" step="0.05" value="0.20" oninput="v_lbl.textContent=Number(this.value).toFixed(2)">
       </div>
       <div class="row">
-        <label>Tốc độ xoay: <b id="w_lbl">0.45</b> rad/s</label>
-        <input type="range" id="v_ang" min="0.25" max="0.80" step="0.05" value="0.45" oninput="w_lbl.textContent=Number(this.value).toFixed(2)">
+        <label>Tốc độ xoay: <b id="w_lbl">0.30</b> rad/s</label>
+        <input type="range" id="v_ang" min="0.20" max="0.80" step="0.05" value="0.30" oninput="w_lbl.textContent=Number(this.value).toFixed(2)">
       </div>
     </div>
     <div class="card">
@@ -98,9 +202,13 @@ HTML_PAGE = """<!DOCTYPE html>
         <button class="btn amber" onclick="saveMap()">Lưu Map</button>
       </div>
       <div class="row">
-        <input type="text" id="wp_name" value="home" placeholder="Tên điểm" style="width:140px;">
-        <button class="btn" onclick="saveWp()">Lưu Teachpoint</button>
+        <select id="wp_select" style="background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:6px;padding:7px 10px;max-width:240px;" onchange="document.getElementById('wp_name').value=this.value"></select>
       </div>
+      <div class="row">
+        <input type="text" id="wp_name" value="home" placeholder="Mã phòng (vd X03.07)" style="width:155px;">
+        <button class="btn green" onclick="saveWp()">Lưu vào SQLite</button>
+      </div>
+      <div id="saved_rooms" class="stat" style="margin-top:10px; max-height:170px; overflow-y:auto;">Đang tải danh sách phòng từ SQLite...</div>
     </div>
   </div>
   <div id="log">Sẵn sàng. Bạn có thể lái tay bằng phím mũi tên hoặc bấm nút Chạy về HOME / Đi DIEM_1 / Đi DIEM_2!</div>
@@ -145,6 +253,10 @@ window.addEventListener('keyup', e => {
 });
 window.addEventListener('blur', releaseAll);
 setInterval(() => { if (held.size > 0) sendTwist(); }, 100);
+setInterval(() => {
+  const img = document.getElementById('slam_map');
+  if (img) img.src = '/api/map.png?t=' + Date.now();
+}, 800);
 setInterval(async () => {
   try {
     const r = await fetch('/api/status');
@@ -153,6 +265,8 @@ setInterval(async () => {
       `Odom: (${d.odom_x.toFixed(3)}, ${d.odom_y.toFixed(3)}) yaw=${d.odom_yaw_deg.toFixed(1)}°<br>` +
       `Map Pose: (${d.map_x.toFixed(3)}, ${d.map_y.toFixed(3)}) yaw=${d.map_yaw_deg.toFixed(1)}° [${d.map_src}]<br>` +
       `Nav: <b>${d.nav_state}</b> | Cmd: vx=${d.vx.toFixed(2)}, wz=${d.wz.toFixed(2)}`;
+    const mi = document.getElementById('map_info');
+    if (mi && d.map_size) mi.textContent = d.map_size;
   } catch (e) {}
 }, 250);
 async function goWp(name) {
@@ -172,12 +286,41 @@ async function saveMap() {
   const d = await r.json();
   logMsg(d.ok ? ('Đã lưu map: ' + d.msg) : ('Lỗi lưu map: ' + d.msg));
 }
+async function loadRooms() {
+  try {
+    const r = await fetch('/api/rooms');
+    const d = await r.json();
+    const sel = document.getElementById('wp_select');
+    if (sel && sel.options.length === 0) {
+      for (const o of (d.options || [])) {
+        const opt = document.createElement('option');
+        opt.value = o.id;
+        opt.textContent = o.label;
+        sel.appendChild(opt);
+      }
+    }
+    const box = document.getElementById('saved_rooms');
+    if (box) {
+      if (!d.saved || d.saved.length === 0) {
+        box.innerHTML = '<span style="color:#94a3b8;">Chưa lưu phòng nào vào SQLite (floor_x3_map).</span>';
+      } else {
+        box.innerHTML = '<b>Đã lưu trong SQLite (' + d.saved.length + ' điểm):</b><br>' + d.saved.map(s =>
+          `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;gap:6px;">` +
+          `<span><b>${s.id}</b> (${s.x.toFixed(2)}, ${s.y.toFixed(2)}, ${s.yaw_deg}°)</span>` +
+          `<button class="btn" style="padding:3px 8px;font-size:11px;" onclick="goWp('${s.id}')">GO</button></div>`
+        ).join('');
+      }
+    }
+  } catch (e) {}
+}
+loadRooms();
 async function saveWp() {
   const name = document.getElementById('wp_name').value.trim();
   if (!name) return;
   const r = await fetch('/api/save_wp', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name})});
   const d = await r.json();
-  logMsg(d.ok ? ('Đã lưu Teachpoint [' + name + ']: ' + d.msg) : ('Lỗi: ' + d.msg));
+  logMsg(d.ok ? ('Đã lưu SQLite + YAML [' + name + ']: ' + d.msg) : ('Lỗi: ' + d.msg));
+  if (d.ok) loadRooms();
 }
 </script>
 </body>
@@ -208,8 +351,16 @@ class DashboardNode(Node):
         self.last_final_status: dict[str, Any] | None = None
         self._nav_cancel_event = threading.Event()
         self._active_goal_handle = None
+        self._map_raw: tuple[int, int, float, float, float, np.ndarray] | None = None
+        self.map_size_str = ""
 
         self.create_subscription(Odometry, "/odom", self._on_odom, 20)
+        map_qos = QoSProfile(
+            depth=1,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL,
+        )
+        self.create_subscription(OccupancyGrid, "/map", self._on_map, map_qos)
         amcl_qos = QoSProfile(
             depth=1,
             reliability=ReliabilityPolicy.RELIABLE,
@@ -218,6 +369,56 @@ class DashboardNode(Node):
         self.create_subscription(PoseWithCovarianceStamped, "/amcl_pose", self._on_amcl, amcl_qos)
         self.create_subscription(String, "/adam/final_status", self._on_final_status, 10)
         self.create_timer(0.05, self._publish_loop)
+
+    def _on_map(self, msg: OccupancyGrid) -> None:
+        w, h = int(msg.info.width), int(msg.info.height)
+        res = float(msg.info.resolution)
+        ox = float(msg.info.origin.position.x)
+        oy = float(msg.info.origin.position.y)
+        arr = np.asarray(msg.data, dtype=np.int16).reshape((h, w))
+        with self.lock:
+            self._map_raw = (w, h, res, ox, oy, arr)
+            self.map_size_str = f"{w}x{h} ({w*res:.1f}m × {h*res:.1f}m)"
+
+    def render_map_png(self) -> bytes | None:
+        with self.lock:
+            mr = self._map_raw
+        if mr is None:
+            return None
+        w, h, res, ox, oy, g = mr
+        img = np.full((h, w), 185, dtype=np.uint8)
+        img[g == 0] = 250
+        img[g >= 50] = 15
+        img = np.flipud(img)
+        rgb = Image.fromarray(img, mode="L").convert("RGB")
+        draw = ImageDraw.Draw(rgb)
+        # Draw origin (0,0) blue cross
+        px0 = int(round((0.0 - ox) / res))
+        py0 = h - 1 - int(round((0.0 - oy) / res))
+        if 0 <= px0 < w and 0 <= py0 < h:
+            draw.line([(px0 - 5, py0), (px0 + 5, py0)], fill=(56, 189, 248), width=2)
+            draw.line([(px0, py0 - 5), (px0, py0 + 5)], fill=(56, 189, 248), width=2)
+        # Draw saved SQLite teachpoint pins in amber
+        _, saved_pts = _sqlite_list_rooms()
+        for sp in saved_pts:
+            sx = int(round((sp["x"] - ox) / res))
+            sy = h - 1 - int(round((sp["y"] - oy) / res))
+            if 0 <= sx < w and 0 <= sy < h:
+                draw.ellipse([(sx - 4, sy - 4), (sx + 4, sy + 4)], fill=(245, 158, 11), outline=(15, 23, 42))
+                draw.text((sx + 6, sy - 6), sp["id"], fill=(217, 119, 6))
+        # Draw robot pose (red dot + green heading arrow)
+        mx, my, myaw, _, _ = self.get_map_pose()
+        rx = int(round((mx - ox) / res))
+        ry = h - 1 - int(round((my - oy) / res))
+        if 0 <= rx < w and 0 <= ry < h:
+            r = max(4, int(round(0.25 / res)))
+            draw.ellipse([(rx - r, ry - r), (rx + r, ry + r)], fill=(239, 68, 68), outline=(255, 255, 255))
+            hx = int(round(rx + math.cos(myaw) * (r * 2.2)))
+            hy = int(round(ry - math.sin(myaw) * (r * 2.2)))
+            draw.line([(rx, ry), (hx, hy)], fill=(34, 197, 94), width=3)
+        buf = io.BytesIO()
+        rgb.save(buf, format="PNG")
+        return buf.getvalue()
 
     def _on_odom(self, msg: Odometry) -> None:
         q = msg.pose.pose.orientation
@@ -292,9 +493,13 @@ class DashboardNode(Node):
         self.nav_state = "CANCELED"
 
     def run_hybrid_b2_goto(self, wp_name: str) -> None:
-        wp_file = CFG_DIR / "lab_square_waypoints.yaml"
-        doc = yaml.safe_load(wp_file.read_text(encoding="utf-8"))
-        wp = doc.get("waypoints", {}).get(wp_name)
+        wp = None
+        for wp_file in [MAP_DIR / "floor_x3_waypoints.yaml", CFG_DIR / "floor_x3_waypoints.yaml", CFG_DIR / "lab_square_waypoints.yaml"]:
+            if wp_file.exists():
+                doc = yaml.safe_load(wp_file.read_text(encoding="utf-8")) or {}
+                wp = doc.get("waypoints", {}).get(wp_name)
+                if wp:
+                    break
         if not wp:
             self.nav_state = f"UNKNOWN:{wp_name}"
             return
@@ -404,17 +609,36 @@ def make_handler(node: DashboardNode):
             self.wfile.write(raw)
 
         def do_GET(self) -> None:
-            if self.path == "/":
+            path = self.path.split("?", 1)[0]
+            if path in ("/", "/index.html", ""):
                 raw = HTML_PAGE.encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(raw)))
                 self.end_headers()
                 self.wfile.write(raw)
+            elif path == "/favicon.ico":
+                self.send_response(204)
+                self.end_headers()
+            elif path == "/api/rooms":
+                opts, saved = _sqlite_list_rooms()
+                self._send_json({"options": opts, "saved": saved})
+            elif path == "/api/map.png":
+                png = node.render_map_png()
+                if png is None:
+                    self.send_error(503, "No /map yet")
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(png)))
+                self.end_headers()
+                self.wfile.write(png)
             elif self.path == "/api/status":
                 with node.lock:
                     ox, oy, oyaw = node.odom_pose
                     vx, wz = node.vx, node.wz
+                    msz = node.map_size_str
                 mx, my, myaw, src, _ = node.get_map_pose()
                 self._send_json(
                     {
@@ -428,6 +652,7 @@ def make_handler(node: DashboardNode):
                         "nav_state": node.nav_state,
                         "vx": vx,
                         "wz": wz,
+                        "map_size": msz,
                     }
                 )
             else:
@@ -457,19 +682,25 @@ def make_handler(node: DashboardNode):
                 else:
                     self._send_json({"ok": False, "msg": res.stderr or res.stdout})
             elif self.path == "/api/save_wp":
-                wp_name = str(body.get("name", "")).strip().lower()
+                wp_name = str(body.get("name", "")).strip()
                 if not wp_name:
                     self._send_json({"ok": False, "msg": "Tên điểm trống"})
                     return
                 mx, my, myaw, src, cov = node.get_map_pose()
-                for wp_file in [MAP_DIR / "lab_square_waypoints.yaml", CFG_DIR / "lab_square_waypoints.yaml"]:
-                    doc = yaml.safe_load(wp_file.read_text(encoding="utf-8")) if wp_file.exists() else {"schema_version": 2, "frame_id": "map", "waypoints": {}}
+                disp_name = _sqlite_save_teachpoint(wp_name, mx, my, myaw, cov)
+                for wp_file in [MAP_DIR / "floor_x3_waypoints.yaml", CFG_DIR / "floor_x3_waypoints.yaml"]:
+                    doc = (
+                        yaml.safe_load(wp_file.read_text(encoding="utf-8"))
+                        if wp_file.exists()
+                        else {"schema_version": 2, "map_id": ACTIVE_MAP_ID, "frame_id": "map", "waypoints": {}}
+                    )
                     wps = doc.setdefault("waypoints", {})
-                    entry = wps.setdefault(wp_name, {"name": f"Trạm {wp_name}"})
+                    entry = wps.setdefault(wp_name, {"name": disp_name})
+                    entry["name"] = disp_name
                     entry["pose"] = [round(mx, 4), round(my, 4), round(myaw, 4)]
                     entry["amcl_cov"] = cov
                     wp_file.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True), encoding="utf-8")
-                self._send_json({"ok": True, "msg": f"({mx:.4f}, {my:.4f}, yaw={math.degrees(myaw):+.2f}°) [{src}]"})
+                self._send_json({"ok": True, "msg": f"{disp_name} ({mx:.3f}, {my:.3f}, yaw={math.degrees(myaw):+.1f}°) [{src}]"})
             else:
                 self.send_error(404)
 
@@ -481,8 +712,8 @@ def main() -> None:
     node = DashboardNode()
     spin_thread = threading.Thread(target=rclpy.spin, args=(node,), daemon=True)
     spin_thread.start()
-    server = ThreadingHTTPServer(("127.0.0.1", 8899), make_handler(node))
-    print("[adam_teachpoint_dashboard] Listening on http://127.0.0.1:8899", flush=True)
+    server = ThreadingHTTPServer(("0.0.0.0", 8899), make_handler(node))
+    print("[adam_teachpoint_dashboard] Listening on http://0.0.0.0:8899", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

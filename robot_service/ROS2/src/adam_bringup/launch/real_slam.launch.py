@@ -5,7 +5,7 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
-from launch.conditions import IfCondition
+from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
@@ -36,6 +36,11 @@ def generate_launch_description():
         "track_width_m",
         default_value="0.399",
         description="Effective wheel track separation (m)",
+    )
+    manhattan_arg = DeclareLaunchArgument(
+        "manhattan",
+        default_value="true",
+        description="Enable Manhattan-World yaw corrector (odom_mw -> odom) and corridor SLAM params",
     )
 
     # 1. Canonical static TF tree from URDF (base_footprint -> base_link -> laser_link -> laser_frame)
@@ -86,19 +91,41 @@ def generate_launch_description():
         output="screen",
     )
 
-    # 3. SLAM Toolbox Online Async Node (publishes map -> odom)
-    slam_params_file = os.path.join(bringup_dir, "config", "real", "real_slam.yaml")
-    slam_launch = IncludeLaunchDescription(
+    # 3. Optional Manhattan-World Yaw Corrector (TF: odom_mw -> odom, leaves /odom untouched)
+    manhattan_node = Node(
+        package="adam_bringup",
+        executable="manhattan_yaw_corrector.py",
+        name="manhattan_yaw_corrector",
+        parameters=[{"use_sim_time": False, "enable": True}],
+        condition=IfCondition(LaunchConfiguration("manhattan")),
+        output="screen",
+    )
+
+    # 4. SLAM Toolbox Online Async Node (publishes map -> odom_mw when manhattan:=true, else map -> odom)
+    slam_params_corridor = os.path.join(bringup_dir, "config", "real", "real_slam_corridor.yaml")
+    slam_params_default = os.path.join(bringup_dir, "config", "real", "real_slam.yaml")
+    slam_launch_mw = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(slam_toolbox_dir, "launch", "online_async_launch.py")
         ),
         launch_arguments={
             "use_sim_time": "false",
-            "slam_params_file": slam_params_file,
+            "slam_params_file": slam_params_corridor,
         }.items(),
+        condition=IfCondition(LaunchConfiguration("manhattan")),
+    )
+    slam_launch_default = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(slam_toolbox_dir, "launch", "online_async_launch.py")
+        ),
+        launch_arguments={
+            "use_sim_time": "false",
+            "slam_params_file": slam_params_default,
+        }.items(),
+        condition=UnlessCondition(LaunchConfiguration("manhattan")),
     )
 
-    # 4. RViz2 visualization
+    # 5. RViz2 visualization
     rviz_config_path = os.path.join(bringup_dir, "config", "adam_slam.rviz")
     rviz_node = Node(
         package="rviz2",
@@ -115,8 +142,11 @@ def generate_launch_description():
         rviz_arg,
         wheel_radius_arg,
         track_width_arg,
+        manhattan_arg,
         robot_state_publisher,
         bridge_node,
-        slam_launch,
+        manhattan_node,
+        slam_launch_mw,
+        slam_launch_default,
         rviz_node,
     ])
