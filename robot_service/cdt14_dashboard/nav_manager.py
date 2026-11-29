@@ -202,16 +202,18 @@ class NavStackManager:
         fn = getattr(self.ros_bridge, "spin_to_localize_sync", None)
         if not callable(fn):
             return {"ok": False, "error": "global_localize_unsupported", "nav_stack": self.status()}
-        self._log("INFO", "Bắt đầu Tự dò vị trí (AMCL Global Localization + xoay nhẹ)...")
-        res = await asyncio.to_thread(fn, 7.0, 2.8, 0.65, stop_check)
+        self._log("INFO", "Bắt đầu Tự dò vị trí 360° (Scan-to-Map + AMCL)...")
+        res = await asyncio.to_thread(fn, 6.5, 2.5, 0.80, stop_check)
         if res.get("ok"):
             self._pose_confirmed = True
             self._set_stack_state(self._stack_state, self._last_error)
             p = res.get("pose", [0.0, 0.0, 0.0])
+            sc = res.get("score")
+            sc_txt = f" score={sc:.2f}" if isinstance(sc, (int, float)) else ""
             self._log(
                 "INFO",
                 f"Tự dò vị trí hoàn tất ({res.get('elapsed_s', 0)}s): "
-                f"({p[0]:.2f}, {p[1]:.2f}, {math.degrees(p[2]):.1f}°) localized={res.get('localized')}",
+                f"({p[0]:.2f}, {p[1]:.2f}, {math.degrees(p[2]):.1f}°){sc_txt} localized={res.get('localized')}",
             )
         else:
             self._log("WARN", f"Tự dò vị trí thất bại: {res.get('error')}")

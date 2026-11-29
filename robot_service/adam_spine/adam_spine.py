@@ -305,14 +305,14 @@ class FinalPoseController:
         track_width_m: float = 0.399,
         max_approach_dist_m: float = 0.50,
         xy_tol_m: float = 0.015,
-        yaw_tol_rad: float = math.radians(1.2),
-        max_v_mps: float = 0.32,
+        yaw_tol_rad: float = math.radians(0.8),
+        max_v_mps: float = 0.22,
         min_v_mps: float = 0.14,
-        kp_dist: float = 1.4,
-        kp_heading: float = 2.1,
-        kp_yaw: float = 1.70,
-        min_omega_rad_s: float = 0.30,
-        max_omega_rad_s: float = 1.15,
+        kp_dist: float = 0.7,
+        kp_heading: float = 1.6,
+        kp_yaw: float = 1.45,
+        min_omega_rad_s: float = 0.28,
+        max_omega_rad_s: float = 1.00,
         timeout_s: float = 20.0,
         max_done_yaw_rad: float = math.radians(3.0),
     ) -> None:
@@ -452,7 +452,7 @@ class FinalPoseController:
                 self._xy_reached = True
                 self.phase = "FINAL_YAW"
                 if abs(e_yaw) > self.yaw_tol_rad:
-                    self._settle_until = float(now) + 0.14
+                    self._settle_until = float(now) + 0.24
                     return 0.0, 0.0, None, {}
             elif abs(heading_err) > math.radians(22.0):
                 self.phase = "TURN_TO_POINT"

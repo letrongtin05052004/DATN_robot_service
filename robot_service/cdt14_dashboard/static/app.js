@@ -670,11 +670,12 @@ $('#btnConfirmAmcl')?.addEventListener('click', async () => {
   const btn = $('#btnConfirmAmcl');
   try {
     if (btn) { btn.disabled = true; btn.textContent = 'Đang dò vị trí...'; }
-    toast('Đang rải hạt AMCL & xoay nhẹ để tự tìm vị trí trên bản đồ (~5s)...', 'info');
+    toast('Đang xoay quét LiDAR 360° & đối khớp toàn bản đồ (~5s)...', 'info');
     const res = await apiReq('POST', '/api/nav/global_localize');
     const p = res.pose || [0, 0, 0];
     const deg = (p[2] * 180 / Math.PI).toFixed(1);
-    toast(`Đã định vị tại (${p[0].toFixed(2)}, ${p[1].toFixed(2)}, ${deg}°) — bấm GO được ngay!`, res.localized ? 'ok' : 'warn');
+    const sc = typeof res.score === 'number' ? ` · khớp ${(res.score * 100).toFixed(0)}%` : '';
+    toast(`Đã định vị tại (${p[0].toFixed(2)}, ${p[1].toFixed(2)}, ${deg}°${sc}) — bấm GO được ngay!`, res.localized ? 'ok' : 'warn');
   } catch (e) { toast(e.message, 'warn'); }
   finally {
     if (btn) { btn.disabled = false; btn.textContent = 'Tự dò vị trí (AMCL)'; }

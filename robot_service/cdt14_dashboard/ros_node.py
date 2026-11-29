@@ -255,6 +255,7 @@ class RosBridge:
         self._odom_times: list[float] = []
         self._telem_times: list[float] = []
         self._odom_vel: tuple[float, float] = (0.0, 0.0)
+        self._last_odom_pose: tuple[float, float, float] = (0.0, 0.0, 0.0)
         self._odom_epoch: int = 1
         self._last_odom_xy: tuple[float, float] | None = None
         self._last_telem_mono: float = 0.0
@@ -264,6 +265,12 @@ class RosBridge:
         self._amcl_seen: bool = False
         self._tf_map_odom: tuple[float, float, float] | None = None
         self._tf_odom_base: tuple[float, float, float] | None = None
+        self._map_grid_raw: tuple[int, int, float, float, float, list[int]] | None = None
+        self._map_matcher: Any = None
+        self._map_matcher_sha: str = ""
+        self._last_scan_raw: dict[str, Any] | None = None
+        self._laser_offset: tuple[float, float, float] = (0.165, 0.020, 0.0)
+        self._laser_offset_resolved: bool = False
 
         # Live ROS 2 handles (populated only inside _run when read_only=False)
         self._node: Any = None
@@ -372,56 +379,160 @@ class RosBridge:
         except Exception:
             return False
 
+    def _get_or_build_map_matcher(self) -> Any:
+        with self._lock:
+            raw = self._map_grid_raw
+            sha = str(self._map_meta.get("sha256", ""))
+            if self._map_matcher is not None and self._map_matcher_sha == sha:
+                return self._map_matcher
+        if raw is None:
+            return None
+        from .global_localizer import MapMatcher
+
+        w, h, res, ox, oy, data = raw
+        matcher = MapMatcher(w, h, res, ox, oy, data)
+        with self._lock:
+            self._map_matcher = matcher
+            self._map_matcher_sha = sha
+        return matcher
+
     def spin_to_localize_sync(
         self,
-        duration_s: float = 7.0,
-        min_spin_s: float = 2.8,
-        omega: float = 0.65,
+        duration_s: float = 6.5,
+        min_spin_s: float = 2.5,
+        omega: float = 0.80,
         stop_check: Callable[[], bool] | None = None,
     ) -> dict[str, Any]:
-        """Scatter AMCL globally and gently spin in place until AMCL converges onto true pose."""
+        """Spin in place (~220 deg) to fuse a full 360-deg LiDAR scan, run deterministic
+        2D scan-to-map global matching, and snap AMCL onto the exact pose via /initialpose."""
         if self.read_only:
             return {"ok": False, "localized": False, "error": "read_only"}
-        ok_glob = self.reinitialize_global_localization_sync()
-        if not ok_glob:
-            return {"ok": False, "localized": False, "error": "global_localization_unavailable"}
 
-        # Give AMCL a brief moment to scatter particles before spinning
-        time.sleep(0.25)
-        self.request_nomotion_update_sync()
+        matcher = self._get_or_build_map_matcher()
+        if matcher is None:
+            # Fallback to AMCL global localization if raw map is not loaded (e.g. unit test mocks)
+            ok_glob = self.reinitialize_global_localization_sync()
+            if not ok_glob:
+                return {"ok": False, "localized": False, "error": "map_and_global_loc_unavailable"}
+            time.sleep(0.25)
+            self.request_nomotion_update_sync()
+            t0 = time.monotonic()
+            converged = False
+            try:
+                while (time.monotonic() - t0) < duration_s:
+                    if stop_check is not None and stop_check():
+                        break
+                    self.publish_twist(0.0, float(omega))
+                    time.sleep(0.10)
+                    if (time.monotonic() - t0) >= min_spin_s and self.is_amcl_localized(max_cov_var=0.04):
+                        converged = True
+                        break
+            finally:
+                for _ in range(4):
+                    self.publish_twist(0.0, 0.0)
+                    time.sleep(0.04)
+            time.sleep(0.20)
+            self.request_nomotion_update_sync()
+            time.sleep(0.20)
+            localized = converged or self.is_amcl_localized(max_cov_var=0.05)
+            p = self.state.pose
+            with self._lock:
+                cov = list(self._amcl_cov)
+            return {
+                "ok": True,
+                "localized": bool(localized),
+                "method": "amcl_fallback",
+                "pose": [round(float(p.get("x", 0.0)), 3), round(float(p.get("y", 0.0)), 3), round(float(p.get("yaw", 0.0)), 3)],
+                "cov": [round(float(cov[0]), 4), round(float(cov[1]), 4)],
+                "elapsed_s": round(time.monotonic() - t0, 2),
+            }
+
+        from .global_localizer import fuse_scans_to_base_frame
 
         t0 = time.monotonic()
-        converged = False
+        samples: list[dict[str, Any]] = []
+        last_sample_mono = 0.0
+
+        def _capture_sample() -> None:
+            nonlocal last_sample_mono
+            with self._lock:
+                scan = dict(self._last_scan_raw) if self._last_scan_raw is not None else None
+                odom_p = self._last_odom_pose
+            if scan is None:
+                return
+            if scan.get("mono", 0.0) <= last_sample_mono and samples:
+                return
+            last_sample_mono = float(scan.get("mono", time.monotonic()))
+            scan["odom"] = odom_p
+            samples.append(scan)
+
+        _capture_sample()
+
+        with self._lock:
+            prev_yaw = self._last_odom_pose[2]
+        cum_rot = 0.0
+        target_rot = math.radians(220.0)  # 220 deg + 216 deg FOV => complete 360-deg coverage
+
         try:
             while (time.monotonic() - t0) < duration_s:
                 if stop_check is not None and stop_check():
                     break
                 self.publish_twist(0.0, float(omega))
                 time.sleep(0.10)
+                with self._lock:
+                    cur_yaw = self._last_odom_pose[2]
+                dyaw = (cur_yaw - prev_yaw + math.pi) % (2.0 * math.pi) - math.pi
+                cum_rot += abs(dyaw)
+                prev_yaw = cur_yaw
+                if (time.monotonic() - last_sample_mono) >= 0.30 or len(samples) < 2:
+                    _capture_sample()
                 elapsed = time.monotonic() - t0
-                if elapsed >= min_spin_s and self.is_amcl_localized(max_cov_var=0.04):
-                    converged = True
+                if elapsed >= min_spin_s and cum_rot >= target_rot:
                     break
         finally:
             for _ in range(4):
                 self.publish_twist(0.0, 0.0)
                 time.sleep(0.04)
 
-        # Final stationary nomotion update to tighten covariance
         time.sleep(0.20)
-        self.request_nomotion_update_sync()
-        time.sleep(0.20)
-        localized = converged or self.is_amcl_localized(max_cov_var=0.05)
+        _capture_sample()
+
         with self._lock:
-            pose = list(self._amcl_pose) if hasattr(self, "_amcl_pose") and self._amcl_pose else None
+            final_odom = self._last_odom_pose
+            laser_off = self._laser_offset
+
+        pts_x, pts_y = fuse_scans_to_base_frame(samples, final_odom, laser_offset=laser_off)
+        match = matcher.match(pts_x, pts_y)
+        if not match.get("ok"):
+            return {
+                "ok": False,
+                "localized": False,
+                "error": str(match.get("error", "scan_match_failed")),
+                "num_pts": int(match.get("num_pts", 0)),
+                "elapsed_s": round(time.monotonic() - t0, 2),
+            }
+
+        mx, my, myaw = float(match["x"]), float(match["y"]), float(match["yaw"])
+        self.publish_initial_pose(mx, my, myaw)
+        for _ in range(4):
+            time.sleep(0.15)
+            self.request_nomotion_update_sync()
+        time.sleep(0.15)
+
+        with self._lock:
             cov = list(self._amcl_cov)
-        if pose is None:
-            p = self.state.pose
-            pose = [float(p.get("x", 0.0)), float(p.get("y", 0.0)), float(p.get("yaw", 0.0))]
+        score = float(match.get("score", 0.0))
+        margin = float(match.get("margin", 0.0))
         return {
             "ok": True,
-            "localized": bool(localized),
-            "pose": [round(float(pose[0]), 3), round(float(pose[1]), 3), round(float(pose[2]), 3)],
+            "localized": bool(score >= 0.45),
+            "method": "scan_map_360",
+            "pose": [round(mx, 3), round(my, 3), round(myaw, 3)],
+            "score": round(score, 3),
+            "margin": round(margin, 3),
+            "num_pts": int(match.get("num_pts", 0)),
+            "samples": len(samples),
+            "rot_deg": round(math.degrees(cum_rot), 1),
             "cov": [round(float(cov[0]), 4), round(float(cov[1]), 4)],
             "elapsed_s": round(time.monotonic() - t0, 2),
         }
@@ -874,12 +985,23 @@ class RosBridge:
 
             def _on_map(self, msg: OccupancyGrid) -> None:
                 w, h = int(msg.info.width), int(msg.info.height)
-                png, sha = occupancy_grid_to_png(w, h, list(msg.data))
+                raw_data = list(msg.data)
+                png, sha = occupancy_grid_to_png(w, h, raw_data)
                 if not png:
                     return
                 yaw = quat_to_yaw(msg.info.origin.orientation.z, msg.info.origin.orientation.w)
                 with bridge._lock:
                     bridge._map_png = png
+                    bridge._map_grid_raw = (
+                        w,
+                        h,
+                        float(msg.info.resolution),
+                        float(msg.info.origin.position.x),
+                        float(msg.info.origin.position.y),
+                        raw_data,
+                    )
+                    if bridge._map_matcher_sha != sha:
+                        bridge._map_matcher = None
                     bridge._map_meta = {
                         "image": "/api/nav/map.png",
                         "resolution": float(msg.info.resolution),
@@ -905,11 +1027,13 @@ class RosBridge:
                 wz = float(msg.twist.twist.angular.z)
                 ox = float(msg.pose.pose.position.x)
                 oy = float(msg.pose.pose.position.y)
+                oyaw = quat_to_yaw(msg.pose.pose.orientation.z, msg.pose.pose.orientation.w)
                 with bridge._lock:
                     if bridge._last_odom_xy is not None:
                         if math.hypot(ox - bridge._last_odom_xy[0], oy - bridge._last_odom_xy[1]) > 0.20:
                             bridge._odom_epoch += 1
                     bridge._last_odom_xy = (ox, oy)
+                    bridge._last_odom_pose = (ox, oy, oyaw)
                     bridge._odom_vel = (vx, wz)
                 bridge.state.mark_rx("odom")
                 bridge.state.update_section("vel", {"v_meas": vx, "w_meas": wz})
@@ -932,13 +1056,35 @@ class RosBridge:
 
             def _on_scan(self, msg: LaserScan) -> None:
                 bridge.state.mark_rx("scan")
-                bins, fmin = downsample_laserscan_180(
-                    list(msg.ranges),
-                    float(msg.angle_min),
-                    float(msg.angle_increment),
-                    float(msg.range_min or 0.05),
-                    float(msg.range_max or 8.0),
-                )
+                ranges_list = list(msg.ranges)
+                amin = float(msg.angle_min)
+                ainc = float(msg.angle_increment)
+                rmin = float(msg.range_min or 0.05)
+                rmax = float(msg.range_max or 8.0)
+                frame_id = str(msg.header.frame_id or "laser_frame")
+                with bridge._lock:
+                    bridge._last_scan_raw = {
+                        "ranges": ranges_list,
+                        "angle_min": amin,
+                        "angle_increment": ainc,
+                        "range_min": rmin,
+                        "range_max": rmax,
+                        "frame_id": frame_id,
+                        "mono": time.monotonic(),
+                    }
+                    need_tf = not bridge._laser_offset_resolved
+                if need_tf and frame_id:
+                    try:
+                        tf_l = self.tf_buffer.lookup_transform("base_footprint", frame_id, rclpy.time.Time())
+                        lx = float(tf_l.transform.translation.x)
+                        ly = float(tf_l.transform.translation.y)
+                        lyaw = quat_to_yaw(tf_l.transform.rotation.z, tf_l.transform.rotation.w)
+                        with bridge._lock:
+                            bridge._laser_offset = (lx, ly, lyaw)
+                            bridge._laser_offset_resolved = True
+                    except Exception:
+                        pass
+                bins, fmin = downsample_laserscan_180(ranges_list, amin, ainc, rmin, rmax)
                 bridge.state.update_section("scan", {"r_cm": bins, "front_min_m": fmin})
 
             def _on_telemetry(self, msg: String) -> None:

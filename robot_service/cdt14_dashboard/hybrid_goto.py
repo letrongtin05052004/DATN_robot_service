@@ -218,12 +218,13 @@ class HybridGotoCoordinator:
         err_cm: float | None = None,
         yaw_deg: float | None = None,
         detail: str = "",
+        elapsed_override: float | None = None,
     ) -> None:
         with self._lock:
             if self._run_id != run_id or cancel_ev.is_set():
                 return
             self._active_goal = None
-        elapsed = max(0.0, self._clock() - t0)
+        elapsed = max(0.0, elapsed_override if elapsed_override is not None else (self._clock() - t0))
         self.state.update_section("nav", {
             "state": final_state,
             "elapsed_s": round(elapsed, 1),
@@ -286,6 +287,10 @@ class HybridGotoCoordinator:
             self._finish_if_current(run_id, cancel_ev, name, "ABORTED", t0, detail=f"NAV2_{nav_res}")
             return
 
+        # Freeze travel time upon Nav2 arrival (exclude Pi 5 fine-alignment / refine duration)
+        t_arrived_s = max(0.0, self._clock() - t0)
+        self.state.update_section("nav", {"elapsed_s": round(t_arrived_s, 1)})
+
         # Step 2: Settle >= 0.35 s (max 3.0 s) before Pi 5 FinalPoseController handoff
         t_still: float | None = None
         t_wait0 = self._clock()
@@ -309,7 +314,7 @@ class HybridGotoCoordinator:
             phase_state = "FINAL_PI5" if attempt == 0 else "REFINE_PI5"
             self.state.update_section("nav", {
                 "state": phase_state,
-                "elapsed_s": round(max(0.0, self._clock() - t0), 1),
+                "elapsed_s": round(t_arrived_s, 1),
             })
             self._final_ev.clear()
             self._last_final_status = None
@@ -325,11 +330,19 @@ class HybridGotoCoordinator:
             st = self._last_final_status
             if not got or st is None:
                 self._ros.cancel_final_sync()
-                self._finish_if_current(run_id, cancel_ev, name, "ABORTED", t0, detail="FINAL_TIMEOUT")
+                self._finish_if_current(
+                    run_id, cancel_ev, name, "ABORTED", t0, detail="FINAL_TIMEOUT", elapsed_override=t_arrived_s
+                )
                 return
             if st.get("status") != "DONE":
                 self._finish_if_current(
-                    run_id, cancel_ev, name, "ABORTED", t0, detail=f"FINAL_FAIL:{st.get('reason', '?')}"
+                    run_id,
+                    cancel_ev,
+                    name,
+                    "ABORTED",
+                    t0,
+                    detail=f"FINAL_FAIL:{st.get('reason', '?')}",
+                    elapsed_override=t_arrived_s,
                 )
                 return
 
@@ -351,5 +364,6 @@ class HybridGotoCoordinator:
                 err_cm=dist_m * 100.0,
                 yaw_deg=dyaw_deg,
                 detail=f"dist={dist_m * 100.0:.1f}cm, yaw={dyaw_deg:+.1f}°",
+                elapsed_override=t_arrived_s,
             )
             return
