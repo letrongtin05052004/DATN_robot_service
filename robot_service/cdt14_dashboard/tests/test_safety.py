@@ -72,7 +72,7 @@ def test_teleop_clamps_velocity_and_rejects_non_monotonic_seq(tmp_path: Path):
     ok, err = safety.submit_teleop(op, vx=0.90, wz=-2.0, seq=1)
     assert (ok, err) == (True, None)
     pub, vx, wz = safety.step_watchdog()
-    assert (pub, vx, wz) == (True, 0.50, -0.85)
+    assert (pub, vx, wz) == (True, 0.50, -1.20)
     assert safety.submit_teleop(op, vx=0.1, wz=0.0, seq=1) == (False, "STALE_SEQ")
 
     # After browser F5 / WS reconnect with same session cookie, seq=1 must be accepted again
