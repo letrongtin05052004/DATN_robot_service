@@ -47,13 +47,47 @@ def handle_mqtt_message(
         return
 
     if topic == "robot/system/battery":
+        # Match AI ADAM battery_monitor.py & Tablet battery_status.dart (v1 canonical schema)
+        if data.get("v") is not None and data.get("v") != 1:
+            return
+        raw_status = str(data.get("status", "ok")).strip().lower()
+        if raw_status not in ("ok", "stale", "unknown"):
+            return
         state.mark_rx("battery")
         state.set_battery_lwt_offline(False)
+        if raw_status != "ok":
+            state.update_section("battery", {
+                "v": None,
+                "pct": None,
+                "charging": None,
+                "percent_state": "unknown",
+                "warning": 0,
+                "charging_source": "none",
+                "charging_basis": None,
+            })
+            return
+        raw_v = data.get("voltage_v")
+        raw_pct = data.get("percent")
+        raw_chg = data.get("charging")
+        raw_warn = data.get("warning", 0)
+        p_state = str(data.get("percent_state") or ("live" if raw_pct is not None else "unknown")).strip().lower()
+        if p_state not in ("unknown", "settling", "live", "held", "charging"):
+            p_state = "unknown"
+        c_src = str(data.get("charging_source") or "none").strip().lower()
+        if c_src not in ("none", "heuristic", "chg_det", "current"):
+            c_src = "none"
+        c_basis_raw = data.get("charging_basis")
+        c_basis = str(c_basis_raw).strip().lower() if isinstance(c_basis_raw, str) else None
+        if c_basis not in ("step", "slope", "full"):
+            c_basis = None
         bat_upd: dict[str, Any] = {
-            "v": round(float(data["voltage_v"]), 2) if data.get("voltage_v") is not None else None,
-            "pct": int(round(float(data["percent"]))) if data.get("percent") is not None else None,
-            "charging": bool(data["charging"]) if data.get("charging") is not None else None,
-            "percent_state": str(data.get("percent_state") or ("ok" if data.get("percent") is not None else "unknown")),
+            "v": round(float(raw_v), 2) if (raw_v is not None and not isinstance(raw_v, bool) and float(raw_v) >= 0.0) else None,
+            "pct": max(0, min(100, int(round(float(raw_pct))))) if (raw_pct is not None and not isinstance(raw_pct, bool)) else None,
+            "charging": raw_chg if isinstance(raw_chg, bool) else None,
+            "percent_state": p_state,
+            "warning": int(raw_warn) if (isinstance(raw_warn, int) and not isinstance(raw_warn, bool) and raw_warn in (0, 1, 2)) else 0,
+            "charging_source": c_src,
+            "charging_basis": c_basis,
         }
         state.update_section("battery", bat_upd)
 

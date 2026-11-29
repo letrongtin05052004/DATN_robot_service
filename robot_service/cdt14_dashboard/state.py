@@ -56,7 +56,7 @@ class StateStore:
             self.vel: dict[str, Any] = {"v_cmd": None, "w_cmd": None, "v_meas": None, "w_meas": None, "v_l_mmps": None, "v_r_mmps": None}
             self.scan: dict[str, Any] = {"angle_min": -3.1416, "inc": 0.0349, "r_cm": [0] * 180, "front_min_m": None}
             self.collision: dict[str, Any] = {"state": "unknown"}
-            self.battery: dict[str, Any] = {"v": None, "pct": None, "charging": None, "percent_state": "unknown"}
+            self.battery: dict[str, Any] = {"v": None, "pct": None, "charging": None, "percent_state": "unknown", "warning": 0, "charging_source": "none", "charging_basis": None}
             self.nav: dict[str, Any] = {"state": "UNKNOWN", "stack_state": "stopped", "stack_error": "", "goal": None, "remaining_m": None, "traveled_m": None, "elapsed_s": None, "recoveries": 0, "path": []}
             self.health: dict[str, dict[str, Any]] = {
                 "esp32": {"t_rate_hz": None, "odom_hz": None, "esp_state": "unknown", "esp_fault": None, "t_seq_drops": None, "tx_dropped": None, "imu_yaw_deg": None, "imu_valid": None},
@@ -74,7 +74,7 @@ class StateStore:
             self.vel = {"v_cmd": 0.0, "w_cmd": 0.0, "v_meas": 0.0, "w_meas": 0.0, "v_l_mmps": 0, "v_r_mmps": 0}
             self.scan = {"angle_min": -3.1416, "inc": 0.0349, "r_cm": [300] * 180, "front_min_m": 2.5}
             self.collision = {"state": "none"}
-            self.battery = {"v": 23.25, "pct": 78, "charging": True, "percent_state": "ok"}
+            self.battery = {"v": 23.25, "pct": 78, "charging": True, "percent_state": "charging", "warning": 0, "charging_source": "heuristic", "charging_basis": "step"}
             self.nav = {"state": "IDLE", "stack_state": "stopped", "stack_error": "", "goal": None, "remaining_m": 0.0, "traveled_m": 0.0, "elapsed_s": 0.0, "recoveries": 0, "path": []}
             self.health = {
                 "esp32": {"t_rate_hz": 50.0, "odom_hz": 50.0, "esp_state": "OK", "esp_fault": 0, "t_seq_drops": 0, "tx_dropped": 0, "imu_yaw_deg": 0.0, "imu_valid": True},

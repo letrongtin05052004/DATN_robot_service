@@ -1340,11 +1340,14 @@ function renderHeader(m) {
 
   const B = m.battery;
   const batPctVal = B.pct != null ? B.pct : null;
-  const batStateCls = B.status === 'stale' ? ' stale' : (B.charging === true ? ' charging' : ((batPctVal != null && batPctVal < 20) ? ' crit' : (batPctVal != null && batPctVal < 35) ? ' low' : ''));
+  const batSettling = B.status !== 'stale' && B.percent_state === 'settling' && batPctVal == null;
+  const batWarn = B.warning != null ? B.warning : (batPctVal != null ? (batPctVal <= 10 ? 2 : (batPctVal <= 20 ? 1 : 0)) : 0);
+  const batStateCls = B.status === 'stale' ? ' stale' : (B.charging === true ? ' charging' : (batWarn === 2 ? ' crit' : (batWarn === 1 ? ' low' : '')));
   $('#bat').className = 'hsec bat' + batStateCls;
   $('#batFill').style.width = batPctVal != null ? clamp(batPctVal, 0, 100) + '%' : '0%';
-  $('#batPct').textContent = (B.status === 'stale' || batPctVal == null) ? '--%' : `${batPctVal}%`;
-  $('#batSub').textContent = `${B.v != null ? fmt(B.v, 2) : '--.--'} V${B.charging === true ? ' · Đang sạc' : ''}`;
+  $('#batPct').textContent = B.status === 'stale' ? '--%' : (batSettling ? '…' : (batPctVal == null ? '--%' : `${batPctVal}%`));
+  const chgTag = B.charging === true ? (B.charging_basis ? ` · Sạc (${B.charging_basis})` : ' · Đang sạc') : '';
+  $('#batSub').textContent = `${B.v != null ? fmt(B.v, 2) : '--.--'} V${chgTag}`;
 
   const up = Math.floor((Date.now() - S.bootAt) / 1000);
   $('#statusbar').innerHTML = `<span>gateway <b>${esc(location.host)}/ws</b></span><span>uptime <b>${pad(Math.floor(up / 3600))}:${pad(Math.floor(up % 3600 / 60))}:${pad(up % 60)}</b></span><span>seq <b>${m.seq}</b></span><span>logs <b>${S.logs.length}</b></span><span style="margin-left:auto">${m.state?.read_only_p2 ? 'CDT14 Gateway · P2 Chỉ đọc' : 'CDT14 Gateway · Live'}</span>`;
@@ -1358,14 +1361,19 @@ function renderActivePage(m) {
     $('#ovStateSt').className = 'st ' + (S.estop ? 'fail' : m.nav.state === 'NAVIGATING' ? 'info' : 'ok');
     $('#ovStateSt').textContent = S.estop ? 'E-STOP' : m.nav.state;
     const bPct = m.battery.pct;
-    const chgText = m.battery.charging === true ? 'đang sạc' : (m.battery.charging === false ? 'đang xả' : 'ổn định');
-    $('#ovBat').textContent = bPct != null ? `${bPct} %` : '—';
+    const bSettling = m.battery.status !== 'stale' && m.battery.percent_state === 'settling' && bPct == null;
+    const bWarn = m.battery.warning != null ? m.battery.warning : (bPct != null ? (bPct <= 10 ? 2 : (bPct <= 20 ? 1 : 0)) : 0);
+    const bBasis = m.battery.charging_basis ? ` · ${m.battery.charging_basis}` : '';
+    const chgText = m.battery.charging === true
+      ? (m.battery.charging_source === 'heuristic' ? `đang sạc (ước tính áp${bBasis})` : 'đang sạc')
+      : (m.battery.percent_state === 'held' ? 'đang giữ (di chuyển)' : (m.battery.percent_state === 'settling' ? 'đang ổn định %' : (m.battery.percent_state === 'live' ? 'đang đo nghỉ' : (m.battery.charging === false ? 'đang xả' : 'ổn định'))));
+    $('#ovBat').textContent = bSettling ? '…' : (bPct != null ? `${bPct} %` : '—');
     $('#ovBatSub').textContent = m.battery.v != null ? `${fmt(m.battery.v)} V · ${chgText}` : 'chưa có dữ liệu pin';
-    $('#ovBatSt').className = 'st ' + (m.battery.charging === true ? 'ok' : m.battery.status);
-    $('#ovBatSt').textContent = m.battery.charging === true ? 'ĐANG SẠC' : m.battery.status.toUpperCase();
+    $('#ovBatSt').className = 'st ' + (m.battery.charging === true ? 'ok' : (bWarn === 2 ? 'fail' : (bWarn === 1 ? 'warn' : m.battery.status)));
+    $('#ovBatSt').textContent = m.battery.charging === true ? 'ĐANG SẠC' : (bWarn === 2 ? 'PIN RẤT YẾU' : (bWarn === 1 ? 'PIN YẾU' : m.battery.status.toUpperCase()));
     const ovPill = $('#ovBatPill');
     if (ovPill) {
-      ovPill.className = 'ov-bat-pill' + (m.battery.charging === true ? ' charging' : ((bPct != null && bPct < 20) ? ' crit' : (bPct != null && bPct < 35) ? ' low' : ''));
+      ovPill.className = 'ov-bat-pill' + (m.battery.charging === true ? ' charging' : (bWarn === 2 ? ' crit' : (bWarn === 1 ? ' low' : '')));
       $('#ovBatFill').style.width = bPct != null ? clamp(bPct, 0, 100) + '%' : '0%';
     }
     $('#ovMode').textContent = S.mode;
