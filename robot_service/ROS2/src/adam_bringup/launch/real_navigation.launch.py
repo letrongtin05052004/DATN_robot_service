@@ -72,6 +72,7 @@ def generate_launch_description():
             "box_filter_enabled": True,
             "box_in_base_frame": True,
             "self_filter_radius_m": 0.27,
+            "final_cmd_suppress_max_v": 0.55,
             "fov_min_deg": -108.0,
             "fov_max_deg": 108.0,
             "scan_min_range_m": 0.15,

@@ -267,7 +267,7 @@ def test_p3_live_api_teleop_guards_estop_and_atomic_teachpoint(tmp_path: Path) -
             ros.cmd_vel_sub_ok = True
             ws.send_json({"t": "teleop_cmd", "vx": 0.9, "wz": 0.1, "seq": 2})
             time.sleep(0.12)
-            assert any(abs(vx - 0.30) < 1e-6 and abs(wz - 0.1) < 1e-6 for vx, wz in ros.twists)
+            assert any(abs(vx - 0.50) < 1e-6 and abs(wz - 0.1) < 1e-6 for vx, wz in ros.twists)
 
         # Verify odom stale & scan stale block teleop (B2)
         app.state.state_store.mark_rx_at("odom", time.monotonic() - 2.0)

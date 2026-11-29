@@ -63,9 +63,9 @@ class AppConfig:
     allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost", "::1")
     # Safety & session constants from Spec §3.3, §4.2, §4.4, §4.5
     vx_min: float = -0.15
-    vx_max: float = 0.30
-    wz_min: float = -0.60
-    wz_max: float = 0.60
+    vx_max: float = 0.50
+    wz_min: float = -0.85
+    wz_max: float = 0.85
     deadman_timeout_s: float = 0.30
     watchdog_hz: float = 20.0
     watchdog_zero_tail_packets: int = 10

@@ -46,9 +46,9 @@ const S = {
   gwStale: false,
   lease: { holder: null, lease_id: null, mine: false },
   backup8899: false,
-  limits: { vx: [-0.15, 0.30], wz: [-0.60, 0.60] },
-  vMax: 0.25,
-  wMax: 0.50,
+  limits: { vx: [-0.15, 0.50], wz: [-0.85, 0.85] },
+  vMax: 0.35,
+  wMax: 0.65,
   keys: new Set(),
   layers: { scan: true, cost: true, path: true, trail: true },
   ov: { all: true, person: false, face: true, id: true, emo: true, gaze: true },
@@ -602,8 +602,8 @@ $$('#dpad .key').forEach(b => {
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => b.addEventListener(ev, () => releaseKey(k)));
 });
 
-$('#vmax')?.addEventListener('input', e => { S.vMax = Math.min(0.30, +e.target.value); $('#vmaxTxt').textContent = S.vMax.toFixed(2) + ' m/s'; });
-$('#wmax')?.addEventListener('input', e => { S.wMax = Math.min(0.60, +e.target.value); $('#wmaxTxt').textContent = S.wMax.toFixed(2) + ' rad/s'; });
+$('#vmax')?.addEventListener('input', e => { S.vMax = Math.min(0.50, +e.target.value); $('#vmaxTxt').textContent = S.vMax.toFixed(2) + ' m/s'; });
+$('#wmax')?.addEventListener('input', e => { S.wMax = Math.min(0.85, +e.target.value); $('#wmaxTxt').textContent = S.wMax.toFixed(2) + ' rad/s'; });
 
 // C1: Gateway disconnect STALE watchdog (250 ms check, > 1500 ms -> lock UI & D-pad)
 setInterval(() => {

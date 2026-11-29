@@ -29,8 +29,8 @@ def test_load_config_reads_toml_and_env_override(tmp_path: Path):
     assert verify_password("123", cfg.users["CDT14"].password_hash)
     assert cfg.users["fmeiuh"].role == "VIEWER"
     assert verify_password("12345", cfg.users["fmeiuh"].password_hash)
-    assert (cfg.vx_min, cfg.vx_max) == (-0.15, 0.30)
-    assert (cfg.wz_min, cfg.wz_max) == (-0.60, 0.60)
+    assert (cfg.vx_min, cfg.vx_max) == (-0.15, 0.50)
+    assert (cfg.wz_min, cfg.wz_max) == (-0.85, 0.85)
 
     override_hash = hash_password("custom99", iterations=1000)
     cfg2 = load_config(
