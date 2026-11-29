@@ -741,6 +741,7 @@ class RosBridge:
                 )
                 self.create_subscription(OccupancyGrid, "/map", self._on_map, map_qos)
                 self.create_subscription(Odometry, "/odom", self._on_odom, 20)
+                self.create_subscription(Twist, "/cmd_vel", self._on_cmd_vel, 20)
                 self.create_subscription(PoseWithCovarianceStamped, "/amcl_pose", self._on_amcl, 10)
                 self.create_subscription(LaserScan, "/scan_filtered", self._on_scan, sensor_qos)
                 self.create_subscription(String, "/adam/telemetry", self._on_telemetry, 10)
@@ -815,6 +816,15 @@ class RosBridge:
                         "sha256": sha,
                     }
                 bridge._log("ROS2", "INFO", f"/map received ({w}x{h}, res={msg.info.resolution:.3f} m)")
+
+            def _on_cmd_vel(self, msg: Twist) -> None:
+                bridge.state.update_section(
+                    "vel",
+                    {
+                        "v_cmd": round(float(msg.linear.x), 3),
+                        "w_cmd": round(float(msg.angular.z), 3),
+                    },
+                )
 
             def _on_odom(self, msg: Odometry) -> None:
                 now = time.monotonic()
