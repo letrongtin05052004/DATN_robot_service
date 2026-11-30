@@ -67,7 +67,7 @@ class _FakeProc:
 
 
 def test_b3_default_map_path_exists():
-    assert DEFAULT_NAV_MAP.endswith("ROS2/maps/lab_square_map.yaml")
+    assert DEFAULT_NAV_MAP.endswith("ROS2/maps/floor_x3_map.yaml")
     assert Path(DEFAULT_NAV_MAP).exists()
 
 

@@ -84,7 +84,7 @@ class AppConfig:
     pi_camera_url: str = "http://192.168.1.175:8090"
     auto_manage_nav: bool = False
     spine_host: str = "192.168.1.121"
-    nav_map_path: str = "/home/tinle/DATN/robot_service/ROS2/maps/lab_square_map.yaml"
+    nav_map_path: str = "/home/tinle/DATN/robot_service/ROS2/maps/floor_x3_map.yaml"
     nav_systemd_unit: str = ""
 
 
@@ -195,7 +195,7 @@ def load_config(
         spine_host=environ.get("CDT14_SPINE_HOST", mqtt_host),
         nav_map_path=environ.get(
             "CDT14_NAV_MAP",
-            "/home/tinle/DATN/robot_service/ROS2/maps/lab_square_map.yaml",
+            "/home/tinle/DATN/robot_service/ROS2/maps/floor_x3_map.yaml",
         ),
         nav_systemd_unit=environ.get("CDT14_NAV_SYSTEMD_UNIT", "").strip(),
     )

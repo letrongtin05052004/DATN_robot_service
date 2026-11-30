@@ -39,7 +39,7 @@ from .state import StateStore
 
 DEFAULT_ROS_SETUP = "/opt/ros/jazzy/setup.bash"
 DEFAULT_WS_SETUP = "/home/tinle/DATN/robot_service/ROS2/install/setup.bash"
-DEFAULT_NAV_MAP = "/home/tinle/DATN/robot_service/ROS2/maps/lab_square_map.yaml"
+DEFAULT_NAV_MAP = "/home/tinle/DATN/robot_service/ROS2/maps/floor_x3_map.yaml"
 
 
 def _pid_alive(pid: int | None) -> bool:

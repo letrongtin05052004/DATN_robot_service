@@ -30,7 +30,7 @@ from .nav_manager import NavStackManager
 from .ros_node import RosBridge
 from .safety import SafetyController, SafetyError
 from .state import StateStore
-from .waypoints import TeachpointExistsError, load_waypoints_yaml, save_waypoint_atomic
+from .waypoints import TeachpointExistsError, load_static_map_png, load_waypoints_yaml, save_waypoint_atomic
 from .ws import WebSocketHub
 
 TZ_VN = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -177,9 +177,11 @@ def create_app(
     ai_poller: AiStatusPoller | None = None
     cam_proxy: PiCameraProxy | None = None
     live_waypoints: dict[str, Any] = {}
+    static_map_fallback: tuple[bytes, dict[str, Any]] | None = None
     if not cfg.mock:
         wp_read_path = waypoints_paths[-1] if waypoints_paths else None
         live_waypoints = load_waypoints_yaml(wp_read_path)
+        static_map_fallback = load_static_map_png(cfg.nav_map_path)
         if ros_bridge_override is not None:
             ros_bridge = ros_bridge_override
         else:
@@ -573,7 +575,10 @@ def create_app(
     async def api_nav_map(request: Request):
         _require_session(request)
         if ros_bridge is not None:
-            return {"ok": True, **ros_bridge.map_metadata()}
+            meta = ros_bridge.map_metadata()
+            if not meta.get("width") and static_map_fallback is not None:
+                return {"ok": True, **static_map_fallback[1]}
+            return {"ok": True, **meta}
         return {"ok": True, **backend.map_metadata()}
 
     @app.get("/api/nav/map.png")
@@ -581,6 +586,8 @@ def create_app(
         _require_session(request)
         if ros_bridge is not None:
             png = ros_bridge.map_png_bytes()
+            if not png and static_map_fallback is not None:
+                png = static_map_fallback[0]
             if not png:
                 return _err(503, "UPSTREAM_UNAVAILABLE", "Chưa nhận được /map từ ROS 2")
             return Response(content=png, media_type="image/png")
@@ -592,14 +599,14 @@ def create_app(
         if not cfg.mock:
             return {
                 "ok": True,
-                "map_id": live_waypoints.get("map_id", "lab_square_map"),
+                "map_id": live_waypoints.get("map_id", "floor_x3_map"),
                 "source_map_sha256": live_waypoints.get("source_map_sha256", ""),
                 "waypoints": live_waypoints.get("waypoints", {}),
                 "history": list(hybrid_goto.history)[:10] if hybrid_goto is not None else [],
             }
         return {
             "ok": True,
-            "map_id": "lab_square_map",
+            "map_id": getattr(backend, "map_id", "floor_x3_map"),
             "source_map_sha256": backend.map_metadata()["sha256"],
             "waypoints": backend.waypoints,
             "history": backend.nav_history[:10],
@@ -1185,15 +1192,21 @@ def create_app(
             hub.unregister(ws)
             safety.on_holder_disconnect(sess.sid)
 
-    # ---- Static Frontend ----
+    # ---- Static Frontend (always revalidate so browser never serves stale JS/CSS) ----
+    class _NoCacheStaticFiles(StaticFiles):
+        async def get_response(self, path: str, scope):  # type: ignore[override]
+            resp = await super().get_response(path, scope)
+            resp.headers["Cache-Control"] = "no-cache"
+            return resp
+
     if STATIC_DIR.exists():
-        app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+        app.mount("/static", _NoCacheStaticFiles(directory=str(STATIC_DIR)), name="static")
 
     @app.get("/")
     async def root_index():
         idx = STATIC_DIR / "index.html"
         if idx.exists():
-            return FileResponse(idx)
+            return FileResponse(idx, headers={"Cache-Control": "no-cache"})
         return PlainTextResponse("CDT14 Dashboard UI not built yet", status_code=404)
 
     return app

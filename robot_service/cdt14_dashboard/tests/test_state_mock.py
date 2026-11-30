@@ -73,7 +73,7 @@ def test_telemetry_frame_schema_and_size_under_3kb(tmp_path: Path):
 async def test_mock_backend_nav_goto_cancel_and_cost_guardrail(tmp_path: Path):
     st = StateStore()
     mock = MockRobotBackend(st, AuditLogger(tmp_path))
-    res = await mock.goto(name="diem_1")
+    res = await mock.goto(name="X03.01A")
     assert res["state"] == "PLANNING"
     assert st.nav["state"] == "NAVIGATING"
 

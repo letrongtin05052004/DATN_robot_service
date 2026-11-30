@@ -823,7 +823,15 @@ class AvatarHTTPRequestHandler(BaseHTTPRequestHandler):
 
     def _check_internal_auth(self) -> bool:
         import hmac
+        from pathlib import Path
         expected = os.getenv("CDT14_INTERNAL_TOKEN", "").strip()
+        if not expected:
+            tok_file = Path(__file__).resolve().parents[2] / "cdt14_dashboard" / "var" / ".internal_token"
+            try:
+                if tok_file.exists():
+                    expected = tok_file.read_text(encoding="utf-8").strip()
+            except OSError:
+                expected = ""
         got = (self.headers.get("X-CDT14-Token") or "").strip()
         if not expected or not hmac.compare_digest(got, expected):
             self._send_json(401, {"ok": False, "error": "unauthorized"})

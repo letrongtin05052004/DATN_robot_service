@@ -27,5 +27,8 @@ finally:
         sock.close()
 PY
 export PYTHONUNBUFFERED=1 PYTHONUTF8=1
+if [[ -z "${CDT14_INTERNAL_TOKEN:-}" && -f "$project_dir/cdt14_dashboard/var/.internal_token" ]]; then
+    export CDT14_INTERNAL_TOKEN="$(cat "$project_dir/cdt14_dashboard/var/.internal_token")"
+fi
 # robot_backend nạp .env qua src.config; biến môi trường shell được ưu tiên.
 exec "$python" robot_backend.py "$@"

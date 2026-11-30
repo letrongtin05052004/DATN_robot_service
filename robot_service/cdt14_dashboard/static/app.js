@@ -582,7 +582,7 @@ document.addEventListener('keydown', e => {
   if (!S.user) return;
   const typing = isTyping(e);
   if (e.code === 'Space' && !typing) { e.preventDefault(); if (!e.repeat) engageEstop('phím SPACE'); return; }
-  if (e.code === 'Escape') { closeModal(); $('#help').classList.add('hidden'); if (typing) e.target.blur(); return; }
+  if (e.code === 'Escape') { closeModal(); closeChartModal(); $('#help').classList.add('hidden'); if (typing) e.target.blur(); return; }
   if (typing) return;
   const k = KEYMAP[e.code];
   if (k) { e.preventDefault(); pressKey(k); return; }
@@ -637,7 +637,11 @@ function renderGoals() {
   $('#goalList').innerHTML = Object.entries(S.waypoints).map(([n, t]) => {
     const p = t.pose || [0, 0, 0];
     const on = active && N.goal === n;
-    return `<div class="goal ${on ? 'active' : ''}"><div><div class="nm">${esc(n)}</div><div class="lb">${esc(t.name || n)} · (${p[0].toFixed(2)}, ${p[1].toFixed(2)}, ${deg(p[2]).toFixed(0)}°)</div></div><span class="ds" data-dist="${esc(n)}">—</span><button class="btn sm ${on ? '' : 'primary'} needs-op" data-go="${esc(n)}" ${S.role !== 'OPERATOR' || on ? 'disabled' : ''}>${on ? 'ĐANG CHẠY' : active ? 'ĐỔI ĐÍCH' : 'GO'}</button></div>`;
+    let desc = String(t.name || n);
+    if (desc.startsWith(n + ' (')) desc = desc.slice(n.length + 2).replace(/\)$/, '');
+    else if (desc === n) desc = n === 'home' ? 'Điểm xuất phát (Home)' : '';
+    const sub = desc ? `${desc} · (${p[0].toFixed(2)}, ${p[1].toFixed(2)}, ${deg(p[2]).toFixed(0)}°)` : `(${p[0].toFixed(2)}, ${p[1].toFixed(2)}, ${deg(p[2]).toFixed(0)}°)`;
+    return `<div class="goal ${on ? 'active' : ''}"><div><div class="nm">${esc(n)}</div><div class="lb">${esc(sub)}</div></div><span class="ds" data-dist="${esc(n)}">—</span><button class="btn sm ${on ? '' : 'primary'} needs-op" data-go="${esc(n)}" ${S.role !== 'OPERATOR' || on ? 'disabled' : ''}>${on ? 'ĐANG CHẠY' : active ? 'ĐỔI ĐÍCH' : 'GO'}</button></div>`;
   }).join('');
   $$('[data-go]').forEach(b => b.addEventListener('click', async () => {
     try { await apiReq('POST', '/api/nav/goto', { name: b.dataset.go }); toast('Đã gửi lệnh đi ' + b.dataset.go, 'ok'); }
@@ -686,7 +690,7 @@ $('#resumeBtn').addEventListener('click', async () => {
   catch (e) { toast(e.message, 'err'); }
 });
 $('#tpSave').addEventListener('click', async () => {
-  const n = $('#tpName').value.trim().toLowerCase();
+  const n = $('#tpName').value.trim();
   const finishSave = async () => {
     toast('Đã lưu teachpoint ' + n, 'ok');
     $('#tpName').value = '';
@@ -794,15 +798,17 @@ function drawMap() {
   // 1-meter world grid aligned with map origin (ox, oy)
   for (let gx = Math.ceil(ox); gx <= ox + ww + 1e-6; gx += 1) {
     const [px] = w2c(gx, oy);
-    x.strokeStyle = gx === 0 ? 'rgba(21,62,144,.32)' : 'rgba(148,163,184,.35)';
+    x.strokeStyle = gx === 0 ? 'rgba(21,62,144,.22)' : 'rgba(148,163,184,.16)';
+    x.lineWidth = gx === 0 ? 1.2 : 0.8;
     x.beginPath(); x.moveTo(px, ay); x.lineTo(px, ay + wh * s); x.stroke();
   }
   for (let gy = Math.ceil(oy); gy <= oy + wh + 1e-6; gy += 1) {
     const [, py] = w2c(ox, gy);
-    x.strokeStyle = gy === 0 ? 'rgba(21,62,144,.32)' : 'rgba(148,163,184,.35)';
+    x.strokeStyle = gy === 0 ? 'rgba(21,62,144,.22)' : 'rgba(148,163,184,.16)';
+    x.lineWidth = gy === 0 ? 1.2 : 0.8;
     x.beginPath(); x.moveTo(ax, py); x.lineTo(ax + ww * s, py); x.stroke();
   }
-  x.strokeStyle = '#1E293B'; x.lineWidth = 2; x.strokeRect(ax, ay, ww * s, wh * s);
+  x.strokeStyle = '#334155'; x.lineWidth = 1.6; x.strokeRect(ax, ay, ww * s, wh * s);
 
   const m = S.tel;
   if (m) {
@@ -828,17 +834,83 @@ function drawMap() {
         x.fillRect(px - 1.3, py - 1.3, 2.6, 2.6);
       }
     }
-    // Teachpoints
-    x.font = '12.5px ' + css('--sans');
-    for (const [n, t] of Object.entries(S.waypoints)) {
+    // Teachpoints — styled pins + crisp pill badges with anti-overlap layout
+    const isMini = mapC && mapC.id === 'mapMini';
+    const fontPx = isMini ? 10 : 11.5;
+    x.font = `600 ${fontPx}px ` + css('--sans');
+    const padX = isMini ? 4 : 6, pillH = isMini ? 14 : 17, rad = 4;
+    const placed = [];
+    const overlaps = (b) => placed.some(o => !(b.x + b.w + 2 < o.x || o.x + o.w + 2 < b.x || b.y + b.h + 2 < o.y || o.y + o.h + 2 < b.y));
+    const drawPill = (bx, by, bw, bh, bg, brd) => {
+      x.beginPath();
+      x.moveTo(bx + rad, by);
+      x.lineTo(bx + bw - rad, by);
+      x.quadraticCurveTo(bx + bw, by, bx + bw, by + rad);
+      x.lineTo(bx + bw, by + bh - rad);
+      x.quadraticCurveTo(bx + bw, by + bh, bx + bw - rad, by + bh);
+      x.lineTo(bx + rad, by + bh);
+      x.quadraticCurveTo(bx, by + bh, bx, by + bh - rad);
+      x.lineTo(bx, by + rad);
+      x.quadraticCurveTo(bx, by, bx + rad, by);
+      x.closePath();
+      x.fillStyle = bg; x.fill();
+      x.strokeStyle = brd; x.lineWidth = 1; x.stroke();
+    };
+    const wpEntries = Object.entries(S.waypoints);
+    // Draw pin markers first so pills always render crisply on top
+    const wpMeta = wpEntries.map(([n, t]) => {
       const p = t.pose || [0, 0, 0];
       const [px, py] = w2c(p[0], p[1]);
-      const act = m.nav && m.nav.goal === n && ['NAVIGATING', 'PLANNING'].includes(m.nav.state);
-      const col = act ? '#0E2A63' : '#475569';
-      if (act) { x.fillStyle = '#F5A800'; x.beginPath(); x.arc(px, py, 7, 0, 7); x.fill(); }
-      x.strokeStyle = col; x.lineWidth = 1.6; x.beginPath(); x.arc(px, py, act ? 7 : 5, 0, 7); x.stroke();
-      drawArrow(x, px, py, p[2], 14, col, 1.5);
-      x.fillStyle = col; x.textAlign = 'left'; x.textBaseline = 'bottom'; x.fillText(n, px + 8, py - 6);
+      const isHome = n.toLowerCase() === 'home';
+      const act = m.nav && m.nav.goal === n && ['NAVIGATING', 'PLANNING', 'FINAL_PI5', 'REFINE_PI5'].includes(m.nav.state);
+      const fill = act ? '#F59E0B' : (isHome ? '#059669' : '#1D4ED8');
+      const ring = act ? '#0E2A63' : '#FFFFFF';
+      const rDot = act ? (isMini ? 5.5 : 6.5) : (isMini ? 3.8 : 4.6);
+      if (act) {
+        x.fillStyle = 'rgba(245,158,11,.28)';
+        x.beginPath(); x.arc(px, py, rDot + 5, 0, 7); x.fill();
+      }
+      // Subtle heading arrow
+      const arrLen = isMini ? 10 : 13;
+      drawArrow(x, px, py, p[2], arrLen, act ? '#B45309' : (isHome ? '#047857' : '#64748B'), 1.3);
+      // Pin dot with white halo
+      x.fillStyle = ring; x.beginPath(); x.arc(px, py, rDot + 1.4, 0, 7); x.fill();
+      x.fillStyle = fill; x.beginPath(); x.arc(px, py, rDot, 0, 7); x.fill();
+      return { n, p, px, py, isHome, act, fill };
+    });
+    // Place pill labels with smart collision avoidance
+    for (const wp of wpMeta) {
+      const { n, p, px, py, isHome, act } = wp;
+      const label = isHome ? 'HOME' : n;
+      const tw = x.measureText(label).width;
+      const bw = tw + padX * 2, bh = pillH;
+      // Smart corridor-aware preferred direction (keep labels outside corridor)
+      const off = isMini ? 7 : 10;
+      const rightSide = (p[0] > 0.5 && p[1] > 1.0) || isHome;
+      const topWall = p[1] > 13.0 || (p[1] > 4.6 && p[1] < 8.0);
+      const posTop = [px - bw / 2, py - off - bh];
+      const posBot = [px - bw / 2, py + off];
+      const posRight = [px + off, py - bh / 2];
+      const posLeft = [px - off - bw, py - bh / 2];
+      const cands = rightSide
+        ? [posRight, posLeft, posTop, posBot, [px + off, py - off - bh], [px + off, py + off]]
+        : topWall
+          ? [posTop, posBot, posRight, posLeft, [px + off, py - off - bh], [px - off - bw, py - off - bh]]
+          : [posBot, posTop, posRight, posLeft, [px + off, py + off], [px - off - bw, py + off]];
+      let chosen = { x: cands[0][0], y: cands[0][1], w: bw, h: bh };
+      for (const [cx, cy] of cands) {
+        const box = { x: cx, y: cy, w: bw, h: bh };
+        if (!overlaps(box)) { chosen = box; break; }
+      }
+      placed.push(chosen);
+      const bg = act ? '#FEF3C7' : (isHome ? '#ECFDF5' : 'rgba(255,255,255,0.93)');
+      const brd = act ? '#D97706' : (isHome ? '#059669' : '#93C5FD');
+      const txtCol = act ? '#92400E' : (isHome ? '#065F46' : '#0F172A');
+      drawPill(chosen.x, chosen.y, chosen.w, chosen.h, bg, brd);
+      x.fillStyle = txtCol;
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.fillText(label, chosen.x + chosen.w / 2, chosen.y + chosen.h / 2 + 0.5);
     }
     // Robot
     const [rx, ry] = w2c(R.x, R.y);
@@ -859,7 +931,7 @@ function drawMap() {
     const yaw = Math.atan2(dragGoal.cy - dragGoal.y, dragGoal.cx - dragGoal.x);
     drawArrow(x, a, b, dragGoal.moved ? yaw : 0, 26, '#153E90', 2);
   }
-  const scM = s > 180 ? 0.5 : s < 45 ? 2 : 1, scPx = scM * s, sx = 14, sy = h - 14;
+  const scM = s > 180 ? 0.5 : s < 25 ? 5 : s < 45 ? 2 : 1, scPx = scM * s, sx = 14, sy = h - 14;
   x.strokeStyle = '#334155'; x.lineWidth = 1.5;
   x.beginPath(); x.moveTo(sx, sy - 4); x.lineTo(sx, sy); x.lineTo(sx + scPx, sy); x.lineTo(sx + scPx, sy - 4); x.stroke();
   x.fillStyle = '#334155'; x.font = '12px ' + css('--sans'); x.textAlign = 'left'; x.textBaseline = 'bottom';
@@ -910,43 +982,417 @@ $('#mMapZFit').addEventListener('click', () => withMini(resetMapZoom));
 $$('[data-layer]').forEach(c => c.addEventListener('change', () => { S.layers[c.dataset.layer] = c.checked; drawMap(); miniDraw(); }));
 
 /* ============================================================================
-   Telemetry Charts (3 charts below Map)
+   Telemetry Charts — IEEE / ISO 80000 Publication-Grade XY Plots + Expand Modal
    ============================================================================ */
+function niceStep(range, targetTicks) {
+  if (!isFinite(range) || range <= 0) return 1;
+  const rough = range / Math.max(1, targetTicks);
+  const exp = Math.floor(Math.log10(rough));
+  const pow = Math.pow(10, exp);
+  const frac = rough / pow;
+  const nice = frac <= 1.2 ? 1 : frac <= 2.4 ? 2 : frac <= 3.5 ? 2.5 : frac <= 7 ? 5 : 10;
+  return nice * pow;
+}
+
 class Chart {
-  constructor(c, o) { this.c = c; this.o = o; this.s = o.series.map(s => ({ ...s, d: [] })); this.n = 150; }
-  push(vals) { this.s.forEach((s, i) => { s.d.push(vals[i]); if (s.d.length > this.n) s.d.shift(); }); }
-  draw() {
-    if (!this.c || !this.c.clientWidth || !this.c.clientHeight) return;
-    const { x, w, h } = sizeCanvas(this.c);
-    x.clearRect(0, 0, w, h);
-    const L = 44, Rr = 10, T = 10, B = 20, pw = w - L - Rr, ph = h - T - B;
+  constructor(c, o) {
+    this.c = c;
+    this.o = o;
+    this.s = o.series.map(s => ({ ...s, d: [] }));
+    this.n = 150; // 150 samples @ 10 Hz = 15 s
+    this.hz = 10;
+  }
+  push(vals) {
+    this.s.forEach((s, i) => {
+      s.d.push(vals[i]);
+      if (s.d.length > this.n) s.d.shift();
+    });
+  }
+  _range(forceZero = false, targetTicks = 4) {
     let lo = this.o.min, hi = this.o.max;
     if (lo == null || hi == null) {
       let a = Infinity, b = -Infinity;
-      this.s.forEach(s => s.d.forEach(v => { a = Math.min(a, v); b = Math.max(b, v); }));
-      if (!isFinite(a)) { a = 0; b = 1; }
-      const pdd = Math.max((b - a) * 0.15, 0.05);
-      lo = lo ?? a - pdd; hi = hi ?? b + pdd;
+      this.s.forEach(s => s.d.forEach(v => {
+        if (v != null && isFinite(v)) { a = Math.min(a, v); b = Math.max(b, v); }
+      }));
+      if (!isFinite(a)) { a = 0; b = this.o.defaultMax ?? 1; }
+      if (forceZero) { a = Math.min(a, 0); b = Math.max(b, 0); }
+      if (Math.abs(b - a) < 1e-6) {
+        if (a === 0 && this.o.defaultMax) { lo = 0; hi = this.o.defaultMax; }
+        else { lo = a - 0.5; hi = b + 0.5; }
+      } else {
+        const pdd = Math.max((b - a) * 0.1, 0.05);
+        lo = lo ?? (forceZero && a >= 0 ? 0 : a - pdd);
+        hi = hi ?? b + pdd;
+      }
+    } else if (forceZero) {
+      lo = Math.min(lo, 0);
+      hi = Math.max(hi, 0);
     }
-    const Y = v => T + ph - (v - lo) / (hi - lo) * ph, X = i => L + pw * (i / (this.n - 1));
-    x.font = '12px ' + css('--sans'); x.textAlign = 'right'; x.textBaseline = 'middle';
-    for (let k = 0; k <= 2; k++) {
-      const v = lo + (hi - lo) * k / 2, y = Y(v);
-      x.strokeStyle = '#E2E8F0'; x.beginPath(); x.moveTo(L, y); x.lineTo(L + pw, y); x.stroke();
-      x.fillStyle = '#475569'; x.fillText(v.toFixed(this.o.dec ?? 2), L - 5, y);
+    const step = niceStep(hi - lo, targetTicks);
+    const nLo = Math.floor(lo / step + 1e-9) * step;
+    const nHi = Math.ceil(hi / step - 1e-9) * step;
+    return [nLo, nHi, step];
+  }
+  drawTo(canvas, opts = {}) {
+    if (!canvas || !canvas.clientWidth || !canvas.clientHeight) return null;
+    const expanded = Boolean(opts.expanded);
+    const forceZero = Boolean(opts.forceZero);
+    const hover = opts.hover || null;
+    const { x, w, h } = sizeCanvas(canvas);
+    x.fillStyle = '#FFFFFF';
+    x.fillRect(0, 0, w, h);
+
+    const L = expanded ? 76 : 52;
+    const Rr = expanded ? 24 : 14;
+    const T = expanded ? 22 : 10;
+    const B = expanded ? 48 : 24;
+    const pw = Math.max(24, w - L - Rr);
+    const ph = Math.max(24, h - T - B);
+    const targetYTicks = expanded ? 6 : 3;
+    const [lo, hi, yStep] = this._range(forceZero, targetYTicks);
+    const dec = yStep < 0.1 ? 2 : yStep < 1 ? 1 : 0;
+    const spanS = (this.n - 1) / this.hz;
+    const Y = v => T + ph - ((v - lo) / (hi - lo)) * ph;
+    const X = i => L + pw * (i / (this.n - 1));
+    const Xt = sec => L + pw * (1 + sec / spanS);
+
+    // 1. Major & minor Y gridlines + inward ticks (IEEE / ISO 80000 style)
+    const tickMajor = expanded ? 6 : 4;
+    const tickMinor = expanded ? 3 : 2;
+    x.font = `${expanded ? 11.5 : 10}px ` + css('--mono');
+    x.textAlign = 'right';
+    x.textBaseline = 'middle';
+    const yCount = Math.round((hi - lo) / yStep);
+    for (let k = 0; k <= yCount; k++) {
+      const v = lo + k * yStep;
+      const py = Y(v);
+      const isZero = Math.abs(v) < yStep * 1e-4;
+      // Major horizontal gridline
+      if (k > 0 && k < yCount) {
+        x.strokeStyle = isZero ? '#94A3B8' : '#E2E8F0';
+        x.lineWidth = isZero ? 1.1 : 0.8;
+        x.beginPath(); x.moveTo(L, py); x.lineTo(L + pw, py); x.stroke();
+      }
+      // Inward major tick on left & right frame
+      x.strokeStyle = '#1E293B';
+      x.lineWidth = 1;
+      x.beginPath(); x.moveTo(L, py); x.lineTo(L + tickMajor, py); x.stroke();
+      if (expanded) {
+        x.beginPath(); x.moveTo(L + pw, py); x.lineTo(L + pw - tickMajor, py); x.stroke();
+      }
+      // Label
+      x.fillStyle = isZero ? '#0F172A' : '#334155';
+      x.font = `${isZero ? 700 : 400} ${expanded ? 11.5 : 10}px ` + css('--mono');
+      x.fillText((isZero ? 0 : v).toFixed(dec), L - 7, py);
+
+      // Minor midpoint tick & subtle grid
+      if (k < yCount) {
+        const pyMid = Y(v + yStep * 0.5);
+        if (expanded) {
+          x.strokeStyle = '#F1F5F9';
+          x.lineWidth = 0.7;
+          x.beginPath(); x.moveTo(L, pyMid); x.lineTo(L + pw, pyMid); x.stroke();
+        }
+        x.strokeStyle = '#475569';
+        x.lineWidth = 0.8;
+        x.beginPath(); x.moveTo(L, pyMid); x.lineTo(L + tickMinor, pyMid); x.stroke();
+        if (expanded) {
+          x.beginPath(); x.moveTo(L + pw, pyMid); x.lineTo(L + pw - tickMinor, pyMid); x.stroke();
+        }
+      }
     }
+
+    // 2. Major & minor X gridlines (nice time intervals: 3s expanded, 5s compact)
+    const tStep = expanded ? 3 : 5;
+    x.textAlign = 'center';
+    x.textBaseline = 'top';
+    for (let sec = -Math.floor(spanS / tStep) * tStep; sec <= 0.001; sec += tStep) {
+      const px = Xt(sec);
+      const isZero = Math.abs(sec) < 1e-4;
+      if (!isZero && px > L + 1) {
+        x.strokeStyle = '#E2E8F0';
+        x.lineWidth = 0.8;
+        x.beginPath(); x.moveTo(px, T); x.lineTo(px, T + ph); x.stroke();
+      }
+      x.strokeStyle = '#1E293B';
+      x.lineWidth = 1;
+      x.beginPath(); x.moveTo(px, T + ph); x.lineTo(px, T + ph - tickMajor); x.stroke();
+      if (expanded) {
+        x.beginPath(); x.moveTo(px, T); x.lineTo(px, T + tickMajor); x.stroke();
+      }
+      x.fillStyle = isZero ? '#0F172A' : '#334155';
+      x.font = `${isZero ? 700 : 400} ${expanded ? 11.5 : 10}px ` + css('--mono');
+      x.fillText(isZero ? '0' : `${sec}`, px, T + ph + 5);
+
+      // Minor X tick
+      const midSec = sec + tStep * 0.5;
+      if (midSec < 0) {
+        const pxMid = Xt(midSec);
+        x.strokeStyle = '#475569';
+        x.lineWidth = 0.8;
+        x.beginPath(); x.moveTo(pxMid, T + ph); x.lineTo(pxMid, T + ph - tickMinor); x.stroke();
+        if (expanded) {
+          x.beginPath(); x.moveTo(pxMid, T); x.lineTo(pxMid, T + tickMinor); x.stroke();
+        }
+      }
+    }
+
+    // 3. Engineering threshold reference lines (e.g. STOP/SLOWDOWN/Low-Bat)
+    if (Array.isArray(this.o.refs)) {
+      for (const ref of this.o.refs) {
+        if (ref.y < lo || ref.y > hi) continue;
+        const ry = Y(ref.y);
+        x.save();
+        x.strokeStyle = ref.color;
+        x.lineWidth = 1.1;
+        x.setLineDash([4, 3]);
+        x.beginPath(); x.moveTo(L, ry); x.lineTo(L + pw, ry); x.stroke();
+        x.restore();
+        if (expanded && ref.label) {
+          x.fillStyle = ref.color;
+          x.font = '600 10.5px ' + css('--sans');
+          x.textAlign = 'left';
+          x.textBaseline = 'bottom';
+          x.fillText(ref.label, L + 8, ry - 3);
+        }
+      }
+    }
+
+    // 4. Coordinate zero line y = 0 & origin (0, 0)
+    if (lo <= 0 && hi >= 0) {
+      const y0 = Y(0);
+      const x0 = Xt(0);
+      x.save();
+      x.strokeStyle = '#1E293B';
+      x.lineWidth = expanded ? 1.4 : 1.0;
+      x.setLineDash([6, 4]);
+      x.beginPath(); x.moveTo(L, y0); x.lineTo(L + pw, y0); x.stroke();
+      x.restore();
+      x.fillStyle = '#FFFFFF';
+      x.beginPath(); x.arc(x0, y0, expanded ? 4.8 : 3.2, 0, Math.PI * 2); x.fill();
+      x.strokeStyle = '#0F172A';
+      x.lineWidth = 1.5;
+      x.beginPath(); x.arc(x0, y0, expanded ? 4.0 : 2.6, 0, Math.PI * 2); x.stroke();
+      if (expanded) {
+        x.fillStyle = '#0F172A';
+        x.font = '700 11px ' + css('--mono');
+        x.textAlign = 'right';
+        x.textBaseline = 'bottom';
+        x.fillText('O (0, 0)', x0 - 8, y0 - 5);
+      }
+    }
+
+    // 5. Data series (clipped strictly inside plot frame, IEEE Okabe-Ito palette + dash style)
+    x.save();
+    x.beginPath();
+    x.rect(L, T, pw, ph);
+    x.clip();
     const off = this.n - this.s[0].d.length;
     this.s.forEach(s => {
       if (s.d.length < 2) return;
-      x.strokeStyle = s.color; x.lineWidth = 2; x.beginPath();
-      s.d.forEach((v, i) => { const px = X(i + off), py = Y(clamp(v, lo, hi)); i ? x.lineTo(px, py) : x.moveTo(px, py); });
+      x.save();
+      x.strokeStyle = s.color;
+      x.lineWidth = expanded ? 2.2 : 1.8;
+      x.lineJoin = 'round';
+      x.lineCap = 'round';
+      if (s.dash) x.setLineDash(s.dash);
+      x.beginPath();
+      let started = false;
+      s.d.forEach((v, i) => {
+        if (v == null || !isFinite(v)) { started = false; return; }
+        const px = X(i + off), py = Y(v);
+        if (!started) { x.moveTo(px, py); started = true; } else { x.lineTo(px, py); }
+      });
       x.stroke();
+      x.restore();
     });
+    x.restore();
+
+    // 6. Closed 4-sided IEEE/ISO scientific border frame
+    x.strokeStyle = '#1E293B';
+    x.lineWidth = expanded ? 1.3 : 1.1;
+    x.strokeRect(L, T, pw, ph);
+
+    // 7. ISO 80000 Axis Titles ("Quantity [SI unit]") + In-plot Legend Box (expanded)
+    if (expanded) {
+      x.fillStyle = '#0F172A';
+      x.font = '600 12.5px ' + css('--sans');
+      x.textAlign = 'center';
+      x.textBaseline = 'bottom';
+      x.fillText('Thời gian, t [s]', L + pw / 2, h - 6);
+      x.save();
+      x.translate(18, T + ph / 2);
+      x.rotate(-Math.PI / 2);
+      x.textAlign = 'center';
+      x.textBaseline = 'top';
+      const yLbl = this.o.axisY || (this.o.unit ? `${this.o.title} [${this.o.unit}]` : this.o.title);
+      x.fillText(yLbl, 0, 0);
+      x.restore();
+
+      // Publication-style boxed legend inside upper-right corner
+      const legPad = 8, rowH = 18, lineW = 20;
+      x.font = '500 11.5px ' + css('--sans');
+      const maxTw = Math.max(...this.s.map(s => x.measureText(s.label || s.name).width));
+      const boxW = legPad * 2 + lineW + 8 + maxTw;
+      const boxH = legPad * 2 + this.s.length * rowH - 4;
+      const bx = L + pw - boxW - 10, by = T + 10;
+      x.fillStyle = 'rgba(255,255,255,0.94)';
+      x.fillRect(bx, by, boxW, boxH);
+      x.strokeStyle = '#94A3B8';
+      x.lineWidth = 1;
+      x.strokeRect(bx, by, boxW, boxH);
+      this.s.forEach((s, i) => {
+        const cy = by + legPad + i * rowH + 6;
+        x.save();
+        x.strokeStyle = s.color;
+        x.lineWidth = 2.2;
+        if (s.dash) x.setLineDash(s.dash);
+        x.beginPath(); x.moveTo(bx + legPad, cy); x.lineTo(bx + legPad + lineW, cy); x.stroke();
+        x.restore();
+        x.fillStyle = '#0F172A';
+        x.textAlign = 'left';
+        x.textBaseline = 'middle';
+        x.fillText(s.label || s.name, bx + legPad + lineW + 8, cy);
+      });
+    }
+
+    // 8. Interactive hover crosshair in expanded view
+    if (expanded && hover && hover.x >= L && hover.x <= L + pw && hover.y >= T && hover.y <= T + ph) {
+      const idx = clamp(Math.round(((hover.x - L) / pw) * (this.n - 1)), 0, this.n - 1);
+      const px = X(idx);
+      const tSec = -spanS * (1 - idx / (this.n - 1));
+      x.save();
+      x.strokeStyle = 'rgba(0,114,178,0.45)';
+      x.lineWidth = 1;
+      x.setLineDash([3, 3]);
+      x.beginPath(); x.moveTo(px, T); x.lineTo(px, T + ph); x.stroke();
+      x.beginPath(); x.moveTo(L, hover.y); x.lineTo(L + pw, hover.y); x.stroke();
+      x.restore();
+      const vals = this.s.map(s => {
+        const di = idx - off;
+        const v = (di >= 0 && di < s.d.length) ? s.d[di] : null;
+        if (v != null && isFinite(v)) {
+          const py = Y(clamp(v, lo, hi));
+          x.fillStyle = s.color;
+          x.beginPath(); x.arc(px, py, 4.5, 0, Math.PI * 2); x.fill();
+          x.strokeStyle = '#FFFFFF'; x.lineWidth = 1.5; x.stroke();
+        }
+        return { name: s.label || s.name, color: s.color, v };
+      });
+      return { tSec, vals, lo, hi };
+    }
+    return { tSec: null, vals: [], lo, hi };
+  }
+  draw() {
+    this.drawTo(this.c, { expanded: false, forceZero: false });
   }
 }
-const chV = new Chart($('#chV'), { series: [{ name: 'lệnh', color: '#153E90' }, { name: 'đo', color: '#eb6834' }], min: -0.25, max: 0.55, dec: 2 });
-const chB = new Chart($('#chB'), { series: [{ name: 'v_bat', color: '#153E90' }], dec: 2 });
-const chF = new Chart($('#chF'), { series: [{ name: 'min range', color: '#153E90' }], min: 0, max: 3, dec: 1 });
+
+const chV = new Chart($('#chV'), {
+  title: 'Vận tốc tuyến tính',
+  axisY: 'Vận tốc tuyến tính, v [m/s]',
+  unit: 'm/s',
+  series: [
+    { name: 'lệnh', label: 'Vận tốc lệnh (v_cmd)', color: '#0072B2', dash: [6, 4] },
+    { name: 'đo', label: 'Vận tốc thực đo (v_meas)', color: '#D55E00' },
+  ],
+  min: -0.2,
+  max: 0.6,
+  dec: 2,
+});
+const chB = new Chart($('#chB'), {
+  title: 'Điện áp pin',
+  axisY: 'Điện áp pin, V_bat [V]',
+  unit: 'V',
+  defaultMax: 25,
+  refs: [{ y: 21.6, color: '#DC2626', label: 'Ngưỡng pin yếu (21.6 V)' }],
+  series: [{ name: 'v_bat', label: 'Điện áp đo (V_bat)', color: '#0072B2' }],
+  dec: 2,
+});
+const chF = new Chart($('#chF'), {
+  title: 'Khoảng trống phía trước (±30°)',
+  axisY: 'Khoảng trống phía trước, d_min [m]',
+  unit: 'm',
+  refs: [
+    { y: 0.33, color: '#DC2626', label: 'Vùng STOP (0.33 m)' },
+    { y: 0.60, color: '#D97706', label: 'Vùng giảm tốc (0.60 m)' },
+  ],
+  series: [{ name: 'min range', label: 'Khoảng cách nhỏ nhất (d_min)', color: '#0072B2' }],
+  min: 0,
+  max: 3,
+  dec: 2,
+});
+const CHART_MAP = { V: chV, B: chB, F: chF };
+const CHART_MODAL = { key: null, hover: null };
+
+function renderExpandedChart() {
+  if (!CHART_MODAL.key || $('#chartModal').classList.contains('hidden')) return;
+  const ch = CHART_MAP[CHART_MODAL.key];
+  if (!ch) return;
+  const forceZero = Boolean($('#chartZeroChk')?.checked);
+  const info = ch.drawTo($('#chartBig'), { expanded: true, forceZero, hover: CHART_MODAL.hover });
+  const foot = $('#chartModalFoot');
+  if (!foot) return;
+  const unit = ch.o.unit ? ` ${ch.o.unit}` : '';
+  const dec = ch.o.dec ?? 2;
+  if (info && info.tSec != null) {
+    const parts = info.vals.map(s => `<span><i class="sw" style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;background:${s.color}"></i>${esc(s.name)}: <b>${s.v != null ? s.v.toFixed(dec) + unit : '—'}</b></span>`);
+    foot.innerHTML = `<span>t = <b>${info.tSec.toFixed(1)} s</b></span>` + parts.join('');
+  } else {
+    const summary = ch.s.map(s => {
+      const valid = s.d.filter(v => v != null && isFinite(v));
+      const cur = valid.length ? valid[valid.length - 1] : null;
+      const mn = valid.length ? Math.min(...valid) : null;
+      const mx = valid.length ? Math.max(...valid) : null;
+      return `<span><i class="sw" style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;background:${s.color}"></i>${esc(s.name)}: <b>${cur != null ? cur.toFixed(dec) + unit : '—'}</b> (min ${mn != null ? mn.toFixed(dec) : '—'} · max ${mx != null ? mx.toFixed(dec) : '—'})</span>`;
+    }).join('');
+    foot.innerHTML = summary + `<span class="dim3" style="margin-left:auto">Chuẩn IEEE / ISO 80000 · Di chuột soi tọa độ (t, y)</span>`;
+  }
+}
+
+function openChartModal(key) {
+  const ch = CHART_MAP[key];
+  if (!ch) return;
+  CHART_MODAL.key = key;
+  CHART_MODAL.hover = null;
+  $('#chartModalTitle').textContent = ch.o.title || 'Biểu đồ';
+  $('#chartModalUnit').textContent = ch.o.unit ? `[${ch.o.unit}]` : '';
+  $('#chartModalLegend').innerHTML = ch.s.map(s => `<span><i class="sw" style="background:${s.color}"></i>${esc(s.name)}</span>`).join('');
+  $('#chartModal').classList.remove('hidden');
+  requestAnimationFrame(renderExpandedChart);
+}
+function closeChartModal() {
+  CHART_MODAL.key = null;
+  CHART_MODAL.hover = null;
+  $('#chartModal')?.classList.add('hidden');
+}
+$$('[data-expand-chart]').forEach(el => el.addEventListener('click', (e) => {
+  e.stopPropagation();
+  openChartModal(el.dataset.expandChart);
+}));
+$('#chartClose')?.addEventListener('click', closeChartModal);
+$('#chartModal')?.addEventListener('click', e => { if (e.target.id === 'chartModal') closeChartModal(); });
+$('#chartZeroChk')?.addEventListener('change', renderExpandedChart);
+$('#chartExportBtn')?.addEventListener('click', () => {
+  if (!CHART_MODAL.key) return;
+  const ch = CHART_MAP[CHART_MODAL.key];
+  const prevHover = CHART_MODAL.hover;
+  CHART_MODAL.hover = null;
+  ch.drawTo($('#chartBig'), { expanded: true, forceZero: Boolean($('#chartZeroChk')?.checked), hover: null });
+  const a = document.createElement('a');
+  a.download = `adam_plot_${CHART_MODAL.key.toLowerCase()}_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
+  a.href = $('#chartBig').toDataURL('image/png');
+  a.click();
+  CHART_MODAL.hover = prevHover;
+});
+$('#chartBig')?.addEventListener('pointermove', e => {
+  const r = $('#chartBig').getBoundingClientRect();
+  CHART_MODAL.hover = { x: e.clientX - r.left, y: e.clientY - r.top };
+  renderExpandedChart();
+});
+$('#chartBig')?.addEventListener('pointerleave', () => { CHART_MODAL.hover = null; renderExpandedChart(); });
+window.addEventListener('resize', renderExpandedChart);
 
 /* ============================================================================
    Camera 4:3 Canvas + Client-side Vision Overlays + Zoom/Pan (0.5x–4.0x)
@@ -1422,9 +1868,9 @@ function renderActivePage(m) {
     $('#ovNavSt').className = 'st ' + (m.nav.state === 'NAVIGATING' ? 'info' : 'ok');
     $('#ovNavSt').textContent = m.nav.state;
     $('#ovCost').textContent = m.cost.today_usd != null ? `$${fmt(m.cost.today_usd, 4)}` : '—';
-    $('#ovCostSub').textContent = m.cost.pct != null ? `${Math.round(m.cost.pct * 100)}% hạn mức · ${m.cost.mode}` : 'chờ Pha 4';
+    $('#ovCostSub').textContent = m.cost.pct != null ? `${Math.round(m.cost.pct * 100)}% hạn mức · ${m.cost.mode}` : 'chưa đồng bộ :8008';
     $('#ovCostSt').className = 'st ' + (m.cost.locked ? 'fail' : (m.cost.pct || 0) >= 0.7 ? 'warn' : (m.cost.today_usd != null ? 'ok' : 'stale'));
-    $('#ovCostSt').textContent = m.cost.locked ? 'KHÓA CLOUD' : (m.cost.today_usd != null ? 'OK' : 'P4');
+    $('#ovCostSt').textContent = m.cost.locked ? 'KHÓA CLOUD' : (m.cost.today_usd != null ? 'OK' : 'SYNC');
     $('#ovCostBar').style.width = m.cost.pct != null ? Math.min(100, m.cost.pct * 100) + '%' : '0%';
 
     const H = m.health;
@@ -1469,6 +1915,7 @@ function renderActivePage(m) {
     $('#resumeBtn').classList.toggle('hidden', m.nav.state !== 'PAUSED_ESTOP');
     drawMap();
     chV.draw(); chB.draw(); chF.draw();
+    renderExpandedChart();
   } else if (p === 'camera') {
     $('#camMeta').textContent = m.vision.fps != null ? `${fmt(m.vision.fps, 1)} fps` : '—';
     $('#ciFps').textContent = m.vision.fps != null ? fmt(m.vision.fps, 1) : '—';

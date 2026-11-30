@@ -1,7 +1,9 @@
-"""Loader & atomic dual-file writer for ROS 2 lab_square_waypoints.yaml (schema v2)."""
+"""Loader & atomic dual-file writer for ROS 2 floor_x3_waypoints.yaml (schema v2) and static map PNG."""
 
 from __future__ import annotations
 
+import hashlib
+import io
 import os
 from pathlib import Path
 import re
@@ -11,12 +13,13 @@ from typing import Any
 import yaml
 
 ROS2_ROOT = Path(__file__).resolve().parent.parent / "ROS2"
-DEFAULT_WAYPOINTS_PATH = ROS2_ROOT / "src" / "adam_bringup" / "config" / "lab_square_waypoints.yaml"
-DEFAULT_MAPS_WAYPOINTS_PATH = ROS2_ROOT / "maps" / "lab_square_waypoints.yaml"
+DEFAULT_WAYPOINTS_PATH = ROS2_ROOT / "src" / "adam_bringup" / "config" / "floor_x3_waypoints.yaml"
+DEFAULT_MAPS_WAYPOINTS_PATH = ROS2_ROOT / "maps" / "floor_x3_waypoints.yaml"
+DEFAULT_MAP_YAML_PATH = ROS2_ROOT / "maps" / "floor_x3_map.yaml"
 
-# Spec §5.2 exact teachpoint name regex
-WAYPOINT_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,23}$")
-PROTECTED_WAYPOINTS = frozenset({"home", "diem_1", "diem_2"})
+# Support both snake_case teachpoints (home, diem_1) and room codes (X03.01A, X03.12)
+WAYPOINT_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.]{1,23}$")
+PROTECTED_WAYPOINTS = frozenset({"home"})
 
 
 class TeachpointExistsError(Exception):
@@ -51,10 +54,51 @@ def load_waypoints_yaml(path: Path | None = None) -> dict[str, Any]:
             "clearance_m": float(entry.get("clearance_m", 0.0)),
         }
     return {
-        "map_id": str(raw.get("map_id") or "lab_square_map"),
+        "map_id": str(raw.get("map_id") or "floor_x3_map"),
         "source_map_sha256": str(raw.get("source_map_sha256") or ""),
         "waypoints": waypoints,
     }
+
+
+def load_static_map_png(map_yaml_path: str | Path | None = None) -> tuple[bytes, dict[str, Any]] | None:
+    """Load a ROS 2 map YAML + PGM from disk and encode to 8-bit grayscale PNG + metadata."""
+    yaml_path = Path(map_yaml_path) if map_yaml_path else DEFAULT_MAP_YAML_PATH
+    if not yaml_path.exists():
+        return None
+    raw = yaml.safe_load(yaml_path.read_text(encoding="utf-8")) or {}
+    img_rel = raw.get("image")
+    if not img_rel:
+        return None
+    img_path = Path(img_rel)
+    if not img_path.is_absolute():
+        img_path = yaml_path.parent / img_path
+    if not img_path.exists():
+        return None
+
+    from PIL import Image
+
+    with Image.open(img_path) as im:
+        gray = im.convert("L")
+        width, height = gray.size
+        # Match ros_node.occupancy_grid_to_png palette: wall=42, unknown=225, free=250
+        lut = [42 if v <= 50 else (250 if v >= 245 else 225) for v in range(256)]
+        styled = gray.point(lut, mode="L")
+        buf = io.BytesIO()
+        styled.save(buf, format="PNG", optimize=False, compress_level=6)
+        png_bytes = buf.getvalue()
+
+    sha = hashlib.sha256(png_bytes).hexdigest()[:16]
+    origin_raw = raw.get("origin") or [0.0, 0.0, 0.0]
+    origin = [float(origin_raw[0]), float(origin_raw[1]), float(origin_raw[2]) if len(origin_raw) > 2 else 0.0]
+    meta = {
+        "image": "/api/nav/map.png",
+        "resolution": float(raw.get("resolution", 0.025)),
+        "origin": origin,
+        "width": int(width),
+        "height": int(height),
+        "sha256": sha,
+    }
+    return png_bytes, meta
 
 
 def _atomic_write_text(path: Path, text: str) -> None:
@@ -86,9 +130,9 @@ def save_waypoint_atomic(
     paths: tuple[Path, ...] | None = None,
 ) -> dict[str, Any]:
     """Atomically save a teachpoint to both ROS2/maps and ROS2/src/adam_bringup/config YAML files (with .bak)."""
-    clean = str(name or "").strip().lower()
+    clean = str(name or "").strip()
     if not WAYPOINT_NAME_RE.match(clean):
-        raise ValueError("Tên teachpoint phải theo chuẩn ^[a-z][a-z0-9_]{1,23}$ (bắt đầu bằng chữ thường, 2–24 ký tự)")
+        raise ValueError("Tên teachpoint phải theo chuẩn ^[A-Za-z][A-Za-z0-9_.]{1,23}$ (VD: home, X03.01A, diem_1)")
     px, py, pyaw = round(float(pose[0]), 4), round(float(pose[1]), 4), round(float(pose[2]), 4)
     cov = [round(float(v), 5) for v in (amcl_cov or [0.0, 0.0])[:2]]
     targets = paths if paths is not None else (DEFAULT_MAPS_WAYPOINTS_PATH, DEFAULT_WAYPOINTS_PATH)

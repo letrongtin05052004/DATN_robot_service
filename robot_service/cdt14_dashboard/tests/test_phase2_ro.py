@@ -31,11 +31,12 @@ class FakeClock:
         self.t += dt
 
 
-def test_load_real_lab_square_waypoints_yaml():
+def test_load_real_floor_x3_waypoints_yaml():
     data = load_waypoints_yaml()
-    assert data["map_id"] == "lab_square_map"
-    assert {"home", "diem_1", "diem_2"}.issubset(set(data["waypoints"].keys()))
-    assert len(data["waypoints"]["diem_1"]["pose"]) == 3
+    assert data["map_id"] == "floor_x3_map"
+    assert {"home", "X03.01A", "X03.07", "X03.12"}.issubset(set(data["waypoints"].keys()))
+    assert len(data["waypoints"]) == 15
+    assert len(data["waypoints"]["X03.01A"]["pose"]) == 3
 
 
 def test_ros_laserscan_downsample_and_map_png_and_telemetry_parser():

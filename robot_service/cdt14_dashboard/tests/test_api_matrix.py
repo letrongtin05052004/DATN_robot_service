@@ -180,7 +180,7 @@ def test_auto_cancel_on_operator_loss(tmp_path: Path):
         assert _login(c, "CDT14", "123").status_code == 200
         assert c.post("/api/control/lease", json={"action": "acquire"}, headers=ORIGIN_HDR).status_code == 200
         assert c.post("/api/control/mode", json={"mode": "AUTO"}, headers=ORIGIN_HDR).status_code == 200
-        assert c.post("/api/nav/goto", json={"name": "diem_1"}, headers=ORIGIN_HDR).status_code == 200
+        assert c.post("/api/nav/goto", json={"name": "X03.01A"}, headers=ORIGIN_HDR).status_code == 200
         assert c.app.state.state_store.nav["state"] == "NAVIGATING"
 
         # Release lease while AUTO nav is active -> auto-cancels after timeout

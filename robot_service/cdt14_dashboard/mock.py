@@ -18,6 +18,7 @@ import zlib
 
 from .audit import AuditLogger
 from .state import StateStore
+from .waypoints import WAYPOINT_NAME_RE, load_static_map_png, load_waypoints_yaml
 
 TZ_VN = ZoneInfo("Asia/Ho_Chi_Minh")
 
@@ -84,11 +85,22 @@ class MockRobotBackend:
     def __init__(self, state: StateStore, audit: AuditLogger) -> None:
         self.state = state
         self.audit = audit
-        self.waypoints: dict[str, dict[str, Any]] = {
-            "home": {"name": "Trạm sạc (Home)", "pose": [0.80, 2.50, 0.0], "clearance_m": 0.45},
-            "diem_1": {"name": "Phòng thí nghiệm AIoT", "pose": [5.80, 4.00, 1.57], "clearance_m": 0.50},
-            "diem_2": {"name": "Khu trưng bày CĐT", "pose": [6.00, 1.40, -1.57], "clearance_m": 0.48},
-        }
+        loaded_wps = load_waypoints_yaml()
+        self.map_id: str = loaded_wps.get("map_id") or "floor_x3_map"
+        if loaded_wps.get("waypoints"):
+            self.waypoints: dict[str, dict[str, Any]] = dict(loaded_wps["waypoints"])
+        else:
+            self.waypoints = {
+                "home": {"name": "Trạm sạc (Home)", "pose": [0.80, 2.50, 0.0], "clearance_m": 0.45},
+                "diem_1": {"name": "Phòng thí nghiệm AIoT", "pose": [5.80, 4.00, 1.57], "clearance_m": 0.50},
+                "diem_2": {"name": "Khu trưng bày CĐT", "pose": [6.00, 1.40, -1.57], "clearance_m": 0.48},
+            }
+        home_wp = self.waypoints.get("home")
+        if home_wp and len(home_wp.get("pose", [])) == 3:
+            hp = home_wp["pose"]
+            self.state.pose["x"] = float(hp[0])
+            self.state.pose["y"] = float(hp[1])
+            self.state.pose["yaw"] = float(hp[2])
         self._cmd_vx = 0.0
         self._cmd_wz = 0.0
         self._goal: dict[str, Any] | None = None
@@ -117,9 +129,28 @@ class MockRobotBackend:
         self._next_turn_id = len(self.turns) + 1
         self._person_t = 0.0
 
-        self._map_png, self._map_sha = self._build_map_png()
+        static_map = load_static_map_png()
+        if static_map is not None:
+            self._map_png, self._map_meta = static_map
+            self._map_sha = self._map_meta["sha256"]
+            ox, oy = float(self._map_meta["origin"][0]), float(self._map_meta["origin"][1])
+            res = float(self._map_meta["resolution"])
+            ww = self._map_meta["width"] * res
+            wh = self._map_meta["height"] * res
+            self._map_bounds = (ox + 0.25, ox + ww - 0.25, oy + 0.25, oy + wh - 0.25)
+        else:
+            self._map_png, self._map_sha = self._build_map_png()
+            self._map_meta = {
+                "image": "/api/nav/map.png",
+                "resolution": 0.025,
+                "origin": [0.0, 0.0, 0.0],
+                "width": 280,
+                "height": 200,
+                "sha256": self._map_sha,
+            }
+            self._map_bounds = (0.25, ROOM_W - 0.25, 0.25, ROOM_H - 0.25)
         self._mark_all_fresh()
-        self.push_log("SYS", "INFO", "cdt14-gateway mock backend initialized")
+        self.push_log("SYS", "INFO", f"cdt14-gateway mock backend initialized ({self.map_id}, {len(self.waypoints)} rooms)")
 
     def _init_days7(self) -> list[dict[str, Any]]:
         today = datetime.now(TZ_VN).date()
@@ -201,14 +232,7 @@ class MockRobotBackend:
         return png, sha
 
     def map_metadata(self) -> dict[str, Any]:
-        return {
-            "image": "/api/nav/map.png",
-            "resolution": 0.025,
-            "origin": [0.0, 0.0, 0.0],
-            "width": 280,
-            "height": 200,
-            "sha256": self._map_sha,
-        }
+        return dict(self._map_meta)
 
     def map_png_bytes(self) -> bytes:
         return self._map_png
@@ -298,14 +322,15 @@ class MockRobotBackend:
         return await self.goto(pose=[g["x"], g["y"], g["yaw"]])
 
     def save_teachpoint(self, name: str) -> dict[str, Any]:
-        if not re.match(r"^[a-z][a-z0-9_]{1,23}$", name):
-            raise ValueError("Tên teachpoint phải theo regex ^[a-z][a-z0-9_]{1,23}$")
+        clean = str(name or "").strip()
+        if not WAYPOINT_NAME_RE.match(clean):
+            raise ValueError("Tên teachpoint phải theo chuẩn ^[A-Za-z][A-Za-z0-9_.]{1,23}$")
         if abs(self.state.vel["v_meas"]) > 0.02 or abs(self.state.vel["w_meas"]) > 0.05:
             raise ValueError("Robot phải đứng yên khi lưu teachpoint")
         pose = [round(self.state.pose["x"], 3), round(self.state.pose["y"], 3), round(self.state.pose["yaw"], 3)]
-        self.waypoints[name] = {"name": f"Teachpoint {name}", "pose": pose, "clearance_m": 0.45}
-        self.push_log("ROS2", "INFO", f"Saved teachpoint {name} at {pose}")
-        return {"name": name, "pose": pose}
+        self.waypoints[clean] = {"name": f"Teachpoint {clean}", "pose": pose, "clearance_m": 0.45}
+        self.push_log("ROS2", "INFO", f"Saved teachpoint {clean} at {pose}")
+        return {"name": clean, "pose": pose}
 
     def step_physics(self, dt: float = 0.1) -> None:
         """Advance mock robot kinematics, LiDAR, battery, and vision by dt seconds."""
@@ -351,8 +376,9 @@ class MockRobotBackend:
                     vx, wz = min(0.26, dist * 0.9), max(-0.4, min(0.4, err * 1.2))
                 self.state.nav["traveled_m"] += abs(vx) * dt
 
-        x = max(0.25, min(ROOM_W - 0.25, self.state.pose["x"] + vx * math.cos(self.state.pose["yaw"]) * dt))
-        y = max(0.25, min(ROOM_H - 0.25, self.state.pose["y"] + vx * math.sin(self.state.pose["yaw"]) * dt))
+        xmin, xmax, ymin, ymax = self._map_bounds
+        x = max(xmin, min(xmax, self.state.pose["x"] + vx * math.cos(self.state.pose["yaw"]) * dt))
+        y = max(ymin, min(ymax, self.state.pose["y"] + vx * math.sin(self.state.pose["yaw"]) * dt))
         yaw = math.atan2(math.sin(self.state.pose["yaw"] + wz * dt), math.cos(self.state.pose["yaw"] + wz * dt))
         self.state.pose["x"] = x
         self.state.pose["y"] = y

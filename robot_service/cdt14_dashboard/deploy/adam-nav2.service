@@ -8,7 +8,7 @@ Type=simple
 User=tinle
 Group=tinle
 EnvironmentFile=-/home/tinle/DATN/robot_service/cdt14_dashboard/var/service.env
-ExecStart=/usr/bin/env bash -c 'source /opt/ros/jazzy/setup.bash && source /home/tinle/DATN/robot_service/ROS2/install/setup.bash && exec ros2 launch adam_bringup real_navigation.launch.py spine_host:="${CDT14_SPINE_HOST:-100.76.109.87}" map:="${CDT14_NAV_MAP:-/home/tinle/DATN/robot_service/ROS2/maps/lab_square_map.yaml}" rviz:=false launch_bridge:=false launch_nav_bridge:=true'
+ExecStart=/usr/bin/env bash -c 'source /opt/ros/jazzy/setup.bash && source /home/tinle/DATN/robot_service/ROS2/install/setup.bash && exec ros2 launch adam_bringup real_navigation.launch.py spine_host:="${CDT14_SPINE_HOST:-100.76.109.87}" map:="${CDT14_NAV_MAP:-/home/tinle/DATN/robot_service/ROS2/maps/floor_x3_map.yaml}" rviz:=false launch_bridge:=false launch_nav_bridge:=true'
 Restart=no
 KillMode=control-group
 KillSignal=SIGINT
