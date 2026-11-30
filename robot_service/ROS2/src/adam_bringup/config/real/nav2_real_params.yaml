@@ -118,7 +118,7 @@ controller_server:
       use_rotate_to_heading: true
       rotate_to_heading_min_angle: 0.90
       rotate_to_heading_angular_vel: 1.20
-      max_angular_accel: 2.2
+      max_angular_accel: 1.5
       allow_reversing: false
       max_robot_pose_search_dist: 2.0
       # Legacy DWBLocalPlanner rollback reference:
@@ -161,10 +161,10 @@ local_costmap:
           clearing: True
           marking: True
           data_type: "LaserScan"
-          raytrace_max_range: 12.0
+          raytrace_max_range: 3.5
           raytrace_min_range: 0.0
-          obstacle_max_range: 10.0
-          obstacle_min_range: 0.0
+          obstacle_max_range: 2.5
+          obstacle_min_range: 0.25
       static_layer:
         plugin: "nav2_costmap_2d::StaticLayer"
         map_subscribe_transient_local: True
@@ -197,14 +197,14 @@ global_costmap:
           clearing: True
           marking: True
           data_type: "LaserScan"
-          raytrace_max_range: 12.0
+          raytrace_max_range: 5.0
           raytrace_min_range: 0.0
-          obstacle_max_range: 10.0
-          obstacle_min_range: 0.0
+          obstacle_max_range: 3.0
+          obstacle_min_range: 0.25
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 2.0
-        inflation_radius: 1.00
+        cost_scaling_factor: 4.0
+        inflation_radius: 0.60
       always_send_full_costmap: True
 
 map_server:
@@ -222,14 +222,14 @@ planner_server:
       tolerance: 0.25
       downsample_costmap: false
       allow_unknown: true
-      cost_travel_multiplier: 2.5
+      cost_travel_multiplier: 1.8
       max_iterations: 1000000
       max_on_approach_iterations: 1000
       max_planning_time: 1.0
       use_final_approach_orientation: false
       smoother:
         max_iterations: 1000
-        w_smooth: 0.3
+        w_smooth: 0.4
         w_data: 0.2
         tolerance: 1.0e-10
 
