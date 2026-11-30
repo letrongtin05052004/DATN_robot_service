@@ -26,10 +26,13 @@ import rclpy
 from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from sensor_msgs.msg import LaserScan
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
 import tf2_ros
 import yaml
+
+from icp_localizer import icp_match_scans, scan_to_base_points
 
 MAP_DIR = Path("/home/tinle/DATN/robot_service/ROS2/maps")
 CFG_DIR = Path("/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/config")
@@ -57,7 +60,7 @@ def _sqlite_list_rooms() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         ).fetchall():
             options.append({"id": str(ma), "label": f"{ma} — {ten}"})
         for row in cur.execute(
-            "SELECT id, ma_phong, name, pose_x, pose_y, pose_yaw, updated_at FROM teachpoints WHERE map_id=? ORDER BY updated_at DESC",
+            "SELECT id, ma_phong, name, pose_x, pose_y, pose_yaw, updated_at, ref_scan_json FROM teachpoints WHERE map_id=? ORDER BY updated_at DESC",
             (ACTIVE_MAP_ID,),
         ).fetchall():
             saved.append(
@@ -70,6 +73,7 @@ def _sqlite_list_rooms() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
                     "yaw": float(row[5]),
                     "yaw_deg": round(math.degrees(float(row[5])), 1),
                     "updated_at": row[6],
+                    "has_scan": bool(row[7]),
                 }
             )
     finally:
@@ -77,12 +81,41 @@ def _sqlite_list_rooms() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     return options, saved
 
 
+def _sqlite_load_ref_scan(wp_id: str) -> np.ndarray | None:
+    if not SQLITE_DB.exists():
+        return None
+    con = sqlite3.connect(str(SQLITE_DB))
+    try:
+        row = con.execute(
+            "SELECT ref_scan_json FROM teachpoints WHERE id=? AND map_id=?",
+            (wp_id, ACTIVE_MAP_ID),
+        ).fetchone()
+        if not row or not row[0]:
+            return None
+        pts = json.loads(row[0])
+        if not isinstance(pts, list) or len(pts) < 15:
+            return None
+        return np.asarray(pts, dtype=np.float32)
+    except Exception:
+        return None
+    finally:
+        con.close()
+
+
 def _sqlite_save_teachpoint(
-    wp_id: str, x: float, y: float, yaw: float, cov: list[float]
+    wp_id: str,
+    x: float,
+    y: float,
+    yaw: float,
+    cov: list[float],
+    ref_scan_pts: np.ndarray | None = None,
 ) -> str:
-    """Save teachpoint into SQLite (teachpoints + matching phong_ban row) and return display name."""
+    """Save teachpoint (+ optional LiDAR reference scan) into SQLite and return display name."""
     now_iso = datetime.now(TZ_VN).isoformat(timespec="seconds")
     cov_str = json.dumps(cov)
+    ref_scan_json = None
+    if ref_scan_pts is not None and ref_scan_pts.shape[0] >= 15:
+        ref_scan_json = json.dumps([[round(float(p[0]), 3), round(float(p[1]), 3)] for p in ref_scan_pts])
     disp_name = wp_id
     if not SQLITE_DB.exists():
         return disp_name
@@ -104,8 +137,8 @@ def _sqlite_save_teachpoint(
                 (ACTIVE_MAP_ID, round(x, 4), round(y, 4), round(yaw, 4), cov_str, now_iso, ma_phong),
             )
         cur.execute(
-            """INSERT INTO teachpoints (id, ma_phong, name, map_id, pose_x, pose_y, pose_yaw, amcl_cov, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """INSERT INTO teachpoints (id, ma_phong, name, map_id, pose_x, pose_y, pose_yaw, amcl_cov, updated_at, ref_scan_json)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(id) DO UPDATE SET
                  ma_phong=excluded.ma_phong,
                  name=excluded.name,
@@ -114,8 +147,9 @@ def _sqlite_save_teachpoint(
                  pose_y=excluded.pose_y,
                  pose_yaw=excluded.pose_yaw,
                  amcl_cov=excluded.amcl_cov,
-                 updated_at=excluded.updated_at""",
-            (wp_id, ma_phong, disp_name, ACTIVE_MAP_ID, round(x, 4), round(y, 4), round(yaw, 4), cov_str, now_iso),
+                 updated_at=excluded.updated_at,
+                 ref_scan_json=COALESCE(excluded.ref_scan_json, teachpoints.ref_scan_json)""",
+            (wp_id, ma_phong, disp_name, ACTIVE_MAP_ID, round(x, 4), round(y, 4), round(yaw, 4), cov_str, now_iso, ref_scan_json),
         )
         con.commit()
     finally:
@@ -306,7 +340,7 @@ async function loadRooms() {
       } else {
         box.innerHTML = '<b>Đã lưu trong SQLite (' + d.saved.length + ' điểm):</b><br>' + d.saved.map(s =>
           `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;gap:6px;">` +
-          `<span><b>${s.id}</b> (${s.x.toFixed(2)}, ${s.y.toFixed(2)}, ${s.yaw_deg}°)</span>` +
+          `<span><b>${s.id}</b> ${s.has_scan ? '<span style="color:#34d399">[ICP✓]</span> ' : ''}(${s.x.toFixed(2)}, ${s.y.toFixed(2)}, ${s.yaw_deg}°)</span>` +
           `<button class="btn" style="padding:3px 8px;font-size:11px;" onclick="goWp('${s.id}')">GO</button></div>`
         ).join('');
       }
@@ -353,8 +387,16 @@ class DashboardNode(Node):
         self._active_goal_handle = None
         self._map_raw: tuple[int, int, float, float, float, np.ndarray] | None = None
         self.map_size_str = ""
+        self.last_scan_pts: np.ndarray | None = None
+        self.last_scan_odom: tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self.last_scan_ts: float = 0.0
+        self.laser_offset: tuple[float, float, float] = (0.165, 0.020, 0.0)
+        self._laser_offset_resolved: bool = False
+        self.icp_status: str = ""
 
         self.create_subscription(Odometry, "/odom", self._on_odom, 20)
+        scan_qos = QoSProfile(depth=5, reliability=ReliabilityPolicy.BEST_EFFORT)
+        self.create_subscription(LaserScan, "/scan_filtered", self._on_scan, scan_qos)
         map_qos = QoSProfile(
             depth=1,
             reliability=ReliabilityPolicy.RELIABLE,
@@ -369,6 +411,73 @@ class DashboardNode(Node):
         self.create_subscription(PoseWithCovarianceStamped, "/amcl_pose", self._on_amcl, amcl_qos)
         self.create_subscription(String, "/adam/final_status", self._on_final_status, 10)
         self.create_timer(0.05, self._publish_loop)
+
+    def _on_scan(self, msg: LaserScan) -> None:
+        if not self._laser_offset_resolved and msg.header.frame_id:
+            try:
+                tf_l = self.tf_buffer.lookup_transform("base_footprint", msg.header.frame_id, rclpy.time.Time())
+                q = tf_l.transform.rotation
+                lyaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+                self.laser_offset = (float(tf_l.transform.translation.x), float(tf_l.transform.translation.y), lyaw)
+                self._laser_offset_resolved = True
+            except Exception:
+                pass
+        pts = scan_to_base_points(
+            msg.ranges,
+            float(msg.angle_min),
+            float(msg.angle_increment),
+            laser_offset=self.laser_offset,
+            min_range_m=0.25,
+            max_range_m=10.0,
+        )
+        with self.lock:
+            self.last_scan_pts = pts
+            self.last_scan_odom = self.odom_pose
+            self.last_scan_ts = time.monotonic()
+
+    def _wait_stationary(self, hold_s: float = 0.35, timeout_s: float = 3.0) -> float:
+        t_still: float | None = None
+        t0 = time.monotonic()
+        while (time.monotonic() - t0) < timeout_s and not self._nav_cancel_event.is_set():
+            with self.lock:
+                vx, wz = self.odom_vel
+            if abs(vx) < 0.02 and abs(wz) < 0.02:
+                if t_still is None:
+                    t_still = time.monotonic()
+                elif (time.monotonic() - t_still) >= hold_s:
+                    return time.monotonic()
+            else:
+                t_still = None
+            time.sleep(0.03)
+        return time.monotonic()
+
+    def _capture_consistent_icp(
+        self, ref_pts: np.ndarray, after_ts: float
+    ) -> tuple[dict[str, Any], tuple[float, float, float]]:
+        """P1-2 & P1-3: Capture 2 consecutive fresh stationary scans after `after_ts` and verify <4cm agreement."""
+        results: list[tuple[dict[str, Any], tuple[float, float, float]]] = []
+        last_ts = after_ts
+        deadline = time.monotonic() + 2.5
+        while len(results) < 2 and time.monotonic() < deadline and not self._nav_cancel_event.is_set():
+            with self.lock:
+                ts = self.last_scan_ts
+                pts = self.last_scan_pts.copy() if self.last_scan_pts is not None else None
+                od = self.last_scan_odom
+            if pts is not None and ts > last_ts and (time.monotonic() - ts) <= 0.35:
+                last_ts = ts
+                r = icp_match_scans(pts, ref_pts, max_shift_m=1.60, max_yaw_deg=20.0)
+                if not r.get("ok"):
+                    return r, od
+                results.append((r, od))
+            else:
+                time.sleep(0.04)
+        if len(results) < 2:
+            return {"ok": False, "reason": "stale_scan"}, (0.0, 0.0, 0.0)
+        r1, _ = results[0]
+        r2, od2 = results[1]
+        if math.hypot(r2["move_x"] - r1["move_x"], r2["move_y"] - r1["move_y"]) > 0.04:
+            return {"ok": False, "reason": "inconsistent_scans"}, od2
+        return r2, od2
 
     def _on_map(self, msg: OccupancyGrid) -> None:
         w, h = int(msg.info.width), int(msg.info.height)
@@ -540,59 +649,123 @@ class DashboardNode(Node):
             self.nav_state = f"NAV2_FAIL:{wp_name}({res.status})"
             return
 
-        # Wait >= 0.35s for robot to settle completely before handing off to Pi 5 FinalPoseController
+        # Step 2: Settle and run Pi 5 FinalPoseController FIRST so robot aligns to taught heading `tyaw`
+        # (ensures 216-deg LiDAR faces the exact same walls as ref_scan before running ICP!)
         self.nav_state = f"SETTLE->{wp_name}"
-        t_still = None
-        t_wait0 = time.monotonic()
-        while (time.monotonic() - t_wait0) < 3.0 and not self._nav_cancel_event.is_set():
-            with self.lock:
-                vx, wz = self.odom_vel
-            if abs(vx) < 0.02 and abs(wz) < 0.04:
-                if t_still is None:
-                    t_still = time.monotonic()
-                elif (time.monotonic() - t_still) >= 0.35:
-                    break
-            else:
-                t_still = None
-            time.sleep(0.03)
+        self._wait_stationary(hold_s=0.35, timeout_s=3.0)
         if self._nav_cancel_event.is_set():
             return
 
-        # Hand off to Pi 5 50Hz FinalPoseController (with up to 1 AMCL post-settle refine pass)
-        for attempt in range(2):
-            if self._nav_cancel_event.is_set():
-                return
-            self.nav_state = f"FINAL_PI5->{wp_name}" if attempt == 0 else f"REFINE_PI5->{wp_name}"
+        def _send_final_and_wait(frame_id: str, fx: float, fy: float, fyaw: float, label: str) -> bool:
+            self.nav_state = label
             self.final_status_event.clear()
             self.last_final_status = None
             fgoal = PoseStamped()
-            fgoal.header.frame_id = "map"
+            fgoal.header.frame_id = frame_id
             fgoal.header.stamp = self.get_clock().now().to_msg()
-            fgoal.pose.position.x = tx
-            fgoal.pose.position.y = ty
-            fgoal.pose.orientation.z = math.sin(tyaw * 0.5)
-            fgoal.pose.orientation.w = math.cos(tyaw * 0.5)
+            fgoal.pose.position.x = fx
+            fgoal.pose.position.y = fy
+            fgoal.pose.orientation.z = math.sin(fyaw * 0.5)
+            fgoal.pose.orientation.w = math.cos(fyaw * 0.5)
             self.pub_final.publish(fgoal)
-
             if not (self.final_status_event.wait(timeout=22.0) and self.last_final_status):
                 self.nav_state = f"FINAL_TIMEOUT@{wp_name}"
-                return
+                return False
             st = self.last_final_status
             if st.get("status") != "DONE":
                 self.nav_state = f"FAIL@{wp_name}({st.get('reason', '?')})"
-                return
+                return False
+            return True
 
-            # Let AMCL settle 0.4s and measure actual map-frame residual
-            time.sleep(0.40)
-            if self._nav_cancel_event.is_set():
+        if not _send_final_and_wait("map", tx, ty, tyaw, f"FINAL_PI5->{wp_name}"):
+            return
+
+        t_settled = self._wait_stationary(hold_s=0.35, timeout_s=3.0)
+        if self._nav_cancel_event.is_set():
+            return
+
+        # Step 3: Now that robot is aligned to `tyaw`, run 2D Point-to-Line ICP against ref_scan in pure `odom` frame!
+        ref_pts = _sqlite_load_ref_scan(wp_name)
+        if ref_pts is not None:
+            icp, od_scan = self._capture_consistent_icp(ref_pts, t_settled)
+            if icp.get("ok"):
+                mv_x, mv_y, mv_yaw = float(icp["move_x"]), float(icp["move_y"]), float(icp["move_yaw"])
+                shift_m = math.hypot(mv_x, mv_y)
+                if shift_m > 0.45:
+                    mx, my, myaw, _, _ = self.get_map_pose()
+                    cm, sm = math.cos(myaw), math.sin(myaw)
+                    hop_x = mx + cm * mv_x - sm * mv_y
+                    hop_y = my + sm * mv_x + cm * mv_y
+                    hop_yaw = math.atan2(math.sin(myaw + mv_yaw), math.cos(myaw + mv_yaw))
+                    self.nav_state = f"ICP_HOP->{wp_name}({shift_m*100:.0f}cm)"
+                    hop = NavigateToPose.Goal()
+                    hop.pose.header.frame_id = "map"
+                    hop.pose.header.stamp = self.get_clock().now().to_msg()
+                    hop.pose.pose.position.x = hop_x
+                    hop.pose.pose.position.y = hop_y
+                    hop.pose.pose.orientation.z = math.sin(hop_yaw * 0.5)
+                    hop.pose.pose.orientation.w = math.cos(hop_yaw * 0.5)
+                    sf2 = self.nav_cli.send_goal_async(hop)
+                    while not sf2.done() and not self._nav_cancel_event.is_set():
+                        time.sleep(0.05)
+                    if self._nav_cancel_event.is_set():
+                        return
+                    gh2 = sf2.result()
+                    if gh2 and gh2.accepted:
+                        self._active_goal_handle = gh2
+                        rf2 = gh2.get_result_async()
+                        while not rf2.done() and not self._nav_cancel_event.is_set():
+                            time.sleep(0.05)
+                        self._active_goal_handle = None
+                        if self._nav_cancel_event.is_set():
+                            return
+                    if not _send_final_and_wait("map", hop_x, hop_y, hop_yaw, f"ICP_ALIGN->{wp_name}"):
+                        return
+                    t_settled = self._wait_stationary(hold_s=0.35, timeout_s=3.0)
+                    icp, od_scan = self._capture_consistent_icp(ref_pts, t_settled)
+
+                if icp.get("ok"):
+                    mv_x, mv_y, mv_yaw = float(icp["move_x"]), float(icp["move_y"]), float(icp["move_yaw"])
+                    shift_m = math.hypot(mv_x, mv_y)
+                    self.icp_status = (
+                        f"ICP OK ({shift_m*100:.1f}cm, {math.degrees(mv_yaw):+.1f}°, "
+                        f"inlier={icp['inlier_ratio']}, rms={icp['rms_m']*100:.1f}cm, eig={icp['min_trans_eig']})"
+                    )
+                    print(f"[ICP] {wp_name}: {self.icp_status}", flush=True)
+                    if 0.03 <= shift_m <= 0.48 or abs(math.degrees(mv_yaw)) >= 2.0:
+                        ox, oy, oyaw = od_scan
+                        co, so = math.cos(oyaw), math.sin(oyaw)
+                        fx_o = ox + co * mv_x - so * mv_y
+                        fy_o = oy + so * mv_x + co * mv_y
+                        fyaw_o = math.atan2(math.sin(oyaw + mv_yaw), math.cos(oyaw + mv_yaw))
+                        if not _send_final_and_wait("odom", fx_o, fy_o, fyaw_o, f"ICP_LOCK->{wp_name}"):
+                            return
+                        t_after = self._wait_stationary(hold_s=0.30, timeout_s=2.0)
+                        ver, _ = self._capture_consistent_icp(ref_pts, t_after)
+                        if ver.get("ok"):
+                            rem_cm = math.hypot(ver["move_x"], ver["move_y"]) * 100.0
+                            rem_deg = math.degrees(ver["move_yaw"])
+                            self.nav_state = f"DONE@{wp_name}[ICP](err={rem_cm:.1f}cm, yaw={rem_deg:+.1f}°)"
+                            return
+                    self.nav_state = f"DONE@{wp_name}[ICP](err={shift_m*100:.1f}cm, yaw={math.degrees(mv_yaw):+.1f}°)"
+                    return
+            else:
+                self.icp_status = f"ICP SKIP ({icp.get('reason')})"
+                print(f"[ICP] {wp_name}: {self.icp_status}", flush=True)
+
+        # Fallback: standard AMCL post-settle refine check (same as Lab)
+        mx, my, myaw, _, _ = self.get_map_pose()
+        dist_m = math.hypot(mx - tx, my - ty)
+        dyaw_deg = math.degrees(math.atan2(math.sin(myaw - tyaw), math.cos(myaw - tyaw)))
+        if 0.025 < dist_m < 0.25 or abs(dyaw_deg) > 1.5:
+            if not _send_final_and_wait("map", tx, ty, tyaw, f"REFINE_PI5->{wp_name}"):
                 return
+            time.sleep(0.40)
             mx, my, myaw, _, _ = self.get_map_pose()
             dist_m = math.hypot(mx - tx, my - ty)
             dyaw_deg = math.degrees(math.atan2(math.sin(myaw - tyaw), math.cos(myaw - tyaw)))
-            if attempt == 0 and (0.025 < dist_m < 0.25 or abs(dyaw_deg) > 1.5):
-                continue
-            self.nav_state = f"DONE@{wp_name}(dist={dist_m*100:.1f}cm, yaw={dyaw_deg:+.1f}°)"
-            return
+        self.nav_state = f"DONE@{wp_name}(dist={dist_m*100:.1f}cm, yaw={dyaw_deg:+.1f}°)"
+        return
 
 
 def make_handler(node: DashboardNode):
@@ -687,7 +860,13 @@ def make_handler(node: DashboardNode):
                     self._send_json({"ok": False, "msg": "Tên điểm trống"})
                     return
                 mx, my, myaw, src, cov = node.get_map_pose()
-                disp_name = _sqlite_save_teachpoint(wp_name, mx, my, myaw, cov)
+                with node.lock:
+                    vx_now, wz_now = node.odom_vel
+                    still_ok = abs(vx_now) < 0.02 and abs(wz_now) < 0.02
+                    fresh_ok = node.last_scan_pts is not None and (time.monotonic() - node.last_scan_ts) <= 0.5
+                    ref_pts = node.last_scan_pts.copy() if (still_ok and fresh_ok) else None
+                disp_name = _sqlite_save_teachpoint(wp_name, mx, my, myaw, cov, ref_scan_pts=ref_pts)
+                n_pts = int(ref_pts.shape[0]) if ref_pts is not None else 0
                 for wp_file in [MAP_DIR / "floor_x3_waypoints.yaml", CFG_DIR / "floor_x3_waypoints.yaml"]:
                     doc = (
                         yaml.safe_load(wp_file.read_text(encoding="utf-8"))
@@ -700,7 +879,7 @@ def make_handler(node: DashboardNode):
                     entry["pose"] = [round(mx, 4), round(my, 4), round(myaw, 4)]
                     entry["amcl_cov"] = cov
                     wp_file.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True), encoding="utf-8")
-                self._send_json({"ok": True, "msg": f"{disp_name} ({mx:.3f}, {my:.3f}, yaw={math.degrees(myaw):+.1f}°) [{src}]"})
+                self._send_json({"ok": True, "msg": f"{disp_name} ({mx:.3f}, {my:.3f}, yaw={math.degrees(myaw):+.1f}°, scan={n_pts}pts) [{src}]"})
             else:
                 self.send_error(404)
 
