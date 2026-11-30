@@ -1,11 +1,11 @@
 amcl:
   ros__parameters:
     use_sim_time: False
-    alpha1: 0.01
-    alpha2: 0.01
-    alpha3: 0.008
-    alpha4: 0.01
-    alpha5: 0.01
+    alpha1: 0.015
+    alpha2: 0.015
+    alpha3: 0.035
+    alpha4: 0.015
+    alpha5: 0.015
     base_frame_id: "base_footprint"
     beam_skip_distance: 0.5
     beam_skip_error_threshold: 0.9
@@ -13,7 +13,7 @@ amcl:
     do_beamskip: true
     global_frame_id: "map"
     lambda_short: 0.1
-    laser_likelihood_max_dist: 0.5
+    laser_likelihood_max_dist: 0.65
     laser_max_range: 12.0
     laser_min_range: 0.22
     laser_model_type: "likelihood_field"
@@ -31,11 +31,11 @@ amcl:
     sigma_hit: 0.08
     tf_broadcast: true
     transform_tolerance: 0.5
-    update_min_a: 0.15
-    update_min_d: 0.25
-    z_hit: 0.65
+    update_min_a: 0.10
+    update_min_d: 0.15
+    z_hit: 0.78
     z_max: 0.05
-    z_rand: 0.35
+    z_rand: 0.22
     z_short: 0.05
     scan_topic: /scan_filtered
     set_initial_pose: true
