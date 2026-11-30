@@ -1159,28 +1159,15 @@ class Chart {
       }
     }
 
-    // 4. Coordinate zero line y = 0 & origin (0, 0)
+    // 4. Coordinate zero line y = 0
     if (lo <= 0 && hi >= 0) {
       const y0 = Y(0);
-      const x0 = Xt(0);
       x.save();
       x.strokeStyle = '#1E293B';
       x.lineWidth = expanded ? 1.4 : 1.0;
       x.setLineDash([6, 4]);
       x.beginPath(); x.moveTo(L, y0); x.lineTo(L + pw, y0); x.stroke();
       x.restore();
-      x.fillStyle = '#FFFFFF';
-      x.beginPath(); x.arc(x0, y0, expanded ? 4.8 : 3.2, 0, Math.PI * 2); x.fill();
-      x.strokeStyle = '#0F172A';
-      x.lineWidth = 1.5;
-      x.beginPath(); x.arc(x0, y0, expanded ? 4.0 : 2.6, 0, Math.PI * 2); x.stroke();
-      if (expanded) {
-        x.fillStyle = '#0F172A';
-        x.font = '700 11px ' + css('--mono');
-        x.textAlign = 'right';
-        x.textBaseline = 'bottom';
-        x.fillText('O (0, 0)', x0 - 8, y0 - 5);
-      }
     }
 
     // 5. Data series (clipped strictly inside plot frame, IEEE Okabe-Ito palette + dash style)
