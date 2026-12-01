@@ -826,11 +826,14 @@ function drawMap() {
     if (S.layers.scan && m.scan && Array.isArray(m.scan.r_cm)) {
       x.fillStyle = '#DB2777';
       const a0 = m.scan.angle_min || -Math.PI, inc = m.scan.inc || (2 * Math.PI / 180);
+      const cY = Math.cos(R.yaw), sY = Math.sin(R.yaw);
+      const lx = R.x + 0.165 * cY - 0.020 * sY;
+      const ly = R.y + 0.165 * sY + 0.020 * cY;
       for (let i = 0; i < m.scan.r_cm.length; i++) {
         const cm = m.scan.r_cm[i];
         if (!cm || cm >= 790) continue;
         const d0 = cm / 100.0, ang = R.yaw + a0 + i * inc;
-        const [px, py] = w2c(R.x + Math.cos(ang) * d0, R.y + Math.sin(ang) * d0);
+        const [px, py] = w2c(lx + Math.cos(ang) * d0, ly + Math.sin(ang) * d0);
         x.fillRect(px - 1.3, py - 1.3, 2.6, 2.6);
       }
     }

@@ -402,11 +402,19 @@ class RosBridge:
         min_spin_s: float = 2.5,
         omega: float = 0.80,
         stop_check: Callable[[], bool] | None = None,
+        force: bool = False,
     ) -> dict[str, Any]:
         """Spin in place (~220 deg) to fuse a full 360-deg LiDAR scan, run deterministic
         2D scan-to-map global matching, and snap AMCL onto the exact pose via /initialpose."""
         if self.read_only:
             return {"ok": False, "localized": False, "error": "read_only"}
+
+        now_mono = time.monotonic()
+        last_call = float(getattr(self, "_last_global_loc_mono", 0.0))
+        if not force and last_call > 0.0 and (now_mono - last_call) < 10.0:
+            wait_s = round(10.0 - (now_mono - last_call), 1)
+            return {"ok": False, "localized": False, "error": f"rate_limited_wait_{wait_s}s"}
+        self._last_global_loc_mono = now_mono
 
         matcher = self._get_or_build_map_matcher()
         if matcher is None:
@@ -447,7 +455,7 @@ class RosBridge:
                 "elapsed_s": round(time.monotonic() - t0, 2),
             }
 
-        from .global_localizer import fuse_scans_to_base_frame
+        from .global_localizer import evaluate_global_match_safety, fuse_scans_to_base_frame
 
         t0 = time.monotonic()
         samples: list[dict[str, Any]] = []
@@ -503,11 +511,25 @@ class RosBridge:
 
         pts_x, pts_y = fuse_scans_to_base_frame(samples, final_odom, laser_offset=laser_off)
         match = matcher.match(pts_x, pts_y)
-        if not match.get("ok"):
+        cur_p = self.state.pose
+        cur_pose_tuple = (
+            float(cur_p.get("x", 0.0)),
+            float(cur_p.get("y", 0.0)),
+            float(cur_p.get("yaw", 0.0)),
+        )
+        safe_ok, safe_reason = evaluate_global_match_safety(
+            match,
+            current_pose=cur_pose_tuple,
+            amcl_localized=self.is_amcl_localized(max_cov_var=0.05),
+            force=force,
+        )
+        if not safe_ok:
             return {
                 "ok": False,
                 "localized": False,
-                "error": str(match.get("error", "scan_match_failed")),
+                "error": safe_reason,
+                "score": round(float(match.get("score", 0.0)), 3),
+                "margin": round(float(match.get("margin", 0.0)), 3),
                 "num_pts": int(match.get("num_pts", 0)),
                 "elapsed_s": round(time.monotonic() - t0, 2),
             }

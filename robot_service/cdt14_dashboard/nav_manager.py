@@ -166,8 +166,8 @@ class NavStackManager:
         """B6/X3: True while Nav2 stack is starting, stopping, or recovering (blocks teleop & mode changes)."""
         return self._stack_state in ("starting", "stopping", "recovering")
 
-    def is_localized(self, max_cov_var: float = 0.05) -> bool:
-        """B1/R1: True iff pose was confirmed (auto-restored or operator) AND AMCL max(cov_xx, cov_yy) <= 0.05."""
+    def is_localized(self, max_cov_var: float = 0.25) -> bool:
+        """B1/R1: True iff pose was confirmed (auto-restored or operator) AND AMCL max(cov_xx, cov_yy) <= 0.25 (sigma <= 0.50m for 26m corridor)."""
         if not self._pose_confirmed:
             return False
         rb = self.ros_bridge

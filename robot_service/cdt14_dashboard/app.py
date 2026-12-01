@@ -666,7 +666,7 @@ def create_app(
             if ns.get("state") != "active":
                 return _err(409, "NAV_STACK_NOT_READY", "Nav2 tự hành chưa ACTIVE — chờ khởi động xong")
             if not nav_manager.is_localized():
-                return _err(409, "NOT_LOCALIZED", "AMCL chưa hội tụ (cov > 0.05) — đặt 2D Pose Estimate trước khi tự hành")
+                return _err(409, "NOT_LOCALIZED", "AMCL chưa hội tụ (cov > 0.25) — đặt 2D Pose Estimate trước khi tự hành")
         try:
             if backend is not None:
                 res = await backend.goto(name=body.name, pose=body.pose)

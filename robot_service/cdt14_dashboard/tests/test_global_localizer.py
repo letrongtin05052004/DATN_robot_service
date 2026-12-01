@@ -9,7 +9,11 @@ import numpy as np
 import pytest
 import yaml
 
-from cdt14_dashboard.global_localizer import MapMatcher, fuse_scans_to_base_frame
+from cdt14_dashboard.global_localizer import (
+    MapMatcher,
+    evaluate_global_match_safety,
+    fuse_scans_to_base_frame,
+)
 
 
 def _raycast_216deg(
@@ -164,3 +168,50 @@ def test_global_localizer_on_real_lab_square_map_teachpoints() -> None:
         assert res_m["ok"] is True, f"{name}: {res_m}"
         assert pos_err < 0.08, f"{name}: pos_err={pos_err:.3f}m, res={res_m}"
         assert yaw_err < 4.0, f"{name}: yaw_err={yaw_err:.1f}deg, res={res_m}"
+
+
+def test_global_match_safety_rejects_ambiguous_corridor_and_sparse_scan() -> None:
+    # Unique landmark (e.g. Home near staircase lobby) passes
+    ok, reason = evaluate_global_match_safety(
+        {"ok": True, "x": 0.0, "y": 0.0, "yaw": 0.0, "score": 0.92, "second_score": 0.78, "margin": 0.14, "num_pts": 150}
+    )
+    assert ok is True and reason == "ok"
+
+    # Symmetric corridor with near-identical runner-up is rejected
+    ok, reason = evaluate_global_match_safety(
+        {"ok": True, "x": 0.7, "y": 10.0, "yaw": 1.57, "score": 0.88, "second_score": 0.86, "margin": 0.02, "num_pts": 120}
+    )
+    assert ok is False and "ambiguous_corridor_match" in reason
+
+    # Missing runner-up (second_score == 0) is rejected unless near current pose with dense scan
+    ok, reason = evaluate_global_match_safety(
+        {"ok": True, "x": 0.7, "y": 10.0, "yaw": 1.57, "score": 0.90, "second_score": 0.0, "margin": 0.90, "num_pts": 120}
+    )
+    assert ok is False and reason == "no_distinct_runner_up"
+
+    ok, reason = evaluate_global_match_safety(
+        {"ok": True, "x": 0.1, "y": 0.1, "yaw": 0.05, "score": 0.90, "second_score": 0.0, "margin": 0.90, "num_pts": 120},
+        current_pose=(0.0, 0.0, 0.0),
+    )
+    assert ok is True and reason == "ok"
+
+    # Large pose jump (>1.0m or >20deg) when AMCL is already localized is rejected unless force=True
+    ok, reason = evaluate_global_match_safety(
+        {"ok": True, "x": -0.3, "y": 17.6, "yaw": -1.9, "score": 0.91, "second_score": 0.75, "margin": 0.16, "num_pts": 130},
+        current_pose=(0.7, 6.3, 1.57),
+        amcl_localized=True,
+        force=False,
+    )
+    assert ok is False and "pose_jump_rejected" in reason
+
+    # Sparse/occluded scan (<72 bins) is rejected
+    ok, reason = evaluate_global_match_safety(
+        {"ok": True, "x": 0.0, "y": 0.0, "yaw": 0.0, "score": 0.90, "second_score": 0.60, "margin": 0.30, "num_pts": 55}
+    )
+    assert ok is False and "sparse_scan_pts" in reason
+
+    # Low absolute score is rejected
+    ok, reason = evaluate_global_match_safety(
+        {"ok": True, "x": 0.0, "y": 0.0, "yaw": 0.0, "score": 0.42, "second_score": 0.20, "margin": 0.22, "num_pts": 100}
+    )
+    assert ok is False and "low_match_score" in reason

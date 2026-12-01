@@ -1,23 +1,23 @@
 amcl:
   ros__parameters:
     use_sim_time: False
-    alpha1: 0.01
-    alpha2: 0.01
-    alpha3: 0.012
-    alpha4: 0.01
-    alpha5: 0.01
+    alpha1: 0.15
+    alpha2: 0.08
+    alpha3: 0.04
+    alpha4: 0.05
+    alpha5: 0.05
     base_frame_id: "base_footprint"
     beam_skip_distance: 0.5
     beam_skip_error_threshold: 0.9
     beam_skip_threshold: 0.3
-    do_beamskip: true
+    do_beamskip: false
     global_frame_id: "map"
     lambda_short: 0.1
-    laser_likelihood_max_dist: 0.5
+    laser_likelihood_max_dist: 1.0
     laser_max_range: 12.0
     laser_min_range: 0.22
     laser_model_type: "likelihood_field"
-    max_beams: 180
+    max_beams: 360
     max_particles: 2500
     min_particles: 600
     odom_frame_id: "odom"
@@ -25,17 +25,17 @@ amcl:
     pf_z: 0.99
     recovery_alpha_fast: 0.0
     recovery_alpha_slow: 0.0
-    resample_interval: 2
+    resample_interval: 1
     robot_model_type: "nav2_amcl::DifferentialMotionModel"
     save_pose_rate: 0.5
-    sigma_hit: 0.10
+    sigma_hit: 0.06
     tf_broadcast: true
     transform_tolerance: 0.5
-    update_min_a: 0.12
-    update_min_d: 0.20
-    z_hit: 0.65
+    update_min_a: 0.05
+    update_min_d: 0.05
+    z_hit: 0.90
     z_max: 0.05
-    z_rand: 0.35
+    z_rand: 0.10
     z_short: 0.05
     scan_topic: /scan_filtered
     set_initial_pose: true
@@ -88,37 +88,37 @@ controller_server:
     general_goal_checker:
       stateful: True
       plugin: "nav2_controller::SimpleGoalChecker"
-      xy_goal_tolerance: 0.30
+      xy_goal_tolerance: 0.06
       yaw_goal_tolerance: 3.15
 
     # Real-hardware Tailscale relay operating band + B2 FINAL handoff @ 0.30 m
     # Upgraded to RegulatedPurePursuitController (Claude + Gemini smooth obstacle-detour fix)
     FollowPath:
       plugin: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
-      desired_linear_vel: 0.50
-      lookahead_dist: 0.70
-      min_lookahead_dist: 0.45
-      max_lookahead_dist: 1.05
-      lookahead_time: 1.8
+      desired_linear_vel: 0.40
+      lookahead_dist: 0.85
+      min_lookahead_dist: 0.60
+      max_lookahead_dist: 1.20
+      lookahead_time: 1.5
       use_velocity_scaled_lookahead_dist: true
       use_fixed_curvature_lookahead: true
-      curvature_lookahead_dist: 0.75
+      curvature_lookahead_dist: 0.80
       transform_tolerance: 0.45
       use_regulated_linear_velocity_scaling: true
-      regulated_linear_scaling_min_radius: 0.85
-      regulated_linear_scaling_min_speed: 0.40
+      regulated_linear_scaling_min_radius: 0.90
+      regulated_linear_scaling_min_speed: 0.25
       use_cost_regulated_linear_velocity_scaling: true
-      cost_scaling_dist: 0.65
+      cost_scaling_dist: 0.50
       cost_scaling_gain: 1.0
       inflation_cost_scaling_factor: 4.0
-      min_approach_linear_velocity: 0.12
-      approach_velocity_scaling_dist: 0.80
+      min_approach_linear_velocity: 0.18
+      approach_velocity_scaling_dist: 0.35
       use_collision_detection: true
-      max_allowed_time_to_collision_up_to_carrot: 1.5
+      max_allowed_time_to_collision_up_to_carrot: 0.8
       use_rotate_to_heading: true
-      rotate_to_heading_min_angle: 0.90
-      rotate_to_heading_angular_vel: 1.20
-      max_angular_accel: 1.5
+      rotate_to_heading_min_angle: 0.35
+      rotate_to_heading_angular_vel: 0.80
+      max_angular_accel: 1.4
       allow_reversing: false
       max_robot_pose_search_dist: 2.0
       # Legacy DWBLocalPlanner rollback reference:
@@ -141,6 +141,11 @@ local_costmap:
       robot_radius: 0.255
       footprint_padding: 0.01
       plugins: ["voxel_layer", "inflation_layer"]
+      filters: ["keepout_filter"]
+      keepout_filter:
+        plugin: "nav2_costmap_2d::KeepoutFilter"
+        enabled: True
+        filter_info_topic: "/costmap_filter_info"
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         cost_scaling_factor: 4.0
@@ -160,8 +165,9 @@ local_costmap:
           max_obstacle_height: 2.0
           clearing: True
           marking: True
+          inf_is_valid: True
           data_type: "LaserScan"
-          raytrace_max_range: 3.5
+          raytrace_max_range: 5.0
           raytrace_min_range: 0.0
           obstacle_max_range: 2.5
           obstacle_min_range: 0.25
@@ -184,6 +190,11 @@ global_costmap:
       robot_radius: 0.255
       footprint_padding: 0.01
       plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
+      filters: ["keepout_filter"]
+      keepout_filter:
+        plugin: "nav2_costmap_2d::KeepoutFilter"
+        enabled: True
+        filter_info_topic: "/costmap_filter_info"
       static_layer:
         plugin: "nav2_costmap_2d::StaticLayer"
         map_subscribe_transient_local: True
@@ -196,15 +207,16 @@ global_costmap:
           max_obstacle_height: 2.0
           clearing: True
           marking: True
+          inf_is_valid: True
           data_type: "LaserScan"
-          raytrace_max_range: 5.0
+          raytrace_max_range: 8.0
           raytrace_min_range: 0.0
           obstacle_max_range: 3.0
           obstacle_min_range: 0.25
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 4.0
-        inflation_radius: 0.60
+        cost_scaling_factor: 3.5
+        inflation_radius: 0.75
       always_send_full_costmap: True
 
 map_server:
@@ -222,15 +234,15 @@ planner_server:
       tolerance: 0.25
       downsample_costmap: false
       allow_unknown: true
-      cost_travel_multiplier: 1.8
+      cost_travel_multiplier: 2.5
       max_iterations: 1000000
       max_on_approach_iterations: 1000
       max_planning_time: 1.0
       use_final_approach_orientation: false
       smoother:
         max_iterations: 1000
-        w_smooth: 0.4
-        w_data: 0.2
+        w_smooth: 0.45
+        w_data: 0.15
         tolerance: 1.0e-10
 
 smoother_server:
@@ -324,12 +336,20 @@ collision_monitor:
     source_timeout: 1.0
     base_shift_correction: False
     stop_pub_timeout: 2.0
-    polygons: ["StopZone"]
+    polygons: ["StopZone", "SlowdownZone"]
     StopZone:
       type: "polygon"
-      points: "[[0.55, 0.18], [0.46, 0.30], [-0.28, 0.30], [-0.28, -0.30], [0.46, -0.30], [0.55, -0.18]]"
+      points: "[[0.40, 0.16], [0.34, 0.28], [-0.26, 0.28], [-0.26, -0.28], [0.34, -0.28], [0.40, -0.16]]"
       action_type: "stop"
-      min_points: 4
+      min_points: 2
+      visualize: True
+      enabled: True
+    SlowdownZone:
+      type: "polygon"
+      points: "[[0.65, 0.34], [0.0, 0.34], [0.0, -0.34], [0.65, -0.34]]"
+      action_type: "slowdown"
+      slowdown_ratio: 0.65
+      min_points: 2
       visualize: True
       enabled: True
     observation_sources: ["scan"]

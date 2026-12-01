@@ -27,8 +27,11 @@ def generate_launch_description():
     launch_nav_bridge = LaunchConfiguration("launch_nav_bridge")
     wheel_radius_m = LaunchConfiguration("wheel_radius_m")
     track_width_m = LaunchConfiguration("track_width_m")
+    enable_keepout = LaunchConfiguration("enable_keepout")
+    keepout_mask = LaunchConfiguration("keepout_mask")
 
     default_map = os.path.join(pkg_adam_bringup, "maps", "adam_map.yaml")
+    default_keepout_mask = "/home/tinle/DATN/robot_service/ROS2/maps/floor_x3_keepout.yaml"
     default_params = os.path.join(pkg_adam_bringup, "config", "real", "nav2_real_params.yaml")
     rviz_config = os.path.join(pkg_adam_bringup, "config", "adam_nav2.rviz")
 
@@ -113,6 +116,49 @@ def generate_launch_description():
         output="screen",
     )
 
+    filter_mask_server_node = Node(
+        package="nav2_map_server",
+        executable="map_server",
+        name="filter_mask_server",
+        parameters=[{
+            "use_sim_time": False,
+            "frame_id": "map",
+            "topic_name": "/keepout_filter_mask",
+            "yaml_filename": keepout_mask,
+        }],
+        condition=IfCondition(enable_keepout),
+        output="screen",
+    )
+
+    costmap_filter_info_server_node = Node(
+        package="nav2_map_server",
+        executable="costmap_filter_info_server",
+        name="costmap_filter_info_server",
+        parameters=[{
+            "use_sim_time": False,
+            "type": 0,
+            "filter_info_topic": "/costmap_filter_info",
+            "mask_topic": "/keepout_filter_mask",
+            "base": 0.0,
+            "multiplier": 1.0,
+        }],
+        condition=IfCondition(enable_keepout),
+        output="screen",
+    )
+
+    lifecycle_manager_keepout_node = Node(
+        package="nav2_lifecycle_manager",
+        executable="lifecycle_manager",
+        name="lifecycle_manager_keepout",
+        parameters=[{
+            "use_sim_time": False,
+            "autostart": autostart,
+            "node_names": ["filter_mask_server", "costmap_filter_info_server"],
+        }],
+        condition=IfCondition(enable_keepout),
+        output="screen",
+    )
+
     rviz_node = Node(
         package="rviz2",
         executable="rviz2",
@@ -133,9 +179,14 @@ def generate_launch_description():
         DeclareLaunchArgument("launch_nav_bridge", default_value="false", description="Launch MQTT adam_nav_bridge with ADAM_USE_SIM_TIME=0"),
         DeclareLaunchArgument("wheel_radius_m", default_value="0.0507", description="Effective drive wheel radius (m)"),
         DeclareLaunchArgument("track_width_m", default_value="0.399", description="Effective wheel track separation (m)"),
+        DeclareLaunchArgument("enable_keepout", default_value="true", description="Enable Nav2 Keepout Filter mask server"),
+        DeclareLaunchArgument("keepout_mask", default_value=default_keepout_mask, description="Path to keepout mask YAML"),
         robot_state_publisher,
         bridge_node,
         nav2_bringup_launch,
+        filter_mask_server_node,
+        costmap_filter_info_server_node,
+        lifecycle_manager_keepout_node,
         nav_bridge_node,
         rviz_node,
     ])

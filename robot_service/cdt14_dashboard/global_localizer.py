@@ -304,3 +304,46 @@ class MapMatcher:
             "num_pts": int(pts_x.size),
             "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 1),
         }
+
+
+def evaluate_global_match_safety(
+    match: dict[str, Any],
+    *,
+    current_pose: tuple[float, float, float] | None = None,
+    amcl_localized: bool = False,
+    force: bool = False,
+    min_score: float = 0.50,
+    min_margin: float = 0.05,
+    min_pts: int = 72,
+    max_jump_m: float = 1.0,
+    max_jump_deg: float = 20.0,
+) -> tuple[bool, str]:
+    """Reject ambiguous corridor matches, sparse scans, or sudden pose jumps before overwriting AMCL."""
+    if not match or not match.get("ok"):
+        return False, str((match or {}).get("error", "scan_match_failed"))
+    num_pts = int(match.get("num_pts", 0))
+    if num_pts < int(min_pts):
+        return False, f"sparse_scan_pts({num_pts}<{min_pts})"
+    score = float(match.get("score", 0.0))
+    if score < float(min_score):
+        return False, f"low_match_score({score:.3f}<{min_score:.2f})"
+
+    near_current = False
+    if current_pose is not None:
+        dist_jump = math.hypot(float(match["x"]) - float(current_pose[0]), float(match["y"]) - float(current_pose[1]))
+        yaw_jump_deg = math.degrees(abs(_wrap_angle(float(match["yaw"]) - float(current_pose[2]))))
+        near_current = dist_jump <= float(max_jump_m) and yaw_jump_deg <= float(max_jump_deg)
+        if amcl_localized and not force and not near_current:
+            return (
+                False,
+                f"pose_jump_rejected(d={dist_jump:.2f}m>{max_jump_m:.1f}m_or_dyaw={yaw_jump_deg:.1f}deg>{max_jump_deg:.0f}deg)",
+            )
+
+    second_score = float(match.get("second_score", 0.0))
+    margin = float(match.get("margin", score - second_score))
+    if second_score <= 0.0:
+        if not (near_current and num_pts >= max(int(min_pts), 100)):
+            return False, "no_distinct_runner_up"
+    elif margin < float(min_margin):
+        return False, f"ambiguous_corridor_match(margin={margin:.3f}<{min_margin:.2f})"
+    return True, "ok"
