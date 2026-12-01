@@ -517,8 +517,11 @@ async function doResetEstop() {
   if (!S.estop) return;
   if (S.role !== 'OPERATOR') { toast('Chỉ tài khoản OPERATOR mới được reset E-STOP', 'warn'); return; }
   try {
-    await apiReq('POST', '/api/control/estop/reset', { hold_ms: 1000 });
+    const res = await apiReq('POST', '/api/control/estop/reset', { hold_ms: 1000 });
     clearEstopBanner(S.user);
+    if (res && res.recovery_msg) {
+      toast(res.recovery_msg, res.recovery_warn ? 'warn' : 'ok');
+    }
   } catch (e) {
     toast(e.message, 'err');
   }

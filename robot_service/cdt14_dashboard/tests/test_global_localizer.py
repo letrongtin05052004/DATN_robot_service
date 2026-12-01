@@ -215,3 +215,37 @@ def test_global_match_safety_rejects_ambiguous_corridor_and_sparse_scan() -> Non
         {"ok": True, "x": 0.0, "y": 0.0, "yaw": 0.0, "score": 0.42, "second_score": 0.20, "margin": 0.22, "num_pts": 100}
     )
     assert ok is False and "low_match_score" in reason
+
+
+def test_build_recovery_diagnostic_reports_clear_and_blockers() -> None:
+    from cdt14_dashboard.ros_node import build_recovery_diagnostic
+
+    warn, msg = build_recovery_diagnostic(
+        esp_state="IDLE",
+        esp_fault=0,
+        collision_state="OK",
+        odom_stale=False,
+        costmap_cleared=True,
+        amcl_refreshed=True,
+    )
+    assert warn is False and "sẵn sàng chạy" in msg
+
+    warn, msg = build_recovery_diagnostic(
+        esp_state="FAULT",
+        esp_fault=3,
+        collision_state="STOP",
+        odom_stale=False,
+        costmap_cleared=True,
+        amcl_refreshed=True,
+    )
+    assert warn is True and "STALL1" in msg and "28 cm" in msg
+
+    warn, msg = build_recovery_diagnostic(
+        esp_state="LINK_DOWN",
+        esp_fault=0,
+        collision_state="OK",
+        odom_stale=True,
+        costmap_cleared=False,
+        amcl_refreshed=False,
+    )
+    assert warn is True and "Pi 5" in msg

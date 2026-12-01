@@ -567,8 +567,17 @@ def create_app(
         _check_csrf(request)
         sess = _require_op(request, need_lease=False)
         res = await safety.reset_estop(sess, body.hold_ms, _client_ip(request))
+        recovery: dict[str, Any] | None = None
+        if backend is None and not is_read_only and ros_bridge is not None:
+            if hybrid_goto is not None:
+                await asyncio.to_thread(hybrid_goto.cancel, "full_recovery", call_cancel_final=False)
+            recovery = await asyncio.to_thread(ros_bridge.full_recovery_sync)
+        payload = {"ok": True, **res}
+        if recovery is not None:
+            payload["recovery_msg"] = recovery.get("msg", "")
+            payload["recovery_warn"] = bool(recovery.get("warn", False))
         await hub.broadcast_event("estop_reset", {**res, "by": sess.user})
-        return {"ok": True, **res}
+        return payload
 
     # ---- Navigation ----
     @app.get("/api/nav/map")

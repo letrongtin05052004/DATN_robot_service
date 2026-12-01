@@ -37,6 +37,50 @@ def compose_2d_tf(
     return (x, y, yaw)
 
 
+ESP32_FAULT_NAMES: dict[int, str] = {
+    0: "NONE",
+    1: "WATCHDOG (mất nhịp lệnh)",
+    2: "DEADLINE",
+    3: "STALL1 (kẹt bánh / quá tải động cơ 1)",
+    4: "STALL2 (kẹt bánh / quá tải động cơ 2)",
+    5: "POLARITY (ngược chiều encoder)",
+    6: "DIVERGENCE",
+    7: "TIMING",
+    8: "CONFIG",
+    9: "TIMER",
+    10: "BOTH_PULSES_LOST (mất xung 2 encoder)",
+    11: "VEL_REVERSAL",
+}
+
+
+def build_recovery_diagnostic(
+    *,
+    esp_state: str,
+    esp_fault: int,
+    collision_state: str,
+    odom_stale: bool,
+    costmap_cleared: bool,
+    amcl_refreshed: bool,
+) -> tuple[bool, str]:
+    """Return (has_warning, human_readable_vi_message) summarizing robot health after full recovery."""
+    warns: list[str] = []
+    if odom_stale or esp_state == "LINK_DOWN":
+        warns.append("Mất kết nối Pi 5 — kiểm tra Wi-Fi/Hotspot")
+    if esp_state == "FAULT" or esp_fault != 0:
+        fname = ESP32_FAULT_NAMES.get(int(esp_fault), f"FAULT#{esp_fault}")
+        warns.append(f"ESP32 vẫn còn lỗi {fname} — kiểm tra bánh xe/dây động cơ")
+    if str(collision_state).upper() == "STOP":
+        warns.append("Đang quá sát tường/vật cản (< 28 cm) — chuyển MANUAL nhích ra 10 cm")
+    if warns:
+        return True, "Đã reset nhưng còn cản trở: " + " · ".join(warns)
+    parts = ["ESP32 OK"]
+    if costmap_cleared:
+        parts.append("Xóa sạch Costmap")
+    if amcl_refreshed:
+        parts.append("Làm mới AMCL")
+    return False, "Đã reset toàn bộ: " + " · ".join(parts) + " — sẵn sàng chạy!"
+
+
 def evaluate_manual_obstacle_guard(
     r_cm: list[int],
     vx: float,
@@ -797,6 +841,33 @@ class RosBridge:
             return any(":ok" in m for m in msgs), ", ".join(msgs)
         except Exception as exc:
             return False, str(exc)
+
+    def full_recovery_sync(self) -> dict[str, Any]:
+        """One-button recovery after E-STOP reset: cancel lingering FINAL, clear both costmaps,
+        refresh AMCL in place, and report any remaining physical blocker in Vietnamese."""
+        if self.read_only:
+            return {"warn": False, "msg": "Đã reset E-STOP"}
+        self.call_cancel_final_sync()
+        cm_ok, cm_msg = self.clear_costmaps_sync()
+        amcl_ok = False
+        for _ in range(3):
+            if self.request_nomotion_update_sync():
+                amcl_ok = True
+            time.sleep(0.12)
+        time.sleep(0.15)
+        snap = self.state.snapshot()
+        esp = snap.get("esp") or {}
+        col = snap.get("collision") or {}
+        warn, msg = build_recovery_diagnostic(
+            esp_state=str(esp.get("esp_state", "IDLE")),
+            esp_fault=int(esp.get("esp_fault", 0) or 0),
+            collision_state=str(col.get("state", "OK")),
+            odom_stale=self.state.is_stale("odom"),
+            costmap_cleared=cm_ok,
+            amcl_refreshed=amcl_ok,
+        )
+        self._log("ROS2", "WARN" if warn else "INFO", f"Full recovery: {msg} (costmap={cm_msg})")
+        return {"warn": warn, "msg": msg, "costmap": cm_msg, "amcl_refreshed": amcl_ok}
 
     def wait_for_nav2_server(self, timeout_s: float) -> bool:
         if self.read_only or self._nav_cli is None:
