@@ -305,6 +305,184 @@ class MapMatcher:
             "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 1),
         }
 
+    def match_local(
+        self,
+        pts_x: np.ndarray,
+        pts_y: np.ndarray,
+        centers: Sequence[dict[str, Any]],
+        *,
+        radius_m: float = 2.5,
+        yaw_window_deg: float = 35.0,
+        coarse_yaw_step_deg: float = 5.0,
+    ) -> dict[str, Any]:
+        """Local 2D scan-to-map matching restricted to `radius_m` & `yaw_window_deg` around
+        Top-K visual candidate centers (10x faster and immune to symmetric-corridor jumps)."""
+        t0 = time.monotonic()
+        pts_x = np.asarray(pts_x, dtype=np.float32)
+        pts_y = np.asarray(pts_y, dtype=np.float32)
+        if pts_x.size < 10 or self.cand_x.size == 0 or not centers:
+            return {
+                "ok": False,
+                "error": "insufficient_scan_map_or_centers",
+                "num_pts": int(pts_x.size),
+                "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 1),
+            }
+
+        idx_c = np.linspace(0, pts_x.size - 1, min(72, pts_x.size), dtype=int)
+        px_c, py_c = pts_x[idx_c], pts_y[idx_c]
+        r2 = float(radius_m) ** 2
+        yaw_deltas = np.deg2rad(
+            np.arange(-float(yaw_window_deg), float(yaw_window_deg) + 0.1, float(coarse_yaw_step_deg), dtype=np.float32)
+        )
+
+        # Stage 1: Coarse search only within each visual center's neighborhood
+        peaks: list[tuple[float, float, float, float, int]] = []
+        for c_idx, ctr in enumerate(centers):
+            cx, cy, cyaw = float(ctr["x"]), float(ctr["y"]), float(ctr["yaw"])
+            in_rad = ((self.cand_x - cx) ** 2 + (self.cand_y - cy) ** 2) <= r2
+            if not np.any(in_rad):
+                continue
+            sub_x = self.cand_x[in_rad]
+            sub_y = self.cand_y[in_rad]
+            yaws_c = np.array([_wrap_angle(cyaw + float(d)) for d in yaw_deltas], dtype=np.float32)
+            c_scores = np.empty((yaws_c.size, sub_x.size), dtype=np.float32)
+            for yi, yaw in enumerate(yaws_c):
+                c_scores[yi] = self._score_batch(sub_x, sub_y, float(yaw), px_c, py_c, self.L_coarse, check_visibility=False)
+            flat_order = np.argsort(c_scores.ravel())[::-1]
+            n_sub = sub_x.size
+            added = 0
+            for fi in flat_order:
+                yi, ci = divmod(int(fi), n_sub)
+                x0, y0, a0 = float(sub_x[ci]), float(sub_y[ci]), float(yaws_c[yi])
+                if all(
+                    math.hypot(x0 - px0, y0 - py0) >= 0.40 or abs(_wrap_angle(a0 - pa0)) >= math.radians(25.0)
+                    for px0, py0, pa0, _, _ in peaks
+                ):
+                    peaks.append((x0, y0, a0, float(c_scores[yi, ci]), c_idx))
+                    added += 1
+                    if added >= 4:
+                        break
+
+        if not peaks:
+            return {
+                "ok": False,
+                "error": "no_local_candidates_in_free_space",
+                "num_pts": int(pts_x.size),
+                "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 1),
+            }
+
+        # Stage 2a: Fine search + visibility check around each peak
+        fine_candidates: list[tuple[float, float, float, float, int]] = []
+        dxs = np.arange(-0.20, 0.201, 0.04, dtype=np.float32)
+        dys = np.arange(-0.20, 0.201, 0.04, dtype=np.float32)
+        das = np.deg2rad(np.arange(-8.0, 8.1, 2.0, dtype=np.float32))
+
+        for x0, y0, a0, _, c_idx in peaks:
+            gx0, gy0 = np.meshgrid(x0 + dxs, y0 + dys)
+            fx, fy = gx0.ravel(), gy0.ravel()
+            ix = np.rint((fx - self.origin_x) * self.inv_res).astype(np.int32)
+            iy = np.rint((fy - self.origin_y) * self.inv_res).astype(np.int32)
+            valid_c = (ix >= 0) & (ix < self.width) & (iy >= 0) & (iy < self.height)
+            valid_c &= self.free[np.clip(iy, 0, self.height - 1), np.clip(ix, 0, self.width - 1)]
+            if not np.any(valid_c):
+                continue
+            fx, fy = fx[valid_c], fy[valid_c]
+            best_f = (-1e9, x0, y0, a0, c_idx)
+            for da in das:
+                yaw = float(a0 + da)
+                sc = self._score_batch(fx, fy, yaw, pts_x, pts_y, self.L_fine, check_visibility=True)
+                bi = int(np.argmax(sc))
+                if float(sc[bi]) > best_f[0]:
+                    best_f = (float(sc[bi]), float(fx[bi]), float(fy[bi]), yaw, c_idx)
+            fine_candidates.append(best_f)
+
+        if not fine_candidates:
+            return {
+                "ok": False,
+                "error": "no_valid_local_pose_found",
+                "num_pts": int(pts_x.size),
+                "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 1),
+            }
+
+        fine_candidates.sort(key=lambda t: t[0], reverse=True)
+        best_sc, bx, by, ba, best_c_idx = fine_candidates[0]
+
+        # Stage 2b: Ultra-fine polish
+        udx = np.arange(-0.04, 0.041, 0.02, dtype=np.float32)
+        udy = np.arange(-0.04, 0.041, 0.02, dtype=np.float32)
+        uda = np.deg2rad(np.arange(-2.0, 2.01, 0.5, dtype=np.float32))
+        ugx, ugy = np.meshgrid(bx + udx, by + udy)
+        ufx, ufy = ugx.ravel(), ugy.ravel()
+        for da in uda:
+            yaw = float(ba + da)
+            sc = self._score_batch(ufx, ufy, yaw, pts_x, pts_y, self.L_fine, check_visibility=True)
+            bi = int(np.argmax(sc))
+            if float(sc[bi]) > best_sc:
+                best_sc, bx, by, ba = float(sc[bi]), float(ufx[bi]), float(ufy[bi]), yaw
+
+        ba = _wrap_angle(ba)
+        corridor_yaw = snap_to_manhattan_corridor_yaw(ba)
+        c_lat, s_lat = -math.sin(corridor_yaw), math.cos(corridor_yaw)
+        second_sc = 0.0
+        for sc, rx, ry, ra, r_cidx in fine_candidates[1:]:
+            lateral_diff = abs((rx - bx) * c_lat + (ry - by) * s_lat)
+            yaw_diff = abs(_wrap_angle(ra - ba))
+            # Only treat as competing ambiguity if different VPR center, yaw >= 15 deg, or lateral >= 0.30 m;
+            # pure longitudinal shifts along the same straight corridor are handled by sigma_long + Active Verification.
+            if r_cidx != best_c_idx or yaw_diff >= math.radians(15.0) or lateral_diff >= 0.30:
+                second_sc = sc
+                break
+
+        return {
+            "ok": True,
+            "x": round(bx, 4),
+            "y": round(by, 4),
+            "yaw": round(ba, 4),
+            "score": round(best_sc, 4),
+            "second_score": round(second_sc, 4),
+            "margin": round(best_sc - second_sc, 4),
+            "best_center_idx": int(best_c_idx),
+            "num_pts": int(pts_x.size),
+            "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 1),
+        }
+
+
+def snap_to_manhattan_corridor_yaw(yaw_rad: float) -> float:
+    """Snap arbitrary robot yaw to the nearest Manhattan corridor axis (0, ±pi/2, pi)."""
+    step = math.pi * 0.5
+    snapped = round(float(yaw_rad) / step) * step
+    return _wrap_angle(snapped)
+
+
+def build_anisotropic_cov_36(
+    yaw_rad: float,
+    *,
+    sigma_long_m: float = 1.5,
+    sigma_lat_m: float = 0.15,
+    sigma_yaw_deg: float = 5.0,
+    snap_corridor_axis: bool = True,
+) -> list[float]:
+    """Build a 6x6 (36-float) ROS2 PoseWithCovariance matrix aligned with the corridor axis.
+
+    Encodes honest uncertainty in a corridor: larger longitudinal uncertainty along the corridor
+    (`sigma_long_m`) and tight lateral (`sigma_lat_m`) & yaw (`sigma_yaw_deg`) uncertainty.
+    """
+    axis_yaw = snap_to_manhattan_corridor_yaw(yaw_rad) if snap_corridor_axis else float(yaw_rad)
+    v_long = float(sigma_long_m) ** 2
+    v_lat = float(sigma_lat_m) ** 2
+    v_yaw = math.radians(float(sigma_yaw_deg)) ** 2
+    c, s = math.cos(axis_yaw), math.sin(axis_yaw)
+    cov_xx = c * c * v_long + s * s * v_lat
+    cov_yy = s * s * v_long + c * c * v_lat
+    cov_xy = c * s * (v_long - v_lat)
+    cov = [0.0] * 36
+    cov[0] = round(cov_xx, 6)
+    cov[1] = round(cov_xy, 6)
+    cov[6] = round(cov_xy, 6)
+    cov[7] = round(cov_yy, 6)
+    cov[35] = round(v_yaw, 6)
+    return cov
+
 
 def evaluate_global_match_safety(
     match: dict[str, Any],
@@ -317,6 +495,7 @@ def evaluate_global_match_safety(
     min_pts: int = 72,
     max_jump_m: float = 1.0,
     max_jump_deg: float = 20.0,
+    allow_longitudinal_corridor: bool = False,
 ) -> tuple[bool, str]:
     """Reject ambiguous corridor matches, sparse scans, or sudden pose jumps before overwriting AMCL."""
     if not match or not match.get("ok"):
@@ -342,7 +521,7 @@ def evaluate_global_match_safety(
     second_score = float(match.get("second_score", 0.0))
     margin = float(match.get("margin", score - second_score))
     if second_score <= 0.0:
-        if not (near_current and num_pts >= max(int(min_pts), 100)):
+        if not (allow_longitudinal_corridor or (near_current and num_pts >= max(int(min_pts), 100))):
             return False, "no_distinct_runner_up"
     elif margin < float(min_margin):
         return False, f"ambiguous_corridor_match(margin={margin:.3f}<{min_margin:.2f})"

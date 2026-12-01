@@ -499,11 +499,27 @@ class RosBridge:
                 "elapsed_s": round(time.monotonic() - t0, 2),
             }
 
-        from .global_localizer import evaluate_global_match_safety, fuse_scans_to_base_frame
+        from .global_localizer import (
+            build_anisotropic_cov_36,
+            evaluate_global_match_safety,
+            fuse_scans_to_base_frame,
+        )
+        from .visual_localizer import DINOv2Embedder, VisualPlaceDB, fetch_pi_snapshot
+        import os
+
+        vpr_db_path = os.environ.get(
+            "CDT14_VPR_DB", "/home/tinle/DATN/robot_service/ROS2/maps/floor_x3_vpr_db.npz"
+        )
+        cam_url = os.environ.get("CDT14_PI_CAMERA_URL", "").strip()
+        cam_token = os.environ.get("CDT14_INTERNAL_TOKEN", "").strip()
+        vpr_db = VisualPlaceDB.load(vpr_db_path) if vpr_db_path else VisualPlaceDB()
+        use_vpr = len(vpr_db) > 0 and bool(cam_url)
 
         t0 = time.monotonic()
         samples: list[dict[str, Any]] = []
+        vis_views: list[tuple[float, Any]] = []  # (odom_yaw_rad, PIL.Image)
         last_sample_mono = 0.0
+        next_vis_rot = 0.0
 
         def _capture_sample() -> None:
             nonlocal last_sample_mono
@@ -518,15 +534,37 @@ class RosBridge:
             scan["odom"] = odom_p
             samples.append(scan)
 
+        def _capture_vis_if_due(cum_rot_rad: float) -> None:
+            nonlocal next_vis_rot
+            if not use_vpr or len(vis_views) >= 4 or cum_rot_rad < next_vis_rot:
+                return
+            # Pause briefly while grabbing JPEG so frame is crisp and yaw is midpoint-aligned
+            self.publish_twist(0.0, 0.0)
+            time.sleep(0.08)
+            with self._lock:
+                yaw_before = float(self._last_odom_pose[2])
+            img = fetch_pi_snapshot(cam_url, internal_token=cam_token, timeout_s=1.2)
+            with self._lock:
+                yaw_after = float(self._last_odom_pose[2])
+            if img is not None:
+                mid_yaw = math.atan2(
+                    math.sin(yaw_before) + math.sin(yaw_after),
+                    math.cos(yaw_before) + math.cos(yaw_after),
+                )
+                vis_views.append((mid_yaw, img))
+                next_vis_rot = cum_rot_rad + math.radians(88.0)
+
         _capture_sample()
+        _capture_vis_if_due(0.0)
 
         with self._lock:
             prev_yaw = self._last_odom_pose[2]
         cum_rot = 0.0
-        target_rot = math.radians(220.0)  # 220 deg + 216 deg FOV => complete 360-deg coverage
+        target_rot = math.radians(355.0 if use_vpr else 220.0)
+        spin_limit_s = max(float(duration_s), 9.5 if use_vpr else float(duration_s))
 
         try:
-            while (time.monotonic() - t0) < duration_s:
+            while (time.monotonic() - t0) < spin_limit_s:
                 if stop_check is not None and stop_check():
                     break
                 self.publish_twist(0.0, float(omega))
@@ -538,6 +576,7 @@ class RosBridge:
                 prev_yaw = cur_yaw
                 if (time.monotonic() - last_sample_mono) >= 0.30 or len(samples) < 2:
                     _capture_sample()
+                _capture_vis_if_due(cum_rot)
                 elapsed = time.monotonic() - t0
                 if elapsed >= min_spin_s and cum_rot >= target_rot:
                     break
@@ -554,7 +593,31 @@ class RosBridge:
             laser_off = self._laser_offset
 
         pts_x, pts_y = fuse_scans_to_base_frame(samples, final_odom, laser_offset=laser_off)
-        match = matcher.match(pts_x, pts_y)
+
+        method = "scan_map_360"
+        vis_candidates: list[dict[str, Any]] = []
+        if use_vpr and vis_views:
+            embedder = getattr(self, "_vpr_embedder", None)
+            if embedder is None:
+                embedder = DINOv2Embedder(device="auto")
+                self._vpr_embedder = embedder
+            final_yaw = float(final_odom[2])
+            view_embs: list[tuple[float, Any]] = []
+            for oyaw, img in vis_views:
+                rel_dyaw = (oyaw - final_yaw + math.pi) % (2.0 * math.pi) - math.pi
+                try:
+                    view_embs.append((rel_dyaw, embedder.embed(img)))
+                except Exception:
+                    pass
+            if view_embs:
+                vis_candidates = vpr_db.query_top_k_multiview(view_embs, top_k=3)
+
+        if vis_candidates:
+            match = matcher.match_local(pts_x, pts_y, vis_candidates, radius_m=2.5, yaw_window_deg=35.0)
+            method = "vpr_lidar_360"
+        else:
+            match = matcher.match(pts_x, pts_y)
+
         cur_p = self.state.pose
         cur_pose_tuple = (
             float(cur_p.get("x", 0.0)),
@@ -566,36 +629,78 @@ class RosBridge:
             current_pose=cur_pose_tuple,
             amcl_localized=self.is_amcl_localized(max_cov_var=0.05),
             force=force,
+            min_margin=0.03 if method == "vpr_lidar_360" else 0.05,
+            allow_longitudinal_corridor=(method == "vpr_lidar_360"),
         )
         if not safe_ok:
             return {
                 "ok": False,
                 "localized": False,
+                "method": method,
                 "error": safe_reason,
                 "score": round(float(match.get("score", 0.0)), 3),
                 "margin": round(float(match.get("margin", 0.0)), 3),
+                "vis_candidates": len(vis_candidates),
                 "num_pts": int(match.get("num_pts", 0)),
                 "elapsed_s": round(time.monotonic() - t0, 2),
             }
 
         mx, my, myaw = float(match["x"]), float(match["y"]), float(match["yaw"])
-        self.publish_initial_pose(mx, my, myaw)
+        margin = float(match.get("margin", 0.0))
+        cov_36 = build_anisotropic_cov_36(
+            myaw,
+            sigma_long_m=0.25 if margin >= 0.12 else 1.50,
+            sigma_lat_m=0.15,
+            sigma_yaw_deg=5.0,
+        )
+        self.publish_initial_pose(mx, my, myaw, cov_36=cov_36)
         for _ in range(4):
             time.sleep(0.15)
             self.request_nomotion_update_sync()
         time.sleep(0.15)
 
+        # Active Verification: if longitudinal uncertainty is still high in a straight corridor,
+        # slowly creep up to 2.5m (with collision guard) so AMCL locks onto the next doorway/corner.
+        active_verify_m = 0.0
+        if not self.is_amcl_localized(max_cov_var=0.25):
+            with self._lock:
+                start_ox, start_oy, _ = self._last_odom_pose
+            v_t0 = time.monotonic()
+            try:
+                while (time.monotonic() - v_t0) < 14.0:
+                    if stop_check is not None and stop_check():
+                        break
+                    snap = self.state.snapshot()
+                    if str((snap.get("collision") or {}).get("state", "OK")).upper() == "STOP":
+                        break
+                    if float((snap.get("scan") or {}).get("min_front_m", 9.9) or 9.9) < 0.55:
+                        break
+                    self.publish_twist(0.18, 0.0)
+                    time.sleep(0.10)
+                    with self._lock:
+                        cx_o, cy_o, _ = self._last_odom_pose
+                    active_verify_m = math.hypot(cx_o - start_ox, cy_o - start_oy)
+                    if self.is_amcl_localized(max_cov_var=0.25) or active_verify_m >= 2.5:
+                        break
+            finally:
+                for _ in range(4):
+                    self.publish_twist(0.0, 0.0)
+                    time.sleep(0.04)
+            time.sleep(0.15)
+
         with self._lock:
             cov = list(self._amcl_cov)
         score = float(match.get("score", 0.0))
-        margin = float(match.get("margin", 0.0))
+        localized_ok = bool(score >= 0.50 and self.is_amcl_localized(max_cov_var=0.25))
         return {
             "ok": True,
-            "localized": bool(score >= 0.45),
-            "method": "scan_map_360",
+            "localized": localized_ok,
+            "method": method,
             "pose": [round(mx, 3), round(my, 3), round(myaw, 3)],
             "score": round(score, 3),
             "margin": round(margin, 3),
+            "vis_candidates": len(vis_candidates),
+            "active_verify_m": round(active_verify_m, 2),
             "num_pts": int(match.get("num_pts", 0)),
             "samples": len(samples),
             "rot_deg": round(math.degrees(cum_rot), 1),
@@ -702,7 +807,13 @@ class RosBridge:
         except Exception:
             return False
 
-    def publish_initial_pose(self, x: float, y: float, yaw: float) -> bool:
+    def publish_initial_pose(
+        self,
+        x: float,
+        y: float,
+        yaw: float,
+        cov_36: list[float] | None = None,
+    ) -> bool:
         """Publish PoseWithCovarianceStamped to /initialpose to restore AMCL localization."""
         if self.read_only or self._pub_initialpose is None or self._node is None:
             return False
@@ -716,11 +827,14 @@ class RosBridge:
             msg.pose.pose.position.y = float(y)
             msg.pose.pose.orientation.z = math.sin(float(yaw) * 0.5)
             msg.pose.pose.orientation.w = math.cos(float(yaw) * 0.5)
-            cov = [0.0] * 36
-            cov[0] = 0.01
-            cov[7] = 0.01
-            cov[35] = 0.02
-            msg.pose.covariance = cov
+            if cov_36 is not None and len(cov_36) == 36:
+                msg.pose.covariance = [float(v) for v in cov_36]
+            else:
+                cov = [0.0] * 36
+                cov[0] = 0.01
+                cov[7] = 0.01
+                cov[35] = 0.02
+                msg.pose.covariance = cov
             self._pub_initialpose.publish(msg)
             return True
         except Exception as exc:
