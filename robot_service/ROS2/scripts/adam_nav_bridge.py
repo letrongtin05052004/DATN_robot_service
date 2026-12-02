@@ -102,6 +102,8 @@ class AdamNavBridgeRuntime:
         from rclpy.action import ActionClient
         from rclpy.callback_groups import ReentrantCallbackGroup
         from rclpy.parameter import Parameter
+        from std_msgs.msg import String
+        from std_srvs.srv import Trigger
         from tf2_ros import Buffer, TransformListener
 
         self.rclpy = rclpy
@@ -157,6 +159,28 @@ class AdamNavBridgeRuntime:
         self.core = NavBridgeCore(yaml_path)
         self._stop_event = threading.Event()
         self._goal_queue: queue.Queue[ActiveGoalRecord] = queue.Queue()
+
+        is_real_robot = not bool(self.node.get_parameter("use_sim_time").value)
+        self.use_trained_waypoint_yaw = bool(
+            self.node.declare_parameter("use_trained_waypoint_yaw", is_real_robot).value
+        )
+        self.enable_pi5_final_pose = bool(
+            self.node.declare_parameter("enable_pi5_final_pose", is_real_robot).value
+        )
+        self._final_ev = threading.Event()
+        self._last_final_status: Optional[dict] = None
+        self._pub_final_goal = self.node.create_publisher(PoseStamped, "/adam/final_goal", 10)
+        self._sub_final_status = self.node.create_subscription(
+            String,
+            "/adam/final_status",
+            self._on_final_status,
+            10,
+            callback_group=self._cb_group,
+        )
+        self._cancel_final_cli = self.node.create_client(
+            Trigger, "/adam/cancel_final", callback_group=self._cb_group
+        )
+        self._Trigger = Trigger
 
         self._odom_lock = threading.Lock()
         self._linear_vel = 0.0
@@ -339,8 +363,50 @@ class AdamNavBridgeRuntime:
                 continue
         return None
 
+    def _on_final_status(self, msg) -> None:
+        try:
+            st = json.loads(str(msg.data))
+        except Exception:
+            return
+        if isinstance(st, dict) and st.get("status") in ("DONE", "FAIL"):
+            self._last_final_status = st
+            self._final_ev.set()
+
+    def _cancel_pi5_final_pose(self) -> None:
+        try:
+            if self._cancel_final_cli.service_is_ready():
+                self._cancel_final_cli.call_async(self._Trigger.Request())
+        except Exception:
+            pass
+
+    def _run_pi5_final_pose(self, goal: ActiveGoalRecord, target_yaw: float, timeout_s: float = 22.0) -> bool:
+        """Hand off to Pi 5 50 Hz FinalPoseController so arrival locks exact trained [x, y, yaw]."""
+        # Brief standstill settle (matching HybridGotoCoordinator)
+        t_settle = time.monotonic()
+        while (time.monotonic() - t_settle) < 0.35 and not self._stop_event.is_set() and not goal.cancel_requested:
+            time.sleep(0.05)
+        if self._stop_event.is_set() or goal.cancel_requested:
+            return False
+
+        self._final_ev.clear()
+        self._last_final_status = None
+        self._pub_final_goal.publish(self._make_pose_stamped(goal.target_x, goal.target_y, target_yaw))
+        deadline = time.monotonic() + timeout_s
+        while not self._final_ev.is_set() and time.monotonic() < deadline and not self._stop_event.is_set():
+            if goal.cancel_requested:
+                self._cancel_pi5_final_pose()
+                return False
+            time.sleep(0.05)
+        if not self._final_ev.is_set():
+            self._cancel_pi5_final_pose()
+            return False
+        st = self._last_final_status or {}
+        return st.get("status") == "DONE"
+
     def _plan_arrival_yaw(self, goal: ActiveGoalRecord) -> float:
         wp = self.core.waypoints[goal.destination_id]
+        if self.use_trained_waypoint_yaw:
+            return float(goal.base_yaw)
         if goal.destination_id == "home" or goal.orientation_policy != "face_user_180":
             return float(goal.base_yaw)
 
@@ -524,6 +590,18 @@ class AdamNavBridgeRuntime:
             self.GoalStatus.STATUS_ABORTED: "ABORTED",
         }
         nav2_status_str = status_map.get(status_code, "FAILED")
+
+        # Real robot: lock exact trained [x, y, yaw] via Pi 5 FinalPoseController before reporting SUCCEEDED
+        if nav2_status_str == "SUCCEEDED" and self.enable_pi5_final_pose and not goal.cancel_requested:
+            self._publish_moving(True, goal.goal_id)
+            ok_final = self._run_pi5_final_pose(goal, target_yaw)
+            self._publish_moving(False, goal.goal_id)
+            if goal.cancel_requested:
+                nav2_status_str = "CANCELED"
+            elif not ok_final:
+                self.node.get_logger().warning(
+                    f"[NavBridge] Pi 5 FinalPoseController did not return DONE for {goal.destination_id}; keeping Nav2 arrival."
+                )
 
         dist_to_goal: Optional[float] = None
         xy = self._lookup_robot_xy()
