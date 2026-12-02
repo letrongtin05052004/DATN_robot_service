@@ -29,9 +29,11 @@ def generate_launch_description():
     track_width_m = LaunchConfiguration("track_width_m")
     enable_keepout = LaunchConfiguration("enable_keepout")
     keepout_mask = LaunchConfiguration("keepout_mask")
+    waypoints_yaml = LaunchConfiguration("waypoints_yaml")
 
     default_map = os.path.join(pkg_adam_bringup, "maps", "adam_map.yaml")
     default_keepout_mask = "/home/tinle/DATN/robot_service/ROS2/maps/floor_x3_keepout.yaml"
+    default_waypoints = os.path.join(pkg_adam_bringup, "config", "floor_x3_waypoints.yaml")
     default_params = os.path.join(pkg_adam_bringup, "config", "real", "nav2_real_params.yaml")
     rviz_config = os.path.join(pkg_adam_bringup, "config", "adam_nav2.rviz")
 
@@ -111,7 +113,11 @@ def generate_launch_description():
         executable="adam_nav_bridge.py",
         name="adam_nav_bridge",
         additional_env={"ADAM_USE_SIM_TIME": "0"},
-        parameters=[{"use_sim_time": False}],
+        parameters=[{
+            "use_sim_time": False,
+            "waypoints_yaml": waypoints_yaml,
+            "mqtt_host": spine_host,
+        }],
         condition=IfCondition(launch_nav_bridge),
         output="screen",
     )
@@ -181,6 +187,7 @@ def generate_launch_description():
         DeclareLaunchArgument("track_width_m", default_value="0.399", description="Effective wheel track separation (m)"),
         DeclareLaunchArgument("enable_keepout", default_value="true", description="Enable Nav2 Keepout Filter mask server"),
         DeclareLaunchArgument("keepout_mask", default_value=default_keepout_mask, description="Path to keepout mask YAML"),
+        DeclareLaunchArgument("waypoints_yaml", default_value=default_waypoints, description="Path to real Floor X3 waypoints YAML for adam_nav_bridge"),
         robot_state_publisher,
         bridge_node,
         nav2_bringup_launch,

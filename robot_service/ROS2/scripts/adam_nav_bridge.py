@@ -64,11 +64,13 @@ def _resolve_default_waypoints_yaml() -> Path:
     env_override = os.getenv("ADAM_WAYPOINTS_YAML", "").strip()
     if env_override and Path(env_override).is_file():
         return Path(env_override)
+    is_real = os.getenv("ADAM_USE_SIM_TIME", "1").strip().lower() in {"0", "false", "no", "off"}
+    fname = "floor_x3_waypoints.yaml" if is_real else "iuh_x03_waypoints.yaml"
     try:
         from ament_index_python.packages import get_package_share_directory
 
         share = Path(get_package_share_directory("adam_bringup"))
-        cand = share / "config" / "iuh_x03_waypoints.yaml"
+        cand = share / "config" / fname
         if cand.is_file():
             return cand
     except Exception:
@@ -78,7 +80,7 @@ def _resolve_default_waypoints_yaml() -> Path:
         / "src"
         / "adam_bringup"
         / "config"
-        / "iuh_x03_waypoints.yaml"
+        / fname
     )
     return repo_cand
 

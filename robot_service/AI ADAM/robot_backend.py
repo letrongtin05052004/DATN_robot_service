@@ -338,6 +338,25 @@ class RobotBackendService:
         self._followup_lock = threading.Lock()
         self._pending_followup_timer: Optional[threading.Timer] = None
 
+        # Turn-scoped interrupt & voice barge-in state (idempotent, stale-safe)
+        from src.barge_in_guard import SelfEchoGuard
+
+        self._interrupt_lock = threading.Lock()
+        self._active_turn_id: str = ""
+        self._active_turn_gen: int = 0
+        self._interrupted_turn_id: str = ""
+        self.echo_guard = SelfEchoGuard()
+        if hasattr(self.camera_server, "set_barge_in_callback"):
+            self.camera_server.set_barge_in_callback(self.interrupt_current_turn)
+        if hasattr(self.camera_server, "set_echo_guard"):
+            self.camera_server.set_echo_guard(self.echo_guard)
+        if hasattr(self.camera_server, "set_echo_recovery_callback"):
+            self.camera_server.set_echo_recovery_callback(
+                lambda prompt: threading.Thread(
+                    target=self.speak_text, args=(prompt,), daemon=True
+                ).start()
+            )
+
         # Background Watcher theo dõi website Khoa Cơ khí IUH
         self._watcher_running = False
         self._watcher_thread = None
@@ -813,6 +832,13 @@ class RobotBackendService:
         """
         with self._mouth_lock:
             if status == "playing":
+                # P1-5: Block ONLY late playing ACKs belonging to an interrupted/cancelled turn,
+                # so speak_text (greetings / nav / recovery) still opens mouth & sets speaking=True.
+                if (
+                    hasattr(self.camera_server, "is_message_turn_cancelled")
+                    and self.camera_server.is_message_turn_cancelled(message_id)
+                ):
+                    return
                 if not self._is_current_turn_message(message_id):
                     return
                 if self._is_terminal_segment(message_id):
@@ -820,6 +846,8 @@ class RobotBackendService:
                 if message_id in self._playing_segments:
                     return
                 self._playing_segments.add(message_id)
+                if hasattr(self.camera_server, "on_segment_playing_ack"):
+                    self.camera_server.on_segment_playing_ack(message_id)
                 valid_duration = None
                 if isinstance(duration_ms, (int, float)) and not isinstance(duration_ms, bool) and duration_ms > 0:
                     valid_duration = duration_ms
@@ -880,26 +908,52 @@ class RobotBackendService:
                 self.camera_server.STATE["conversation_active"] = True
             self.camera_server.publish_voice_query("__greeting__")
         elif action == "stop_speaking":
+            self.interrupt_current_turn(source="tablet_stop_speaking")
+
+    def interrupt_current_turn(self, source: str = "voice_barge_in", turn_id: str = "") -> bool:
+        """Unified, turn-scoped, idempotent interrupt for voice barge-in and tablet stop_speaking.
+
+        Returns True iff this call actively interrupted the current turn; False if ignored
+        as stale (turn_id mismatch) or duplicate (already interrupted for this turn).
+        """
+        req_tid = str(turn_id or "").strip()
+        with self._interrupt_lock:
+            active_tid = str(self._active_turn_id or "").strip()
+            if req_tid and active_tid and req_tid != active_tid:
+                return False
+            if active_tid and self._interrupted_turn_id == active_tid:
+                return False
+            if active_tid:
+                self._interrupted_turn_id = active_tid
             _CURRENT_INTERRUPT.set()
-            cancel_audio = getattr(self.camera_server, 'cancel_turn_audio', None)
-            if callable(cancel_audio):
-                for message_id in cancel_audio():
-                    self.ws_server.send_subtitle('', message_id=message_id)
-            self._cancel_pending_followup()
-            self._force_close_mouth()
-            self.ws_server.send_speaking(False)
-            if hasattr(self.ws_server, "send_cancel_choreography"):
-                self.ws_server.send_cancel_choreography(
-                    turn_id=getattr(self.emotion_policy.controller, "_current_turn_id", ""),
-                    generation=getattr(self.emotion_policy.controller, "_current_generation", 0),
-                )
-            self._dispatch_runtime_emotion(
-                AdamEmotion.NORMAL,
-                source="tablet_stop_speaking",
-                reason="Người dùng yêu cầu dừng nói",
+            invalidate_fn = getattr(self.camera_server, "invalidate_turn_generation", None)
+            if callable(invalidate_fn):
+                invalidate_fn(active_tid or req_tid)
+
+        cancel_audio = getattr(self.camera_server, "cancel_turn_audio", None)
+        if callable(cancel_audio):
+            try:
+                canceled_ids = cancel_audio(turn_id=active_tid or req_tid)
+            except TypeError:
+                canceled_ids = cancel_audio()
+            for message_id in canceled_ids:
+                self.ws_server.send_subtitle("", message_id=message_id)
+        self._cancel_pending_followup()
+        self._force_close_mouth()
+        self.ws_server.send_speaking(False)
+        if hasattr(self.ws_server, "send_cancel_choreography"):
+            self.ws_server.send_cancel_choreography(
+                turn_id=getattr(self.emotion_policy.controller, "_current_turn_id", ""),
+                generation=getattr(self.emotion_policy.controller, "_current_generation", 0),
             )
-            self.camera_server.set_thinking(False)
-            self.camera_server.set_speaking(False)
+        self._dispatch_runtime_emotion(
+            AdamEmotion.NORMAL,
+            source=source,
+            reason="Người dùng yêu cầu dừng nói" if source == "tablet_stop_speaking" else "Người dùng nói cắt ngang (voice barge-in)",
+        )
+        self.camera_server.set_thinking(False)
+        self.camera_server.set_speaking(False)
+        return True
 
 
     def _is_fme_web_sync_command(self, q_text: str, raw_stt: str = "") -> bool:
@@ -1250,16 +1304,25 @@ class RobotBackendService:
 
     def process_question(self, question):
         """Xử lý câu hỏi của người dùng qua LangChain RAG + Streaming TTS + Đồng bộ Tablet."""
-        _CURRENT_INTERRUPT.clear()
+        # Khởi tạo turn id và generation token để hủy sequence cũ lỗi thời
+        current_turn_id = f"turn_{int(time.time()*1000)}"
+        with self._interrupt_lock:
+            self._active_turn_id = current_turn_id
+            self._interrupted_turn_id = ""
+            _CURRENT_INTERRUPT.clear()
         self._cancel_pending_followup()
-        self.camera_server.begin_turn()
+        try:
+            current_turn_gen = self.camera_server.begin_turn(current_turn_id)
+        except TypeError:
+            self.camera_server.begin_turn()
+            current_turn_gen = None
+        with self._interrupt_lock:
+            self._active_turn_gen = int(current_turn_gen or 0)
         self._force_close_mouth()
         turn_has_audio = False
         log(f"👤 [USER QUESTION]: {question}")
         safe_print(f"\n[AI ADAM] Đang xử lý câu hỏi: '{question}'")
 
-        # Khởi tạo turn id và generation token để hủy sequence cũ lỗi thời
-        current_turn_id = f"turn_{int(time.time()*1000)}"
         current_gen = self.emotion_policy.new_turn(current_turn_id)
         if hasattr(self.ws_server, "send_cancel_choreography"):
             self.ws_server.send_cancel_choreography(turn_id=current_turn_id, generation=current_gen)
@@ -2311,9 +2374,19 @@ class RobotBackendService:
                         log(f"🔊 [ROBOT START SPEAKING]: Bắt đầu phát âm thanh câu trả lời ra loa...")
 
                     try:
-                        pub_ok = self.camera_server.publish_audio_to_pi(
-                            audio_bytes, message_id=seg_message_id
-                        )
+                        if hasattr(self.camera_server, "record_segment_text"):
+                            self.camera_server.record_segment_text(seg_message_id, sentence, current_turn_id)
+                        try:
+                            pub_ok = self.camera_server.publish_audio_to_pi(
+                                audio_bytes,
+                                message_id=seg_message_id,
+                                turn_id=current_turn_id,
+                                turn_gen=current_turn_gen,
+                            )
+                        except TypeError:
+                            pub_ok = self.camera_server.publish_audio_to_pi(
+                                audio_bytes, message_id=seg_message_id
+                            )
                         if pub_ok:
                             item["published"] = True
                             last_published_sentence = sentence

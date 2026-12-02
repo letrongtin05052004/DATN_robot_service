@@ -101,6 +101,7 @@ MQTT_AUDIO_INPUT_TOPIC = "robot/audio/input"      # Laptop nhận dữ liệu th
 MQTT_AUDIO_OUTPUT_TOPIC = "robot/audio/output"    # Laptop gửi giọng nói TTS xuống Loa Pi 5
 MQTT_AUDIO_STATUS_TOPIC = "robot/audio/status"    # Đồng bộ trạng thái phát âm thanh giữa 2 thiết bị
 MQTT_AUDIO_ACK_TOPIC = "robot/audio/ack"          # Pi 5 gửi ACK queued/played/failed lên Laptop
+MQTT_AUDIO_BARGE_IN_TOPIC = os.getenv("MQTT_AUDIO_BARGE_IN_TOPIC", "robot/audio/barge_in")
 MQTT_AUDIO_PLAYBACK_TIMEOUT = float(os.getenv("MQTT_AUDIO_PLAYBACK_TIMEOUT", "20.0"))
 
 # Cấu hình MQTT Topics & Tham số Tự hành Dẫn đường (ROS 2 Nav2 <-> AI ADAM <-> Pi 5 IMX500)

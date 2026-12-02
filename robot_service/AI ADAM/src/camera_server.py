@@ -331,31 +331,179 @@ def clear_active_playing():
     with _ACTIVE_PLAYING_LOCK:
         _ACTIVE_PLAYING_SEGMENTS.clear()
 
+from collections import deque as _collections_deque
+
 _CURRENT_TURN_SEGMENTS = []
 _TURN_LOCK = threading.Lock()
+_ACTIVE_TURN_GEN = 0
+_ACTIVE_TURN_ID = ""
+_BARGE_IN_CALLBACK = None
+_ECHO_GUARD = None
+_ECHO_RECOVERY_CALLBACK = None
+_SEGMENT_TEXTS: dict[str, tuple[str, str]] = {}
+_CANCELLED_TURN_IDS = _collections_deque(maxlen=128)
+_LAST_AUDIO_WAS_BARGE_IN = False
 
-def begin_turn() -> None:
-    """Bắt đầu một turn hội thoại / phát âm thanh mới, dọn danh sách segment trước đó."""
+
+def set_echo_guard(guard) -> None:
+    """Register SelfEchoGuard instance for playing-ACK recording and STT filtering."""
+    global _ECHO_GUARD
+    _ECHO_GUARD = guard
+
+
+def set_echo_recovery_callback(cb) -> None:
+    """Register callback `(prompt: str) -> None` invoked when barge-in STT is classified as self-echo."""
+    global _ECHO_RECOVERY_CALLBACK
+    _ECHO_RECOVERY_CALLBACK = cb
+
+
+def trigger_echo_recovery(prompt: str) -> bool:
+    """Execute registered post-echo recovery behavior (e.g. speak recovery prompt)."""
+    cb = _ECHO_RECOVERY_CALLBACK
+    if callable(cb) and prompt:
+        cb(prompt)
+        return True
+    return False
+
+
+def mark_audio_input_barge_in(is_barge_in: bool) -> None:
+    """Record whether the most recently received audio packet came from a barge-in envelope."""
+    global _LAST_AUDIO_WAS_BARGE_IN
+    with _TURN_LOCK:
+        _LAST_AUDIO_WAS_BARGE_IN = bool(is_barge_in)
+
+
+def consume_last_audio_was_barge_in() -> bool:
+    """Read and reset whether the current audio packet originated from a barge-in envelope."""
+    global _LAST_AUDIO_WAS_BARGE_IN
+    with _TURN_LOCK:
+        val = _LAST_AUDIO_WAS_BARGE_IN
+        _LAST_AUDIO_WAS_BARGE_IN = False
+        return val
+
+
+def is_message_turn_cancelled(message_id: str) -> bool:
+    """P1-5: True iff `message_id` belongs to a turn that was explicitly interrupted/cancelled."""
+    if not message_id:
+        return False
+    with _TURN_LOCK:
+        entry = _SEGMENT_TEXTS.get(str(message_id))
+        if entry is not None and entry[1] and entry[1] in _CANCELLED_TURN_IDS:
+            return True
+        for seg in _CURRENT_TURN_SEGMENTS:
+            if seg.get("message_id") == message_id and seg.get("cancel_requested"):
+                return True
+    return False
+
+
+def record_segment_text(message_id: str, text: str, turn_id: str = "") -> None:
+    """Associate a TTS segment's text with its message_id until Pi ACKs 'playing'."""
+    if not message_id or not text:
+        return
+    with _TURN_LOCK:
+        _SEGMENT_TEXTS[str(message_id)] = (str(text), str(turn_id or ""))
+        if len(_SEGMENT_TEXTS) > 200:
+            oldest = next(iter(_SEGMENT_TEXTS))
+            _SEGMENT_TEXTS.pop(oldest, None)
+
+
+def on_segment_playing_ack(message_id: str) -> None:
+    """Notify SelfEchoGuard when Pi 5 confirms a segment actually started playing."""
+    guard = _ECHO_GUARD
+    if guard is None or not message_id:
+        return
+    with _TURN_LOCK:
+        entry = _SEGMENT_TEXTS.get(str(message_id))
+    if entry is not None:
+        seg_text, seg_tid = entry
+        guard.record_playing_segment(str(message_id), seg_text, turn_id=seg_tid)
+
+
+def check_self_echo(stt_text: str) -> dict:
+    """Evaluate STT text against SelfEchoGuard; returns {'action': 'accept'|'echo_recover', ...}."""
+    guard = _ECHO_GUARD
+    if guard is None:
+        return {"action": "accept", "reason": "no_echo_guard", "recovery_prompt": ""}
+    return guard.post_echo_action(stt_text)
+
+
+def set_barge_in_callback(cb) -> None:
+    """Register callback `(source: str, turn_id: str) -> bool` for MQTT barge-in events."""
+    global _BARGE_IN_CALLBACK
+    _BARGE_IN_CALLBACK = cb
+
+
+def get_active_turn_generation() -> int:
+    with _TURN_LOCK:
+        return _ACTIVE_TURN_GEN
+
+
+def get_active_turn_id() -> str:
+    with _TURN_LOCK:
+        return _ACTIVE_TURN_ID
+
+
+def is_turn_generation_current(turn_gen: int | None) -> bool:
+    if turn_gen is None:
+        return True
+    with _TURN_LOCK:
+        return int(turn_gen) == _ACTIVE_TURN_GEN
+
+
+def invalidate_turn_generation(turn_id: str = "") -> bool:
+    """Invalidate active turn generation. Stale `turn_id` mismatch returns False without invalidating."""
+    global _ACTIVE_TURN_GEN
+    tid = str(turn_id or "").strip()
+    with _TURN_LOCK:
+        if tid and _ACTIVE_TURN_ID and tid != _ACTIVE_TURN_ID:
+            return False
+        effective_tid = tid or _ACTIVE_TURN_ID
+        if effective_tid and effective_tid not in _CANCELLED_TURN_IDS:
+            _CANCELLED_TURN_IDS.append(effective_tid)
+        _ACTIVE_TURN_GEN += 1
+        return True
+
+
+def handle_barge_in_signal(source: str = "voice_barge_in", turn_id: str = "") -> bool:
+    """Invoke registered barge-in callback (or invalidate turn generation directly if unset)."""
+    cb = _BARGE_IN_CALLBACK
+    if callable(cb):
+        try:
+            return bool(cb(source=source, turn_id=str(turn_id or "")))
+        except TypeError:
+            return bool(cb(source, str(turn_id or "")))
+    return invalidate_turn_generation(turn_id)
+
+
+def begin_turn(turn_id: str = "") -> int:
+    """Bắt đầu một turn hội thoại / phát âm thanh mới, tăng turn generation và dọn segment cũ."""
+    global _ACTIVE_TURN_GEN, _ACTIVE_TURN_ID
     clear_active_playing()
     with _TURN_LOCK:
+        _ACTIVE_TURN_GEN += 1
+        _ACTIVE_TURN_ID = str(turn_id or "").strip()
         _CURRENT_TURN_SEGMENTS.clear()
+        return _ACTIVE_TURN_GEN
 
 def get_turn_segments() -> list[dict]:
     """Lấy bản sao danh sách các segment trong turn hiện tại."""
     with _TURN_LOCK:
         return [dict(s) for s in _CURRENT_TURN_SEGMENTS]
 
-def cancel_turn_audio() -> list[str]:
+def cancel_turn_audio(turn_id: str = "") -> list[str]:
     """Request Pi cancellation for this turn only; real terminal ACK remains authoritative."""
     with _TURN_LOCK:
+        tid = str(turn_id or _ACTIVE_TURN_ID or "").strip()
         ids = [seg['message_id'] for seg in _CURRENT_TURN_SEGMENTS
                if seg.get('status') not in {'played', 'failed', 'cancelled'}]
         for seg in _CURRENT_TURN_SEGMENTS:
             if seg['message_id'] in ids:
                 seg['cancel_requested'] = True
-    if ids and _MQTT_CLIENT is not None:
-        _MQTT_CLIENT.publish(config.MQTT_AUDIO_STATUS_TOPIC,
-                             json.dumps({'status':'cancel', 'message_ids':ids}), qos=1)
+    if (ids or tid) and _MQTT_CLIENT is not None:
+        payload = {'status': 'cancel', 'message_ids': ids}
+        if tid:
+            payload['turn_id'] = tid
+        _MQTT_CLIENT.publish(config.MQTT_AUDIO_STATUS_TOPIC, json.dumps(payload), qos=1)
     return ids
 
 def track_turn_segment(
@@ -506,6 +654,8 @@ def publish_audio_to_pi(
     max_retries: int = 3,
     message_id: str | None = None,
     raw_payload: bool = False,
+    turn_id: str | None = None,
+    turn_gen: int | None = None,
 ) -> bool:
     """
     Gửi dữ liệu âm thanh giọng nói TTS xuống Pi 5 qua MQTT QoS 1.
@@ -514,6 +664,8 @@ def publish_audio_to_pi(
     """
     global _MQTT_CLIENT, _AUDIO_PACKET_SEQ, _LAST_PUBLISHED_MESSAGE_ID
     if not audio_bytes:
+        return False
+    if not is_turn_generation_current(turn_gen):
         return False
 
     with _AUDIO_PACKET_LOCK:
@@ -525,6 +677,8 @@ def publish_audio_to_pi(
     else:
         msg_id = f"adam_msg_{int(time.time()*1000)}_{seq}_{uuid.uuid4().hex[:6]}"
     _LAST_PUBLISHED_MESSAGE_ID = msg_id
+    # P1-a: ONLY attach turn_id when explicitly passed (never inherit stale turn_id for speak_text/greetings).
+    effective_turn_id = str(turn_id).strip() if turn_id is not None else ""
 
     # Đăng ký segment vào turn registry NGAY LẬP TỨC trước khi publish (tránh race condition và track cả khi publish thất bại)
     track_turn_segment(msg_id, audio_bytes, raw_payload, initial_status="pending")
@@ -539,6 +693,8 @@ def publish_audio_to_pi(
             "timestamp": time.time(),
             "seq": seq,
         }
+        if effective_turn_id:
+            packet["turn_id"] = effective_turn_id
         payload = json.dumps(packet).encode("utf-8")
 
     ack_event = threading.Event()
@@ -547,6 +703,8 @@ def publish_audio_to_pi(
 
     try:
         for attempt in range(max_retries):
+            if not is_turn_generation_current(turn_gen):
+                return False
             with _TURN_LOCK:
                 if any(seg['message_id'] == msg_id and seg.get('cancel_requested')
                        for seg in _CURRENT_TURN_SEGMENTS):
@@ -984,11 +1142,13 @@ def run_camera():
             print(f"[Avatar MQTT] Connected successfully to broker {config.MQTT_BROKER_IP}")
             client.subscribe(config.MQTT_TOPIC)
             audio_in_topic = getattr(config, 'MQTT_AUDIO_INPUT_TOPIC', 'robot/audio/input')
-            client.subscribe(audio_in_topic)
+            client.subscribe(audio_in_topic, qos=1)
             ack_topic = getattr(config, 'MQTT_AUDIO_ACK_TOPIC', 'robot/audio/ack')
             client.subscribe(ack_topic, qos=1)
+            barge_in_topic = getattr(config, 'MQTT_AUDIO_BARGE_IN_TOPIC', 'robot/audio/barge_in')
+            client.subscribe(barge_in_topic, qos=1)
             client.subscribe("robot/session/reset", qos=1)
-            print(f"[Avatar MQTT] Subscribed to topics: {config.MQTT_TOPIC}, {audio_in_topic}, {ack_topic}, robot/session/reset")
+            print(f"[Avatar MQTT] Subscribed to topics: {config.MQTT_TOPIC}, {audio_in_topic} (QoS1), {ack_topic}, {barge_in_topic}, robot/session/reset")
             with STATE_LOCK:
                 STATE["error"] = ""
                 is_speaking = STATE.get("speaking", False)
@@ -1077,10 +1237,35 @@ def run_camera():
                     safe_print(f"[Avatar MQTT] Error parsing ACK message: {parse_err}")
                 return
 
+            barge_in_topic = getattr(config, 'MQTT_AUDIO_BARGE_IN_TOPIC', 'robot/audio/barge_in')
+            if msg.topic == barge_in_topic:
+                if getattr(msg, "retain", False) is True:
+                    return
+                try:
+                    bi_data = json.loads(msg.payload.decode("utf-8"))
+                    bi_turn_id = str(bi_data.get("turn_id", "")).strip() if isinstance(bi_data, dict) else ""
+                except Exception:
+                    bi_turn_id = ""
+                handle_barge_in_signal("voice_barge_in", turn_id=bi_turn_id)
+                return
+
             if msg.topic == audio_in_topic:
-                size_kb = len(msg.payload) / 1024.0
+                from src.barge_in_guard import parse_audio_input_payload
+
+                wav_bytes, env_meta = parse_audio_input_payload(msg.payload)
+                is_bi_env = bool(env_meta and isinstance(env_meta.get("barge_in"), dict))
+                mark_audio_input_barge_in(is_bi_env)
+                if is_bi_env:
+                    bi_tid = str(
+                        env_meta.get("turn_id")
+                        or env_meta["barge_in"].get("turn_id")
+                        or ""
+                    ).strip()
+                    handle_barge_in_signal("voice_barge_in_envelope", turn_id=bi_tid)
+                size_kb = len(wav_bytes) / 1024.0
                 print(f"[Avatar MQTT] Received {size_kb:.1f} KB of audio data from Pi 5 Micro INMP441.")
-                push_audio_input(msg.payload)
+                if wav_bytes:
+                    push_audio_input(wav_bytes)
                 return
 
             if msg.topic == config.MQTT_TOPIC:
@@ -1570,7 +1755,9 @@ def set_thinking(is_thinking: bool):
         is_speaking = STATE.get("speaking", False)
     publish_audio_status("speaking" if is_speaking else ("thinking" if is_thinking else "idle"))
 
-def set_speaking(is_speaking: bool):
+def set_speaking(is_speaking: bool, *, turn_gen: int | None = None):
+    if is_speaking and not is_turn_generation_current(turn_gen):
+        return
     with STATE_LOCK:
         STATE["speaking"] = is_speaking
         if is_speaking:

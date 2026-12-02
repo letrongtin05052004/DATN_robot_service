@@ -10,6 +10,14 @@ from collections import OrderedDict
 import paho.mqtt.client as mqtt
 import config
 from audio_hardware import I2SMicrophoneRecorder, I2SSpeakerPlayer, compute_vad_threshold
+from barge_in import (
+    BargeInAction,
+    BargeInConfig,
+    BargeInStateMachine,
+    VALID_BARGE_IN_MODES,
+    build_audio_input_envelope,
+    build_wav_from_pcm,
+)
 
 if sys.platform.startswith('win'):
     try:
@@ -46,6 +54,14 @@ playback_queue = queue.Queue(maxsize=50)
 _MQTT_CLIENT = None
 dedupe_cache = OrderedDict()
 dedupe_lock = threading.Lock()
+cancelled_turns = OrderedDict()
+_active_turn_id = ""
+pausable_player = None
+_barge_in_sm = None
+_barge_in_pause_gate = threading.Event()
+_barge_in_pause_gate.set()
+_barge_in_mode_override = None
+_barge_in_fallback_warned = False
 _nav_state_lock = threading.Lock()
 _nav_moving_until_mono = 0.0
 
@@ -137,9 +153,219 @@ def send_ack(client, message_id: str, status: str, error: str = "", duration_ms=
         safe_print(f"[Audio Service] Lỗi gửi ACK ({status}) cho message_id '{message_id}': {exc}")
 
 
+def get_barge_in_mode() -> str:
+    """Return active barge-in mode ('off' | 'free_vad' | 'keyword')."""
+    raw = _barge_in_mode_override if _barge_in_mode_override is not None else getattr(config, "BARGE_IN_MODE", "off")
+    mode = str(raw or "off").strip().lower()
+    return mode if mode in VALID_BARGE_IN_MODES else "off"
+
+
+def is_barge_in_full_duplex() -> bool:
+    """True ONLY when mode is full-duplex AND both state machine + pausable player are wired.
+
+    Safety invariant: NEVER leave mic open during playback without active SM + pausable player.
+    """
+    global _barge_in_fallback_warned
+    mode = get_barge_in_mode()
+    if mode not in ("free_vad", "keyword"):
+        return False
+    if _barge_in_sm is None or pausable_player is None:
+        if not _barge_in_fallback_warned:
+            _barge_in_fallback_warned = True
+            safe_print(
+                f"[Audio Service] WARN: BARGE_IN_MODE={mode} requested without initialized "
+                f"state machine / pausable player -> hard fallback to half-duplex 'off'."
+            )
+        return False
+    return True
+
+
+def init_barge_in_runtime(sm=None, player=None) -> bool:
+    """Wire BargeInStateMachine and PausablePlayback for full-duplex operation."""
+    global _barge_in_sm, pausable_player, _barge_in_fallback_warned
+    _barge_in_sm = sm
+    pausable_player = player
+    _barge_in_pause_gate.set()
+    _barge_in_fallback_warned = False
+    return is_barge_in_full_duplex()
+
+
+def setup_barge_in_from_config(sink_factory=None) -> bool:
+    """Initialize BargeInStateMachine + PausablePlayback from config when BARGE_IN_MODE != 'off'."""
+    mode = get_barge_in_mode()
+    if mode == "off":
+        init_barge_in_runtime(sm=None, player=None)
+        return False
+    from pcm_playback import PausablePlayback, PyAudioPcmSink
+
+    aec_out = str(getattr(config, "AEC_OUTPUT_DEVICE", "") or "").strip()
+    if sink_factory is None:
+        sink_factory = lambda: PyAudioPcmSink(
+            sample_rate=48000,
+            channels=2,
+            sample_width=2,
+            frames_per_buffer=1024,
+            device_name=aec_out,
+        )
+    cfg = BargeInConfig(
+        mode=mode,
+        chunk_duration_s=float(getattr(config, "CHUNK_SIZE", 512)) / float(getattr(config, "SAMPLE_RATE", 16000)),
+        pre_roll_ms=int(getattr(config, "BARGE_IN_PRE_ROLL_MS", 640)),
+        trigger_chunks=int(getattr(config, "BARGE_IN_TRIGGER_CHUNKS", 4)),
+        blanking_s=float(getattr(config, "BARGE_IN_BLANKING_S", 0.15)),
+        confirm_window_s=float(getattr(config, "BARGE_IN_CONFIRM_WINDOW_S", 0.45)),
+        confirm_speech_chunks=int(getattr(config, "BARGE_IN_CONFIRM_SPEECH_CHUNKS", 5)),
+        resume_silence_chunks=int(getattr(config, "BARGE_IN_RESUME_SILENCE_CHUNKS", 8)),
+    )
+    sm = BargeInStateMachine(cfg)
+    player = PausablePlayback(sink_factory, sample_rate=48000, channels=2, sample_width=2, chunk_frames=1024)
+    return init_barge_in_runtime(sm=sm, player=player)
+
+
+def execute_barge_in_actions(actions: list[dict], client=None, capture_tail_fn=None) -> list[str]:
+    """Execute ordered actions returned by BargeInStateMachine.feed()."""
+    executed: list[str] = []
+    active_client = client or _MQTT_CLIENT
+    for act in actions or ():
+        name = act.get("action")
+        tid = str(act.get("turn_id", "") or "")
+        mid = str(act.get("message_id", "") or "")
+        if name == BargeInAction.PAUSE_PLAYBACK.value:
+            _barge_in_pause_gate.clear()
+            if pausable_player is not None:
+                pausable_player.pause()
+            executed.append(name)
+        elif name == BargeInAction.RESUME_PLAYBACK.value:
+            if pausable_player is not None:
+                pausable_player.resume()
+            _barge_in_pause_gate.set()
+            executed.append(name)
+        elif name == BargeInAction.STOP_AND_CANCEL_TURN.value:
+            cancel_turn_locally(turn_id=tid, message_id=mid, client=active_client)
+            _barge_in_pause_gate.set()
+            executed.append(name)
+        elif name == BargeInAction.PUBLISH_BARGE_IN.value:
+            publish_barge_in_event(
+                active_client,
+                turn_id=tid,
+                message_id=mid,
+                mode=str(act.get("mode", "") or get_barge_in_mode()),
+            )
+            executed.append(name)
+        elif name == BargeInAction.START_CAPTURE.value:
+            pre_roll_pcm = bytes(act.get("pre_roll_pcm") or b"")
+            tail_pcm = bytes(capture_tail_fn()) if callable(capture_tail_fn) else b""
+            full_pcm = pre_roll_pcm + tail_pcm
+            if full_pcm:
+                wav_bytes = build_wav_from_pcm(
+                    full_pcm,
+                    sample_rate=getattr(config, "SAMPLE_RATE", 16000),
+                    channels=getattr(config, "CHANNELS", 1),
+                    sample_width=getattr(config, "FORMAT_SAMPLE_WIDTH", 2),
+                )
+                publish_audio_input(
+                    active_client,
+                    wav_bytes,
+                    turn_id=tid,
+                    barge_in_meta={
+                        "message_id": mid,
+                        "turn_id": tid,
+                        "ts_ms": int(time.time() * 1000),
+                    },
+                )
+            if _barge_in_sm is not None:
+                _barge_in_sm.on_capture_complete()
+            executed.append(name)
+    return executed
+
+
+def mark_turn_cancelled(turn_id: str) -> None:
+    """Record a cancelled turn_id in bounded OrderedDict under dedupe_lock."""
+    tid = str(turn_id or "").strip()
+    if not tid:
+        return
+    with dedupe_lock:
+        cancelled_turns[tid] = time.monotonic()
+        cancelled_turns.move_to_end(tid)
+        max_cache = getattr(config, "ACK_CACHE_SIZE", 500)
+        while len(cancelled_turns) > max_cache:
+            cancelled_turns.popitem(last=False)
+
+
+def is_turn_cancelled(turn_id: str) -> bool:
+    tid = str(turn_id or "").strip()
+    if not tid:
+        return False
+    with dedupe_lock:
+        return tid in cancelled_turns
+
+
+def publish_barge_in_event(client, *, turn_id: str = "", message_id: str = "", mode: str = "") -> None:
+    """Publish non-retained QoS 1 voice barge-in notification to laptop AI ADAM."""
+    if client is None:
+        return
+    topic = getattr(config, "MQTT_AUDIO_BARGE_IN_TOPIC", "robot/audio/barge_in")
+    payload = json.dumps({
+        "event": "confirmed",
+        "turn_id": str(turn_id or ""),
+        "message_id": str(message_id or ""),
+        "mode": str(mode or get_barge_in_mode()),
+        "ts_ms": int(time.time() * 1000),
+    }, ensure_ascii=False)
+    try:
+        client.publish(topic, payload, qos=1, retain=False)
+        safe_print(f"[Audio Service] Published barge_in (turn_id={turn_id}, message_id={message_id}).")
+    except Exception as exc:
+        safe_print(f"[Audio Service] Failed to publish barge_in: {exc}")
+
+
+def publish_audio_input(client, wav_bytes: bytes, *, turn_id: str = "", barge_in_meta: dict | None = None):
+    """Publish captured WAV to robot/audio/input (QoS 1). Wraps JSON envelope when barge-in metadata present."""
+    if client is None or not wav_bytes:
+        return None
+    if barge_in_meta or turn_id:
+        out_payload = build_audio_input_envelope(
+            wav_bytes,
+            turn_id=turn_id or None,
+            barge_in_meta=barge_in_meta,
+        )
+    else:
+        out_payload = wav_bytes
+    return client.publish(config.MQTT_AUDIO_INPUT_TOPIC, out_payload, qos=1)
+
+
+def cancel_turn_locally(turn_id: str = "", message_id: str = "", client=None) -> list[str]:
+    """Immediately stop active playback and cancel all queued/in-flight segments of `turn_id`."""
+    tid = str(turn_id or "").strip()
+    mid = str(message_id or "").strip()
+    if tid:
+        mark_turn_cancelled(tid)
+    acks_to_send: list[str] = []
+    with dedupe_lock:
+        active_mid, active_ev = _active_playback
+        if active_ev is not None and (not mid or active_mid == mid or (tid and _active_turn_id == tid)):
+            if active_mid:
+                dedupe_cache[active_mid] = "cancelling"
+            active_ev.set()
+        if mid and mid != active_mid and dedupe_cache.get(mid) not in {"played", "failed", "cancelled"}:
+            dedupe_cache[mid] = "cancelled"
+            acks_to_send.append(mid)
+    if pausable_player is not None:
+        try:
+            pausable_player.stop()
+        except Exception:
+            pass
+    active_client = client or _MQTT_CLIENT
+    for cid in acks_to_send:
+        send_ack(active_client, cid, "cancelled")
+    return acks_to_send
+
+
 def pause_microphone(reason):
-    """Immediately stop VAD capture and invalidate pending resume timers."""
+    """Immediately stop VAD capture and invalidate pending resume timers (half-duplex only)."""
     global microphone_resume_generation
+    if is_barge_in_full_duplex():
+        return
     with microphone_state_lock:
         microphone_resume_generation += 1
         microphone_enabled.clear()
@@ -149,6 +375,10 @@ def pause_microphone(reason):
 def schedule_microphone_resume():
     """Resume capture only after playback is done, queue is drained, and remote is idle."""
     global microphone_resume_generation
+    if is_barge_in_full_duplex():
+        with microphone_state_lock:
+            microphone_enabled.set()
+        return
     with microphone_state_lock:
         microphone_resume_generation += 1
         generation = microphone_resume_generation
@@ -351,24 +581,36 @@ def _audio_control_heartbeat_loop():
 
 def playback_worker(client=None):
     """Worker luồng riêng phát tuần tự từng packet âm thanh, không chặn MQTT loop."""
-    global running, speaker_player, playback_queue, remote_idle, _MQTT_CLIENT, _active_playback
+    global running, speaker_player, playback_queue, remote_idle, _MQTT_CLIENT, _active_playback, _active_turn_id
     seq = 0
     while running or not playback_queue.empty():
+        while running and not _barge_in_pause_gate.is_set():
+            _barge_in_pause_gate.wait(timeout=0.05)
         try:
             item = playback_queue.get(timeout=0.2)
         except queue.Empty:
             continue
 
-        if isinstance(item, tuple):
+        if isinstance(item, tuple) and len(item) == 3:
+            message_id, payload, turn_id = item
+        elif isinstance(item, tuple):
             message_id, payload = item
+            turn_id = ""
         else:
-            message_id, payload = None, item
+            message_id, payload, turn_id = None, item, ""
 
         cancel_event = threading.Event()
+        turn_was_cancelled = False
         with dedupe_lock:
-            if message_id and dedupe_cache.get(message_id) == 'cancelled':
+            if turn_id and turn_id in cancelled_turns:
+                turn_was_cancelled = True
+                cancel_event.set()
+                if message_id:
+                    dedupe_cache[message_id] = "cancelled"
+            elif message_id and dedupe_cache.get(message_id) == 'cancelled':
                 cancel_event.set()
             _active_playback = (message_id, cancel_event)
+            _active_turn_id = turn_id
         seq += 1
         msg_tag = f"message_id={message_id}" if message_id else "legacy raw"
         print(f"[Audio Service] [seq={seq}] Starting playback for {len(payload)} bytes ({msg_tag})...")
@@ -377,6 +619,8 @@ def playback_worker(client=None):
         active_client = client or _MQTT_CLIENT
         try:
             if cancel_event.is_set():
+                if turn_was_cancelled and message_id:
+                    send_ack(active_client, message_id, "cancelled")
                 continue
             if not _is_speaker_enabled():
                 print(f"[Audio Service] [seq={seq}] Speaker muted -> skipped_muted ({msg_tag}).")
@@ -385,7 +629,42 @@ def playback_worker(client=None):
                         dedupe_cache[message_id] = "skipped_muted"
                     send_ack(active_client, message_id, "skipped_muted")
                 continue
-            if speaker_player is not None:
+            if is_barge_in_full_duplex() and pausable_player is not None and _barge_in_sm is not None:
+                from pcm_playback import decode_audio_to_pcm
+
+                # P2: Keep boost_factor=1.0 in full-duplex AEC3 mode to prevent clipping distortion.
+                pcm_bytes, dur_ms = decode_audio_to_pcm(
+                    payload,
+                    sample_rate=pausable_player.sample_rate,
+                    channels=pausable_player.channels,
+                    boost_factor=1.0,
+                    timeout_s=float(getattr(config, "FFMPEG_TIMEOUT", 60)),
+                )
+                _barge_in_sm.on_playback_start(turn_id=turn_id, message_id=message_id or "")
+                def _on_pcm_start(duration_ms):
+                    if message_id:
+                        with dedupe_lock:
+                            if cancel_event.is_set():
+                                return
+                            dedupe_cache[message_id] = "playing"
+                        send_ack(active_client, message_id, "playing", duration_ms=duration_ms)
+                try:
+                    success = pausable_player.play_pcm(
+                        pcm_bytes,
+                        cancel_event=cancel_event,
+                        on_start=_on_pcm_start,
+                    )
+                finally:
+                    _barge_in_sm.on_playback_end()
+                with dedupe_lock:
+                    status = 'cancelled' if cancel_event.is_set() else ('played' if success else 'failed')
+                    if message_id:
+                        dedupe_cache[message_id] = status
+                print(f"[Audio Service] [seq={seq}] Playback terminal {status} ({msg_tag}).")
+                if message_id:
+                    send_ack(active_client, message_id, status,
+                             error='playback_failed' if status == 'failed' else '')
+            elif speaker_player is not None:
                 speaker_player.cancel_event = cancel_event
                 def _on_playback_start(duration_ms):
                     if message_id:
@@ -421,6 +700,7 @@ def playback_worker(client=None):
             with dedupe_lock:
                 if _active_playback[1] is cancel_event:
                     _active_playback = (None, None)
+                    _active_turn_id = ""
             playback_queue.task_done()
             if playback_queue.empty():
                 playback_active.clear()
@@ -472,6 +752,7 @@ def on_message(client, userdata, msg):
                     return
 
                 message_id = str(data.get("message_id", "")).strip()
+                turn_id = str(data.get("turn_id", "")).strip()
                 if not message_id:
                     safe_print(f"[Audio Service] Packet JSON thiếu message_id hợp lệ.")
                     return
@@ -515,6 +796,7 @@ def on_message(client, userdata, msg):
                     return
                 audio_bytes = raw_payload
                 message_id = None
+                turn_id = ""
 
             size_b = len(audio_bytes)
             msg_tag = f"message_id={message_id}" if message_id else "legacy raw"
@@ -533,8 +815,15 @@ def on_message(client, userdata, msg):
                         return  # Worker acknowledges only after native playback has stopped.
                     if cached_status in {"queued", "playing", "played", "failed", "cancelled"}:
                         ack_status = cached_status
+                    elif turn_id and turn_id in cancelled_turns:
+                        dedupe_cache[message_id] = "cancelled"
+                        max_cache = getattr(config, 'ACK_CACHE_SIZE', 500)
+                        if len(dedupe_cache) > max_cache:
+                            dedupe_cache.popitem(last=False)
+                        ack_status = "cancelled"
+                        safe_print(f"[Audio Service] Dropped late packet for cancelled turn_id='{turn_id}' ({msg_tag}).")
                     else:
-                        enqueue_item = (message_id, audio_bytes)
+                        enqueue_item = (message_id, audio_bytes, turn_id) if turn_id else (message_id, audio_bytes)
                         try:
                             playback_queue.put_nowait(enqueue_item)
                         except queue.Full:
@@ -575,6 +864,9 @@ def on_message(client, userdata, msg):
             if status == 'cancel':
                 if msg.retain is True:
                     return
+                cancel_turn_id = str(payload.get("turn_id", "")).strip()
+                if cancel_turn_id:
+                    mark_turn_cancelled(cancel_turn_id)
                 ids = payload.get('message_ids')
                 if (not isinstance(ids, list) or not 1 <= len(ids) <= 500
                         or any(not isinstance(mid, str) or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,128}', mid) for mid in ids)):
@@ -618,6 +910,15 @@ def on_message(client, userdata, msg):
                 _update_nav_moving_state(moving, lease_s=lease_s)
     except Exception as e:
         safe_print(f"[Audio Service] Error handling MQTT message: {e}")
+
+
+def should_continue_record_phrase() -> bool:
+    """Stop checker for record_phrase: in full-duplex mode, yield immediately when playback starts."""
+    if not running or not microphone_enabled.is_set():
+        return False
+    if is_barge_in_full_duplex() and playback_active.is_set():
+        return False
+    return True
 
 
 def microphone_worker(client):
@@ -695,7 +996,11 @@ def microphone_worker(client):
             )
         elif (not active) and nav_vad_applied and baseline_vad is not None:
             saved_base = _USER_VAD_BASE_RMS if _USER_VAD_BASE_RMS is not None else baseline_vad[0]
-            tracker.base_threshold = min(float(saved_base), float(tracker.ceiling))
+            tracker.base_threshold = (
+                min(float(saved_base), float(tracker.ceiling))
+                if tracker.ceiling is not None
+                else float(saved_base)
+            )
             tracker.margin = baseline_vad[1]
             mic_recorder.min_speech_duration = baseline_vad[2]
             tracker.threshold = compute_vad_threshold(
@@ -714,7 +1019,7 @@ def microphone_worker(client):
 
     def _mic_stop_checker() -> bool:
         _sync_nav_vad_profile()
-        return bool(running and microphone_enabled.is_set())
+        return should_continue_record_phrase()
 
     while running:
         try:
@@ -728,9 +1033,37 @@ def microphone_worker(client):
                 was_paused = False
 
             _sync_nav_vad_profile()
+            if is_barge_in_full_duplex() and playback_active.is_set() and _barge_in_sm is not None:
+                # Single mic read loop during playback: feed post-AEC chunks to BargeInStateMachine
+                # (never run record_phrase concurrently while speaker is active).
+                raw_chunk = mic_recorder.read_chunk() if hasattr(mic_recorder, "read_chunk") else b""
+                if raw_chunk:
+                    ref_on = bool(pausable_player is not None and pausable_player.ref_active)
+                    base_th = float(getattr(mic_recorder, "silence_threshold", 200.0))
+                    eff_th = _barge_in_sm.effective_vad_threshold(
+                        base_th, ref_active=ref_on, nav_moving=_is_nav_moving_active()
+                    )
+                    rms_val = mic_recorder.compute_rms(raw_chunk) if hasattr(mic_recorder, "compute_rms") else 0.0
+                    acts = _barge_in_sm.feed(raw_chunk, is_speech=(rms_val >= eff_th), ref_active=ref_on)
+                    if acts:
+                        execute_barge_in_actions(
+                            acts,
+                            client=client,
+                            capture_tail_fn=lambda: mic_recorder.capture_utterance_tail(
+                                stop_checker=_mic_stop_checker
+                            ),
+                        )
+                else:
+                    time.sleep(0.01)
+                continue
+
             wav_bytes = mic_recorder.record_phrase(
                 stop_checker=_mic_stop_checker
             )
+            if is_barge_in_full_duplex() and playback_active.is_set():
+                # P0: Discard any partial phrase aborted by playback starting; next iteration
+                # hands the mic stream directly to BargeInStateMachine (never publish raw WAV).
+                continue
             if wav_bytes and running and microphone_enabled.is_set() and _is_mic_publish_enabled():
                 size_kb = len(wav_bytes) / 1024.0
                 prefix = "[LOOPBACK TEST] " if getattr(config, 'ENABLE_LOOPBACK_TEST', False) else ""
@@ -789,6 +1122,7 @@ def main():
         return
 
     speaker_player = I2SSpeakerPlayer()
+    setup_barge_in_from_config()
 
     # Initialize the MQTT client.
     try:

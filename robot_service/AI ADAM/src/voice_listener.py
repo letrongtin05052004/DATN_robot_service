@@ -1959,6 +1959,21 @@ class WakeWordListener:
             log(f"Stale session packet -> bỏ qua voice_query: '{query}'")
             safe_print("[Voice STT] Bỏ qua voice_query của gói audio phiên cũ.")
             return False
+        # P0-2 + P1-6 + P1-7: Anti-self-echo guard ONLY when audio came from a barge-in envelope
+        # (never runs in BARGE_IN_MODE=off half-duplex -> zero regression on Criterion #1).
+        consume_bi = getattr(camera_server, "consume_last_audio_was_barge_in", None)
+        was_barge_in = bool(consume_bi()) if callable(consume_bi) else False
+        check_echo_fn = getattr(camera_server, "check_self_echo", None)
+        if was_barge_in and not is_wake and callable(check_echo_fn):
+            q_text = getattr(query, "text", str(query)) if query is not None else ""
+            echo_res = check_echo_fn(q_text)
+            if isinstance(echo_res, dict) and echo_res.get("action") == "echo_recover":
+                log(f"Self-echo rejected ({echo_res.get('reason')}): '{q_text}'")
+                safe_print(f"[Voice STT] Bỏ qua self-echo: '{q_text}' ({echo_res.get('reason')})")
+                trig_rec = getattr(camera_server, "trigger_echo_recovery", None)
+                if callable(trig_rec) and echo_res.get("recovery_prompt"):
+                    trig_rec(str(echo_res["recovery_prompt"]))
+                return False
         if kwargs and QueryEnvelope is not None and not isinstance(query, QueryEnvelope):
             query = QueryEnvelope(query, **kwargs)
         try:

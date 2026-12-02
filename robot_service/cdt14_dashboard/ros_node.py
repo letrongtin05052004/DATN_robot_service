@@ -980,7 +980,7 @@ class RosBridge:
                 amcl_ok = True
             time.sleep(0.12)
         time.sleep(0.15)
-        esp = dict(self.state.esp or {})
+        esp = dict((self.state.health or {}).get("esp32", {}) or {})
         col = dict(self.state.collision or {})
         warn, msg = build_recovery_diagnostic(
             esp_state=str(esp.get("esp_state", "IDLE")),

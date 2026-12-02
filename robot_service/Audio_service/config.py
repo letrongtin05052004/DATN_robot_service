@@ -11,6 +11,7 @@ MQTT_AUDIO_STATUS_TOPIC = "robot/audio/status"
 MQTT_AUDIO_ACK_TOPIC = "robot/audio/ack"
 MQTT_AUDIO_CONTROL_TOPIC = "robot/audio/control"
 MQTT_AUDIO_CONTROL_STATE_TOPIC = "robot/audio/control/state"
+MQTT_AUDIO_BARGE_IN_TOPIC = os.getenv("MQTT_AUDIO_BARGE_IN_TOPIC", "robot/audio/barge_in")
 ALSA_VOLUME_CONTROL = os.getenv("ADAM_ALSA_VOLUME_CONTROL", "Master")
 MQTT_NAV_MOVING_TOPIC = os.getenv("ADAM_AUDIO_NAV_MOVING_TOPIC", "robot/navigation/moving")
 ACK_CACHE_SIZE = 500
@@ -99,3 +100,14 @@ ALSA_PLAYBACK_TIMEOUT = 120
 FFMPEG_TIMEOUT = 60
 PLAYBACK_RETRY_WAIT_TIMEOUT = float(os.getenv("PLAYBACK_RETRY_WAIT_TIMEOUT", "1.8"))
 MAX_IN_PLACE_RETRIES = int(os.getenv("MAX_IN_PLACE_RETRIES", "2"))
+
+# Full-duplex Voice Barge-in (ChatGPT Voice Mode) — default 'off' until Pi 5 AEC3 is calibrated.
+BARGE_IN_MODE = os.getenv("ADAM_BARGE_IN_MODE", "off").strip().lower()  # off | free_vad | keyword
+AEC_OUTPUT_DEVICE = os.getenv("ADAM_AEC_OUTPUT_DEVICE", "").strip()
+AEC_INPUT_DEVICE = os.getenv("ADAM_AEC_INPUT_DEVICE", "").strip()
+BARGE_IN_PRE_ROLL_MS = int(os.getenv("ADAM_BARGE_IN_PRE_ROLL_MS", "640"))
+BARGE_IN_TRIGGER_CHUNKS = int(os.getenv("ADAM_BARGE_IN_TRIGGER_CHUNKS", "4"))
+BARGE_IN_BLANKING_S = float(os.getenv("ADAM_BARGE_IN_BLANKING_S", "0.15"))
+BARGE_IN_CONFIRM_WINDOW_S = float(os.getenv("ADAM_BARGE_IN_CONFIRM_WINDOW_S", "0.45"))
+BARGE_IN_CONFIRM_SPEECH_CHUNKS = int(os.getenv("ADAM_BARGE_IN_CONFIRM_SPEECH_CHUNKS", "5"))
+BARGE_IN_RESUME_SILENCE_CHUNKS = int(os.getenv("ADAM_BARGE_IN_RESUME_SILENCE_CHUNKS", "8"))

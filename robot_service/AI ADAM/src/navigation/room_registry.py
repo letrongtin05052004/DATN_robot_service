@@ -15,7 +15,7 @@ from typing import Optional, Sequence
 import yaml
 
 
-_ROOM_CODE_IN_NAME_RE = re.compile(r"\((X\d{2}\.\d{2}[A-Z]?)\)", re.IGNORECASE)
+_ROOM_CODE_IN_NAME_RE = re.compile(r"\b(X\d{2}\.\d{2}[A-Z]?)\b", re.IGNORECASE)
 _SPOKEN_ROOM_CODE_PATTERNS = (
     # e.g. "x03.01a", "x 03 01 a", "x3.1a", "x 3 cham 08", "x02.02", "x0308", "ich 3:08", "it 3:08"
     re.compile(
@@ -162,18 +162,18 @@ class RoomRegistry:
 
     @classmethod
     def from_defaults(cls, sqlite_path: Optional[str | Path] = None) -> "RoomRegistry":
+        import os
         from src import config
 
         db_path = Path(sqlite_path) if sqlite_path else Path(config.get_sqlite_db_path())
-        repo_root = Path(__file__).resolve().parents[3]
-        yaml_path = (
-            repo_root
-            / "ROS2"
-            / "src"
-            / "adam_bringup"
-            / "config"
-            / "iuh_x03_waypoints.yaml"
-        )
+        env_yaml = os.getenv("ADAM_WAYPOINTS_YAML", "").strip()
+        if env_yaml and Path(env_yaml).is_file():
+            yaml_path = Path(env_yaml)
+        else:
+            repo_root = Path(__file__).resolve().parents[3]
+            cfg_dir = repo_root / "ROS2" / "src" / "adam_bringup" / "config"
+            real_yaml = cfg_dir / "floor_x3_waypoints.yaml"
+            yaml_path = real_yaml if real_yaml.is_file() else (cfg_dir / "iuh_x03_waypoints.yaml")
         return cls(sqlite_path=db_path, waypoints_yaml_path=yaml_path)
 
     def _load_and_verify(self) -> None:
@@ -194,7 +194,7 @@ class RoomRegistry:
             if not isinstance(wp_val, dict):
                 continue
             wp_name = str(wp_val.get("name") or "")
-            m = _ROOM_CODE_IN_NAME_RE.search(wp_name)
+            m = _ROOM_CODE_IN_NAME_RE.search(wp_name) or _ROOM_CODE_IN_NAME_RE.search(str(wp_key))
             if m:
                 code_to_wp[m.group(1).upper()] = (str(wp_key), wp_val)
 

@@ -201,14 +201,14 @@ def load_waypoint_registry(yaml_path: str | Path) -> tuple[str, str, dict[str, d
         raise ValueError(f"Missing map_id or waypoints in {path}")
 
     cleaned: dict[str, dict[str, Any]] = {}
-    room_code_pat = re.compile(r"\(X\d{2}\.\d{2}[A-Z]?\)", re.IGNORECASE)
+    room_code_pat = re.compile(r"\bX\d{2}\.\d{2}[A-Z]?\b", re.IGNORECASE)
     for key, val in raw_wps.items():
         if not isinstance(val, dict):
             continue
         key_str = str(key)
         wp_name = str(val.get("name") or "")
         # Strict allowlist: only 'home' + verified Floor-3 room waypoints (exclude utility points like balcony)
-        if key_str != "home" and not room_code_pat.search(wp_name):
+        if key_str != "home" and not (room_code_pat.search(key_str) or room_code_pat.search(wp_name)):
             continue
         pose = val.get("pose")
         if (

@@ -405,8 +405,10 @@ class I2SMicrophoneRecorder:
         self.last_phrase_metrics = None
         
     def _find_input_device_index(self):
-        """Find the PyAudio index for the configured ALSA capture device."""
-        target_name = getattr(config, 'ALSA_INPUT_DEVICE', 'boosted_mic').lower()
+        """Find the PyAudio index for the configured ALSA/PipeWire AEC capture device."""
+        barge_mode = str(getattr(config, 'BARGE_IN_MODE', 'off') or 'off').strip().lower()
+        aec_in = str(getattr(config, 'AEC_INPUT_DEVICE', '') or '').strip()
+        target_name = aec_in.lower() if (barge_mode in ('free_vad', 'keyword') and aec_in) else getattr(config, 'ALSA_INPUT_DEVICE', 'boosted_mic').lower()
         try:
             info = self.p.get_host_api_info_by_index(0)
             numdevices = info.get('deviceCount', 0)
@@ -969,6 +971,58 @@ class I2SMicrophoneRecorder:
         pcm = bytes(self._noise_profile_pending)
         self._noise_profile_pending = bytearray()
         self._write_noise_profile(pcm)
+
+    def read_chunk(self) -> bytes:
+        """Read one raw PCM chunk from the open PyAudio capture stream (for full-duplex barge-in)."""
+        if self.stream is None:
+            if not self.open_stream():
+                return b""
+        if self.stream is None:
+            return b""
+        try:
+            data = self.stream.read(self.chunk_size, exception_on_overflow=False)
+            return bytes(data) if data else b""
+        except Exception:
+            return b""
+
+    def compute_rms(self, pcm_bytes: bytes) -> float:
+        """Compute S16_LE PCM root-mean-square amplitude."""
+        if not pcm_bytes or len(pcm_bytes) < 2:
+            return 0.0
+        samples = np.frombuffer(pcm_bytes[: (len(pcm_bytes) // 2) * 2], dtype=np.int16).astype(np.float32)
+        if samples.size == 0:
+            return 0.0
+        return float(np.sqrt(np.mean(samples * samples)))
+
+    def capture_utterance_tail(self, stop_checker=None) -> bytes:
+        """Continue capturing post-barge-in speech on the same mic stream until VAD silence.
+
+        Ensures pre-roll + confirm + utterance tail are packaged into ONE complete WAV.
+        """
+        if self.stream is None:
+            return b""
+        chunk_dur = float(self.chunk_size) / float(self.target_sample_rate or 16000)
+        max_silence_chunks = max(1, int(round(float(self.silence_duration) / chunk_dur)))
+        max_total_chunks = max(
+            max_silence_chunks + 1,
+            int(round(float(getattr(config, "MAX_SPEECH_DURATION", 30.0)) / chunk_dur)),
+        )
+        tail_chunks: list[bytes] = []
+        silence_streak = 0
+        for _ in range(max_total_chunks):
+            if callable(stop_checker) and not stop_checker():
+                break
+            chunk = self.read_chunk()
+            if not chunk:
+                break
+            tail_chunks.append(chunk)
+            if self.compute_rms(chunk) >= float(self.silence_threshold):
+                silence_streak = 0
+            else:
+                silence_streak += 1
+                if silence_streak >= max_silence_chunks:
+                    break
+        return b"".join(tail_chunks)
 
     def record_phrase(self, stop_checker=None):
         """
