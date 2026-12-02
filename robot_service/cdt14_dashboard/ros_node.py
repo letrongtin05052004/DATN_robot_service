@@ -512,6 +512,10 @@ class RosBridge:
         )
         cam_url = os.environ.get("CDT14_PI_CAMERA_URL", "").strip()
         cam_token = os.environ.get("CDT14_INTERNAL_TOKEN", "").strip()
+        if not cam_token:
+            tok_path = Path("/home/tinle/DATN/robot_service/cdt14_dashboard/var/.internal_token")
+            if tok_path.exists():
+                cam_token = tok_path.read_text(encoding="utf-8").strip()
         vpr_db = VisualPlaceDB.load(vpr_db_path) if vpr_db_path else VisualPlaceDB()
         use_vpr = len(vpr_db) > 0 and bool(cam_url)
 
@@ -627,12 +631,20 @@ class RosBridge:
         safe_ok, safe_reason = evaluate_global_match_safety(
             match,
             current_pose=cur_pose_tuple,
-            amcl_localized=self.is_amcl_localized(max_cov_var=0.05),
+            amcl_localized=(False if method == "vpr_lidar_360" else self.is_amcl_localized(max_cov_var=0.05)),
             force=force,
-            min_margin=0.03 if method == "vpr_lidar_360" else 0.05,
+            min_pts=36 if method == "vpr_lidar_360" else 72,
+            min_margin=0.02 if method == "vpr_lidar_360" else 0.05,
             allow_longitudinal_corridor=(method == "vpr_lidar_360"),
         )
         if not safe_ok:
+            self._log(
+                "ROS2",
+                "WARN",
+                f"global_localize rejected ({method}): {safe_reason} "
+                f"score={match.get('score')} margin={match.get('margin')} "
+                f"pts={match.get('num_pts')} vis={len(vis_candidates)}",
+            )
             return {
                 "ok": False,
                 "localized": False,
@@ -670,10 +682,9 @@ class RosBridge:
                 while (time.monotonic() - v_t0) < 14.0:
                     if stop_check is not None and stop_check():
                         break
-                    snap = self.state.snapshot()
-                    if str((snap.get("collision") or {}).get("state", "OK")).upper() == "STOP":
+                    if str((self.state.collision or {}).get("state", "OK")).upper() == "STOP":
                         break
-                    if float((snap.get("scan") or {}).get("min_front_m", 9.9) or 9.9) < 0.55:
+                    if float((self.state.scan or {}).get("min_front_m", 9.9) or 9.9) < 0.55:
                         break
                     self.publish_twist(0.18, 0.0)
                     time.sleep(0.10)
@@ -969,9 +980,8 @@ class RosBridge:
                 amcl_ok = True
             time.sleep(0.12)
         time.sleep(0.15)
-        snap = self.state.snapshot()
-        esp = snap.get("esp") or {}
-        col = snap.get("collision") or {}
+        esp = dict(self.state.esp or {})
+        col = dict(self.state.collision or {})
         warn, msg = build_recovery_diagnostic(
             esp_state=str(esp.get("esp_state", "IDLE")),
             esp_fault=int(esp.get("esp_fault", 0) or 0),
@@ -1002,6 +1012,8 @@ class RosBridge:
         if self.read_only or self._nav_cli is None or self._node is None:
             return "UNAVAILABLE"
         try:
+            # Wipe any stale ghost obstacles from previous trips before planning new path
+            self.clear_costmaps_sync()
             from action_msgs.msg import GoalStatus
             from nav2_msgs.action import NavigateToPose
 

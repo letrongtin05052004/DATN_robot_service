@@ -82,12 +82,11 @@ class DINOv2Embedder:
         x = torch.from_numpy(self.preprocess(img)).unsqueeze(0).to(self._device)
         with torch.no_grad():
             feats = self._model.forward_features(x)
-            # Patch tokens (B, N, D) -> GeM pooling for viewpoint/illumination robustness
-            tokens = feats["x_norm_patchtokens"]  # (1, N, 384)
-            p = self._gem_p
-            clamped = tokens.clamp(min=1e-6)
-            gem = clamped.pow(p).mean(dim=1).pow(1.0 / p)  # (1, 384)
-            vec = gem[0].detach().cpu().numpy().astype(np.float32)
+            # Use signed CLS token + mean patch token (zero-mean LayerNorm features);
+            # clamping to >=0 would collapse all images into the positive orthant (sim ~0.93).
+            cls_tok = feats["x_norm_clstoken"][0]  # (384,)
+            patch_mean = feats["x_norm_patchtokens"][0].mean(dim=0)  # (384,)
+            vec = (0.5 * cls_tok + 0.5 * patch_mean).detach().cpu().numpy().astype(np.float32)
         norm = float(np.linalg.norm(vec))
         return (vec / norm).astype(np.float32) if norm > 1e-9 else vec
 
@@ -221,10 +220,12 @@ class VisualPlaceDB:
             scores += np.where(valid, best_v, 0.0)
             matched_views += valid.astype(np.int32)
 
-        # Average over matched views (small penalty if fewer than all views matched)
+        # Score by mean cosine similarity across matched views (require >=2 matched views when
+        # >=2 query views are given) WITHOUT giving an unfair bonus to turnaround corners that
+        # happened to record 4 headings while mid-corridor points only recorded 2 headings (+-90 deg).
+        min_req = min(2, len(q_dyaws))
         denom = np.maximum(matched_views, 1).astype(np.float32)
-        coverage_weight = 0.7 + 0.3 * (matched_views.astype(np.float32) / float(len(q_dyaws)))
-        final_scores = (scores / denom) * coverage_weight
+        final_scores = np.where(matched_views >= min_req, scores / denom, -1.0)
 
         order = np.argsort(final_scores)[::-1]
         results: list[dict[str, Any]] = []

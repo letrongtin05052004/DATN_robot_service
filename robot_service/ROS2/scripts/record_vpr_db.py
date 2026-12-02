@@ -51,7 +51,35 @@ def main() -> int:
     ap.add_argument("--step-m", type=float, default=1.0, help="Min translation (m) between recorded frames")
     ap.add_argument("--step-deg", type=float, default=45.0, help="Min rotation (deg) between recorded frames")
     ap.add_argument("--max-cov", type=float, default=0.10, help="Max AMCL variance (m^2) allowed to record")
+    ap.add_argument(
+        "--map-yaml",
+        default="/home/tinle/DATN/robot_service/ROS2/maps/floor_x3_map.yaml",
+        help="Map YAML used to reject off-map/corrupted AMCL poses",
+    )
     args = ap.parse_args()
+
+    # Load map free-space mask so off-map poses (e.g. x=15.8, y=16.8) can NEVER pollute VPR DB
+    import numpy as np
+    import yaml
+    from PIL import Image
+
+    map_meta = yaml.safe_load(Path(args.map_yaml).read_text(encoding="utf-8"))
+    map_img = np.array(Image.open(Path(args.map_yaml).parent / map_meta["image"]))
+    map_res = float(map_meta["resolution"])
+    map_ox, map_oy = float(map_meta["origin"][0]), float(map_meta["origin"][1])
+    map_h, map_w = map_img.shape
+
+    def _pose_in_free_space(px: float, py: float) -> bool:
+        c = int(round((px - map_ox) / map_res))
+        r = map_h - 1 - int(round((py - map_oy) / map_res))
+        return (0 <= c < map_w) and (0 <= r < map_h) and bool(map_img[r, c] > 200)
+
+    token = args.token.strip()
+    if not token:
+        tok_file = Path("/home/tinle/DATN/robot_service/cdt14_dashboard/var/.internal_token")
+        if tok_file.exists():
+            token = tok_file.read_text(encoding="utf-8").strip()
+    args.token = token
 
     import rclpy
     from geometry_msgs.msg import PoseWithCovarianceStamped
@@ -79,6 +107,8 @@ def main() -> int:
         q = msg.pose.pose.orientation
         x = float(p.x)
         y = float(p.y)
+        if not _pose_in_free_space(x, y):
+            return
         yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
         if last_recorded is not None:
             dist = math.hypot(x - last_recorded[0], y - last_recorded[1])
