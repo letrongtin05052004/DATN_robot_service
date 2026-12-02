@@ -64,8 +64,7 @@ def _resolve_default_waypoints_yaml() -> Path:
     env_override = os.getenv("ADAM_WAYPOINTS_YAML", "").strip()
     if env_override and Path(env_override).is_file():
         return Path(env_override)
-    is_real = os.getenv("ADAM_USE_SIM_TIME", "1").strip().lower() in {"0", "false", "no", "off"}
-    fname = "floor_x3_waypoints.yaml" if is_real else "iuh_x03_waypoints.yaml"
+    fname = "floor_x3_waypoints.yaml"
     try:
         from ament_index_python.packages import get_package_share_directory
 
@@ -114,16 +113,10 @@ class AdamNavBridgeRuntime:
         self.mqtt = _ensure_paho_mqtt()
 
         raw_argv = list(sys.argv if argv is None else argv)
-        default_sim_env = os.getenv("ADAM_USE_SIM_TIME", "1").strip().lower() not in {
-            "0",
-            "false",
-            "no",
-            "off",
-        }
         overrides = (
             []
             if _cli_overrides_use_sim_time(raw_argv)
-            else [Parameter("use_sim_time", value=default_sim_env)]
+            else [Parameter("use_sim_time", value=False)]
         )
         self.node = rclpy.create_node(
             "adam_nav_bridge",
@@ -160,12 +153,11 @@ class AdamNavBridgeRuntime:
         self._stop_event = threading.Event()
         self._goal_queue: queue.Queue[ActiveGoalRecord] = queue.Queue()
 
-        is_real_robot = not bool(self.node.get_parameter("use_sim_time").value)
         self.use_trained_waypoint_yaw = bool(
-            self.node.declare_parameter("use_trained_waypoint_yaw", is_real_robot).value
+            self.node.declare_parameter("use_trained_waypoint_yaw", True).value
         )
         self.enable_pi5_final_pose = bool(
-            self.node.declare_parameter("enable_pi5_final_pose", is_real_robot).value
+            self.node.declare_parameter("enable_pi5_final_pose", True).value
         )
         self._final_ev = threading.Event()
         self._last_final_status: Optional[dict] = None
