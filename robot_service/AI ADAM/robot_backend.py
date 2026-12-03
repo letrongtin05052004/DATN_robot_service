@@ -293,6 +293,19 @@ class RobotBackendService:
         # 2. Khởi tạo Camera Server & MQTT Bridge
         self.camera_server = camera_server
         self.gaze_bridge = GazeBridge(self.ws_server, send_hz=15.0)
+        from src.navigation.face_orient_policy import FaceOrientPolicy
+        self.face_orient_policy = FaceOrientPolicy.from_env()
+        self._face_orient_lock = threading.Lock()
+        self._face_orient_last_motor_busy: bool = False
+        self._face_orient_last_vision_rx_mono: Optional[float] = None
+        self._face_orient_last_vision_payload: dict = {}
+        self._face_orient_stop_event = threading.Event()
+        if self.face_orient_policy.enabled:
+            threading.Thread(
+                target=self._face_orient_tick_loop,
+                name="face-orient-tick",
+                daemon=True,
+            ).start()
 
         # Mouth sync theo playback thật
         self._mouth_lock = threading.Lock()
@@ -662,6 +675,87 @@ class RobotBackendService:
         """Trả về tập hợp các emotion đã thực sự phát trong runtime."""
         return self.emotion_policy.get_runtime_coverage()
 
+    def _face_orient_tick_loop(self) -> None:
+        """10Hz background tick for FaceOrientPolicy (watchdog, cancel-pending expiry, return-home)."""
+        last_err_log = 0.0
+        while not self._face_orient_stop_event.wait(0.10):
+            try:
+                session_mgr = self.assistant.session_manager
+                presence_info = session_mgr.get_owner_presence_info()
+                self._step_face_orient(
+                    payload=None,
+                    presence_info=presence_info,
+                    session_active=session_mgr.has_active_session(),
+                )
+            except Exception as exc:
+                now_m = time.monotonic()
+                if (now_m - last_err_log) >= 10.0:
+                    last_err_log = now_m
+                    print(f"[FaceOrient] Tick error: {exc}")
+
+    def _step_face_orient(self, payload: Optional[dict], presence_info: dict, session_active: bool) -> None:
+        """Advance conversation-scoped FaceOrientPolicy (no-op when ADAM_FACE_ORIENT_ENABLED=false)."""
+        policy = getattr(self, "face_orient_policy", None)
+        if policy is None or not policy.enabled:
+            return
+        nav_coord = getattr(self, "nav_coordinator", None)
+        mqtt_client = getattr(nav_coord, "mqtt_client", None) if nav_coord is not None else None
+        now_mono = time.monotonic()
+        now_ms = int(time.time() * 1000)
+
+        with self._face_orient_lock:
+            if payload is not None:
+                self._face_orient_last_vision_rx_mono = now_mono
+                self._face_orient_last_vision_payload = dict(payload)
+            eff_payload = self._face_orient_last_vision_payload
+            frame_rx_mono = self._face_orient_last_vision_rx_mono
+
+            if mqtt_client is not None and hasattr(mqtt_client, "drain_face_turn_statuses"):
+                for st in mqtt_client.drain_face_turn_statuses():
+                    policy.on_turn_status(st, now_mono)
+
+            nav_busy = bool(nav_coord.is_navigation_busy()) if nav_coord is not None else False
+            tts_speaking = bool(self.camera_server.STATE.get("speaking", False))
+            if hasattr(self.camera_server, "get_vad_state"):
+                vad_active, last_vad_mono = self.camera_server.get_vad_state(now_mono=now_mono)
+            else:
+                vad_active = bool(self.camera_server.STATE.get("vad_active", False))
+                last_vad_mono = float(self.camera_server.STATE.get("last_vad_mono", 0.0) or 0.0)
+
+            action = policy.step_vision(
+                now_mono=now_mono,
+                now_ms=now_ms,
+                frame_rx_mono=frame_rx_mono,
+                face_detected=bool(eff_payload.get("face_detected", False)),
+                face_x=float(eff_payload.get("face_x", 0.0) or 0.0),
+                session_active=bool(session_active),
+                session_id=presence_info.get("session_id"),
+                owner_present=bool(presence_info.get("session_face_present", False)),
+                nav_busy=nav_busy,
+                tts_speaking=tts_speaking,
+                vad_active=vad_active,
+                last_vad_mono=last_vad_mono,
+            )
+
+            self.gaze_bridge.set_center_hold(policy.gaze_center_hold)
+            if hasattr(self.camera_server, "set_motor_busy"):
+                self.camera_server.set_motor_busy(policy.motor_busy, tail_s=0.30, now_mono=now_mono)
+            if policy.motor_busy != self._face_orient_last_motor_busy:
+                self._face_orient_last_motor_busy = policy.motor_busy
+                if mqtt_client is not None and hasattr(mqtt_client, "publish_motor_busy"):
+                    mqtt_client.publish_motor_busy(busy=policy.motor_busy, tail_s=0.30, ts_ms=now_ms)
+
+            if action is not None and mqtt_client is not None:
+                if action.kind == "TURN":
+                    mqtt_client.publish_face_turn(
+                        req_id=action.req_id,
+                        delta_yaw_rad=action.delta_yaw_rad,
+                        ts_ms=action.ts_ms,
+                        reason=action.reason,
+                    )
+                elif action.kind == "CANCEL":
+                    mqtt_client.publish_face_turn_cancel(reason=action.reason, ts_ms=action.ts_ms)
+
     def _on_vision_update(self, payload: dict):
         """Lắng nghe sự kiện thị giác từ Camera Pi 5 để cập nhật owner presence và phản hồi gesture runtime."""
         # 1. Derive owner presence và cập nhật SessionManager
@@ -686,6 +780,7 @@ class RobotBackendService:
         # 3. Gắn session_face_present và session_id vào payload trước khi forward sang GazeBridge
         payload["session_face_present"] = presence_info["session_face_present"]
         payload["session_id"] = presence_info["session_id"]
+        self._step_face_orient(payload, presence_info, session_mgr.has_active_session())
         self.gaze_bridge.handle(payload)
 
         detected = bool(payload.get("face_detected", False))

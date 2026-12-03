@@ -33,6 +33,10 @@ class MqttNavClient:
         status_topic: str = "robot/navigation/status",
         pin_topic: str = "robot/vision/identity/pin",
         pin_status_topic: str = "robot/vision/identity/pin_status",
+        face_turn_topic: str = "robot/navigation/face_turn",
+        face_turn_cancel_topic: str = "robot/navigation/face_turn_cancel",
+        face_turn_status_topic: str = "robot/navigation/face_turn_status",
+        motor_busy_topic: str = "robot/audio/motor_busy",
         publish_override: Optional[Callable[[str, dict[str, Any]], bool]] = None,
     ) -> None:
         self.broker_host = str(broker_host)
@@ -42,10 +46,15 @@ class MqttNavClient:
         self.status_topic = status_topic
         self.pin_topic = pin_topic
         self.pin_status_topic = pin_status_topic
+        self.face_turn_topic = face_turn_topic
+        self.face_turn_cancel_topic = face_turn_cancel_topic
+        self.face_turn_status_topic = face_turn_status_topic
+        self.motor_busy_topic = motor_busy_topic
         self._publish_override = publish_override
 
         self._status_queue: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=256)
         self._pin_status_queue: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=128)
+        self._face_status_queue: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=128)
         self._client: Optional[mqtt.Client] = None
         self._connected = threading.Event()
         self._started = False
@@ -72,6 +81,7 @@ class MqttNavClient:
                 self._connected.set()
                 client_obj.subscribe(self.status_topic, qos=1)
                 client_obj.subscribe(self.pin_status_topic, qos=1)
+                client_obj.subscribe(self.face_turn_status_topic, qos=1)
 
             def _on_disconnect(client_obj, userdata, *args):
                 self._connected.clear()
@@ -89,6 +99,8 @@ class MqttNavClient:
                     self.inject_nav_status(data)
                 elif msg.topic == self.pin_status_topic:
                     self.inject_pin_status(data)
+                elif msg.topic == self.face_turn_status_topic:
+                    self.inject_face_turn_status(data)
 
             client.on_connect = _on_connect
             client.on_disconnect = _on_disconnect
@@ -152,6 +164,56 @@ class MqttNavClient:
                 self._pin_status_queue.put_nowait(dict(payload))
             except queue.Empty:
                 pass
+
+    def inject_face_turn_status(self, payload: dict[str, Any]) -> None:
+        try:
+            self._face_status_queue.put_nowait(dict(payload))
+        except queue.Full:
+            try:
+                self._face_status_queue.get_nowait()
+                self._face_status_queue.put_nowait(dict(payload))
+            except queue.Empty:
+                pass
+
+    def drain_face_turn_statuses(self) -> list[dict[str, Any]]:
+        events: list[dict[str, Any]] = []
+        while True:
+            try:
+                events.append(self._face_status_queue.get_nowait())
+            except queue.Empty:
+                break
+        return events
+
+    def publish_face_turn(
+        self,
+        *,
+        req_id: str,
+        delta_yaw_rad: float,
+        ts_ms: int,
+        reason: str = "face_align",
+    ) -> bool:
+        payload = {
+            "req_id": str(req_id),
+            "delta_yaw_rad": round(float(delta_yaw_rad), 5),
+            "ts_ms": int(ts_ms),
+            "reason": str(reason),
+        }
+        return self._publish_json(self.face_turn_topic, payload)
+
+    def publish_face_turn_cancel(self, *, reason: str = "cancel", ts_ms: Optional[int] = None) -> bool:
+        payload = {
+            "reason": str(reason),
+            "ts_ms": int(time.time() * 1000) if ts_ms is None else int(ts_ms),
+        }
+        return self._publish_json(self.face_turn_cancel_topic, payload)
+
+    def publish_motor_busy(self, *, busy: bool, tail_s: float = 0.30, ts_ms: Optional[int] = None) -> bool:
+        payload = {
+            "busy": bool(busy),
+            "tail_s": round(float(tail_s), 3),
+            "ts_ms": int(time.time() * 1000) if ts_ms is None else int(ts_ms),
+        }
+        return self._publish_json(self.motor_busy_topic, payload)
 
     def drain_nav_statuses(self) -> list[dict[str, Any]]:
         events: list[dict[str, Any]] = []

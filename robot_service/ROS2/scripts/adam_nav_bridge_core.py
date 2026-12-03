@@ -231,6 +231,55 @@ def load_waypoint_registry(yaml_path: str | Path) -> tuple[str, str, dict[str, d
     return map_id, frame_id, cleaned
 
 
+@dataclass
+class FaceTurnDecision:
+    action: str  # ACCEPT | REJECT | CANCEL | IGNORE
+    req_id: str = ""
+    delta_yaw_rad: float = 0.0
+    reason: str = ""
+    status_payload: Optional[dict[str, Any]] = None
+
+
+def match_final_status_for_seq(
+    status_dict: Any,
+    expected_seq: Optional[int],
+) -> tuple[bool, Optional[int]]:
+    """Filter `/adam/final_status` messages by seq so stale or mismatched events cannot complete FINAL.
+
+    Returns `(is_terminal_match, updated_expected_seq)`.
+    - When `ACTIVE` arrives with an integer `seq`, updates `expected_seq` (when unset) and returns `(False, seq)`.
+    - When `DONE` or `FAIL` arrives:
+      - If `seq` is present and `expected_seq` is known, ONLY matches when `int(seq) == expected_seq`.
+      - If `status == "FAIL"` and `seq` is absent (e.g. `tf_unavailable` / `tf_stale` emitted before seq assignment),
+        matches immediately as terminal failure.
+    """
+    if not isinstance(status_dict, dict):
+        return False, expected_seq
+    st = status_dict.get("status")
+    raw_seq = status_dict.get("seq")
+    parsed_seq: Optional[int] = None
+    if raw_seq is not None:
+        try:
+            parsed_seq = int(raw_seq)
+        except (TypeError, ValueError):
+            parsed_seq = None
+
+    if st == "ACTIVE":
+        if parsed_seq is not None:
+            return False, parsed_seq
+        return False, expected_seq
+
+    if st in ("DONE", "FAIL"):
+        if parsed_seq is None:
+            # Pre-seq FAIL (e.g., tf_unavailable / tf_stale)
+            return (st == "FAIL"), expected_seq
+        if expected_seq is None:
+            return False, expected_seq
+        return (parsed_seq == expected_seq), expected_seq
+
+    return False, expected_seq
+
+
 class NavBridgeCore:
     """Thread-safe validator, idempotency cache, and single-goal gate."""
 
@@ -239,6 +288,9 @@ class NavBridgeCore:
         self._lock = threading.RLock()
         self._active_goal: Optional[ActiveGoalRecord] = None
         self._seen_requests: OrderedDict[str, dict[str, Any]] = OrderedDict()
+        self._seen_face_requests: OrderedDict[str, int] = OrderedDict()
+        self.face_turn_max_age_ms: int = 1000
+        self.face_turn_dedup_cache_size: int = 64
 
     @property
     def active_goal(self) -> Optional[ActiveGoalRecord]:
@@ -676,3 +728,145 @@ class NavBridgeCore:
         with self._lock:
             self._remember_request_unlocked(goal.request_id, status)
         return status
+
+    def handle_face_turn_command(
+        self,
+        raw_payload: Any,
+        *,
+        retain: bool = False,
+        final_pose_active: bool = False,
+        now_ms: Optional[int] = None,
+    ) -> FaceTurnDecision:
+        """Validate and arbitrate an MQTT `robot/navigation/face_turn` command.
+
+        Rejects immediately with `nav_active` if Nav2 has an active goal or FINAL pose is running.
+        """
+        if retain:
+            return FaceTurnDecision(action="IGNORE", reason="retained_message")
+        ts_now = int(time.time() * 1000) if now_ms is None else int(now_ms)
+        try:
+            if isinstance(raw_payload, (bytes, bytearray)):
+                data = json.loads(raw_payload.decode("utf-8"))
+            elif isinstance(raw_payload, str):
+                data = json.loads(raw_payload)
+            elif isinstance(raw_payload, dict):
+                data = dict(raw_payload)
+            else:
+                return FaceTurnDecision(action="IGNORE", reason="invalid_payload")
+        except Exception:
+            return FaceTurnDecision(action="IGNORE", reason="invalid_json")
+
+        if not isinstance(data, dict):
+            return FaceTurnDecision(action="IGNORE", reason="invalid_payload")
+
+        req_id = str(data.get("req_id") or data.get("request_id") or "").strip()
+        if not req_id:
+            return FaceTurnDecision(
+                action="REJECT",
+                req_id="",
+                reason="bad_arg",
+                status_payload={
+                    "status": "FAIL",
+                    "req_id": "",
+                    "reason": "bad_arg",
+                    "ts_ms": ts_now,
+                },
+            )
+        try:
+            delta_yaw = float(data["delta_yaw_rad"])
+        except (KeyError, TypeError, ValueError):
+            return FaceTurnDecision(
+                action="REJECT",
+                req_id=req_id,
+                reason="bad_arg",
+                status_payload={
+                    "status": "FAIL",
+                    "req_id": req_id,
+                    "reason": "bad_arg",
+                    "ts_ms": ts_now,
+                },
+            )
+        if not math.isfinite(delta_yaw):
+            return FaceTurnDecision(
+                action="REJECT",
+                req_id=req_id,
+                reason="bad_arg",
+                status_payload={
+                    "status": "FAIL",
+                    "req_id": req_id,
+                    "reason": "bad_arg",
+                    "ts_ms": ts_now,
+                },
+            )
+
+        raw_ts = data.get("ts_ms")
+        try:
+            cmd_ts_ms = int(raw_ts)
+        except (TypeError, ValueError):
+            return FaceTurnDecision(
+                action="REJECT",
+                req_id=req_id,
+                reason="bad_arg",
+                status_payload={
+                    "status": "FAIL",
+                    "req_id": req_id,
+                    "reason": "bad_arg",
+                    "ts_ms": ts_now,
+                },
+            )
+        if (ts_now - cmd_ts_ms) > self.face_turn_max_age_ms:
+            return FaceTurnDecision(
+                action="REJECT",
+                req_id=req_id,
+                delta_yaw_rad=delta_yaw,
+                reason="stale",
+                status_payload={
+                    "status": "FAIL",
+                    "req_id": req_id,
+                    "reason": "stale",
+                    "ts_ms": ts_now,
+                },
+            )
+
+        with self._lock:
+            if req_id in self._seen_face_requests:
+                return FaceTurnDecision(
+                    action="REJECT",
+                    req_id=req_id,
+                    delta_yaw_rad=delta_yaw,
+                    reason="duplicate",
+                    status_payload={
+                        "status": "FAIL",
+                        "req_id": req_id,
+                        "reason": "duplicate",
+                        "ts_ms": ts_now,
+                    },
+                )
+            nav_busy = (self._active_goal is not None) or bool(final_pose_active)
+            if nav_busy:
+                return FaceTurnDecision(
+                    action="REJECT",
+                    req_id=req_id,
+                    delta_yaw_rad=delta_yaw,
+                    reason="nav_active",
+                    status_payload={
+                        "status": "FAIL",
+                        "req_id": req_id,
+                        "reason": "nav_active",
+                        "ts_ms": ts_now,
+                    },
+                )
+            self._seen_face_requests[req_id] = ts_now
+            self._seen_face_requests.move_to_end(req_id)
+            while len(self._seen_face_requests) > self.face_turn_dedup_cache_size:
+                self._seen_face_requests.popitem(last=False)
+        return FaceTurnDecision(
+            action="ACCEPT",
+            req_id=req_id,
+            delta_yaw_rad=delta_yaw,
+        )
+
+    def handle_face_turn_cancel(self, raw_payload: Any, *, retain: bool = False) -> FaceTurnDecision:
+        if retain:
+            return FaceTurnDecision(action="IGNORE", reason="retained_message")
+        return FaceTurnDecision(action="CANCEL")

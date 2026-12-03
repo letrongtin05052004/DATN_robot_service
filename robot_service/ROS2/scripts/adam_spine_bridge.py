@@ -50,6 +50,112 @@ def format_final_cmd_line(seq: int, x_odom: float, y_odom: float, yaw_odom: floa
     return f"FINAL,{int(seq)},{float(x_odom):.6f},{float(y_odom):.6f},{float(yaw_odom):.6f}\n"
 
 
+def format_face_turn_cmd_line(seq: int, delta_yaw_rad: float) -> str:
+    return f"FACE_TURN,{int(seq)},{float(delta_yaw_rad):.6f}\n"
+
+
+def parse_face_status_line(line: str) -> dict[str, Any] | None:
+    """Parse `FACE_DONE,...` or `FACE_FAIL,...` from Pi 5 spine (strictly isolated from FINAL_*)."""
+    parts = line.strip().split(",")
+    if parts[0] == "FACE_DONE" and len(parts) >= 5:
+        try:
+            return {
+                "status": "DONE",
+                "seq": int(parts[1]),
+                "actual_delta_rad": float(parts[2]),
+                "yaw_err_deg": float(parts[3]),
+                "elapsed_s": float(parts[4]),
+                "yaw_src": parts[5] if len(parts) >= 6 else "unknown",
+            }
+        except ValueError:
+            return None
+    if parts[0] == "FACE_FAIL" and len(parts) >= 5:
+        try:
+            return {
+                "status": "FAIL",
+                "seq": int(parts[1]),
+                "reason": parts[2],
+                "actual_delta_rad": float(parts[3]),
+                "yaw_err_deg": float(parts[4]),
+            }
+        except ValueError:
+            return None
+    return None
+
+
+class FaceChannelState:
+    """Pure-Python state machine for `/adam/face_*` channel in AdamSpineBridgeNode."""
+
+    def __init__(self, active_timeout_s: float = 5.0, max_req_map: int = 64) -> None:
+        self.active_timeout_s = float(active_timeout_s)
+        self.max_req_map = int(max_req_map)
+        self.seq: int = 0
+        self.active: bool = False
+        self.start_mono: float = 0.0
+        self.seq_to_req_id: dict[int, str] = {}
+
+    def expire_if_stale(self, now_mono: float) -> bool:
+        if self.active and (float(now_mono) - self.start_mono) >= self.active_timeout_s:
+            self.active = False
+            return True
+        return False
+
+    def prepare_turn(
+        self,
+        *,
+        req_id: str,
+        delta_yaw_rad: float,
+        final_active: bool,
+        now_mono: float,
+    ) -> tuple[bool, int | None, str | None, dict[str, Any]]:
+        if not math.isfinite(delta_yaw_rad):
+            return False, None, None, {"status": "FAIL", "req_id": req_id, "reason": "bad_arg"}
+        if final_active:
+            return False, None, None, {"status": "FAIL", "req_id": req_id, "reason": "nav_active"}
+        self.seq += 1
+        seq = self.seq
+        self.active = True
+        self.start_mono = float(now_mono)
+        if req_id:
+            self.seq_to_req_id[seq] = req_id
+            if len(self.seq_to_req_id) > self.max_req_map:
+                oldest = next(iter(self.seq_to_req_id))
+                self.seq_to_req_id.pop(oldest, None)
+        wire = format_face_turn_cmd_line(seq, delta_yaw_rad)
+        active_payload = {
+            "status": "ACTIVE",
+            "seq": seq,
+            "req_id": req_id,
+            "delta_yaw_rad": round(delta_yaw_rad, 5),
+        }
+        return True, seq, wire, active_payload
+
+    def mark_send_failed(self, seq: int, req_id: str) -> dict[str, Any]:
+        if seq == self.seq:
+            self.active = False
+        self.seq_to_req_id.pop(seq, None)
+        return {"status": "FAIL", "seq": seq, "req_id": req_id, "reason": "tcp_disconnected"}
+
+    def handle_status_line(self, line: str) -> dict[str, Any] | None:
+        parsed = parse_face_status_line(line)
+        if parsed is None:
+            return None
+        seq = parsed.get("seq")
+        if seq == self.seq:
+            self.active = False
+        req_id = self.seq_to_req_id.pop(int(seq), "") if seq is not None else ""
+        if req_id:
+            parsed["req_id"] = req_id
+        return parsed
+
+    def should_suppress_zero_cmd(self, linear_x: float, angular_z: float, now_mono: float) -> bool:
+        self.expire_if_stale(now_mono)
+        return self.active and abs(linear_x) < 1e-4 and abs(angular_z) < 1e-4
+
+    def clear_active(self) -> None:
+        self.active = False
+
+
 def should_suppress_cmd_during_final(
     final_active: bool,
     linear_x: float,
@@ -665,6 +771,7 @@ class AdamSpineBridgeNode:
                 self._final_seq: int = 0
                 self._final_active: bool = False
                 self._final_start_mono: float = 0.0
+                self._face_state = FaceChannelState(active_timeout_s=5.0, max_req_map=64)
                 self._latest_state_meta: dict[str, int] = {
                     "v_bat_mv": -1,
                     "t_seq_drops": 0,
@@ -677,6 +784,7 @@ class AdamSpineBridgeNode:
                 self.joint_pub = self.create_publisher(ros["JointState"], "/joint_states", 20)
                 self.telemetry_pub = self.create_publisher(ros["String"], "/adam/telemetry", 10)
                 self.final_status_pub = self.create_publisher(ros["String"], "/adam/final_status", 10)
+                self.face_status_pub = self.create_publisher(ros["String"], "/adam/face_status", 10)
                 self._last_telem_pub = 0.0
                 self.tf_broadcaster = ros["TransformBroadcaster"](self)
                 self.tf_buffer = ros["Buffer"]()
@@ -686,12 +794,18 @@ class AdamSpineBridgeNode:
                 self.final_goal_sub = self.create_subscription(
                     ros["PoseStamped"], "/adam/final_goal", self._on_final_goal, 10
                 )
+                self.face_turn_sub = self.create_subscription(
+                    ros["String"], "/adam/face_turn", self._on_face_turn, 10
+                )
                 self.estop_srv = self.create_service(ros["Trigger"], "/adam/estop", self._on_estop)
                 self.reset_estop_srv = self.create_service(
                     ros["Trigger"], "/adam/reset_estop", self._on_reset_estop
                 )
                 self.cancel_final_srv = self.create_service(
                     ros["Trigger"], "/adam/cancel_final", self._on_cancel_final
+                )
+                self.cancel_face_srv = self.create_service(
+                    ros["Trigger"], "/adam/cancel_face_turn", self._on_cancel_face_turn
                 )
                 self.cmd_timer = self.create_timer(0.02, self._on_cmd_timer)
 
@@ -723,6 +837,53 @@ class AdamSpineBridgeNode:
                 smsg = self._ros["String"]()
                 smsg.data = json.dumps(payload)
                 self.final_status_pub.publish(smsg)
+
+            def _publish_face_status(self, payload: dict[str, Any]) -> None:
+                smsg = self._ros["String"]()
+                smsg.data = json.dumps(payload)
+                self.face_status_pub.publish(smsg)
+
+            def _on_face_turn(self, msg) -> None:
+                try:
+                    data = json.loads(str(msg.data))
+                except Exception:
+                    return
+                if not isinstance(data, dict):
+                    return
+                req_id = str(data.get("req_id") or "")
+                try:
+                    delta_yaw = float(data["delta_yaw_rad"])
+                except (KeyError, TypeError, ValueError):
+                    self._publish_face_status({"status": "FAIL", "req_id": req_id, "reason": "bad_arg"})
+                    return
+
+                with self._state_lock:
+                    ok, seq, wire, payload = self._face_state.prepare_turn(
+                        req_id=req_id,
+                        delta_yaw_rad=delta_yaw,
+                        final_active=self._final_active,
+                        now_mono=time.monotonic(),
+                    )
+                    if ok:
+                        self.core._last_cmd_time = None
+                # Publish ACTIVE (or REJECT FAIL) BEFORE TCP send to avoid status race
+                self._publish_face_status(payload)
+                if not ok or wire is None or seq is None:
+                    return
+                if not self._send_tcp_line(wire):
+                    with self._state_lock:
+                        fail_payload = self._face_state.mark_send_failed(seq, req_id)
+                    self._publish_face_status(fail_payload)
+
+            def _on_cancel_face_turn(self, request, response):
+                with self._state_lock:
+                    self._face_state.clear_active()
+                ok = self._send_tcp_line("FACE_CANCEL\n")
+                response.success = ok
+                response.message = (
+                    "Sent FACE_CANCEL to adam_spine" if ok else "adam_spine TCP disconnected"
+                )
+                return response
 
             def _on_final_goal(self, msg) -> None:
                 p = msg.pose.position
@@ -762,14 +923,11 @@ class AdamSpineBridgeNode:
                     self._final_seq += 1
                     seq = self._final_seq
                     self._final_active = True
+                    self._face_state.clear_active()
                     self._final_start_mono = time.monotonic()
                     self.core._last_cmd_time = None
                 wire = format_final_cmd_line(seq, x_odom, y_odom, yaw_odom)
-                if not self._send_tcp_line(wire):
-                    with self._state_lock:
-                        self._final_active = False
-                    self._publish_final_status({"status": "FAIL", "seq": seq, "reason": "tcp_disconnected"})
-                    return
+                # Publish ACTIVE before TCP send so seq-filtered listeners always see ACTIVE before DONE/FAIL
                 self._publish_final_status(
                     {
                         "status": "ACTIVE",
@@ -779,6 +937,11 @@ class AdamSpineBridgeNode:
                         "yaw_odom": round(yaw_odom, 4),
                     }
                 )
+                if not self._send_tcp_line(wire):
+                    with self._state_lock:
+                        self._final_active = False
+                    self._publish_final_status({"status": "FAIL", "seq": seq, "reason": "tcp_disconnected"})
+                    return
 
             def _on_cancel_final(self, request, response):
                 with self._state_lock:
@@ -803,15 +966,20 @@ class AdamSpineBridgeNode:
                         max_v=self.final_cmd_suppress_max_v,
                     ):
                         return
+                    if self._face_state.should_suppress_zero_cmd(msg.linear.x, msg.angular.z, now_mono):
+                        return
                     self._final_active = False
+                    self._face_state.clear_active()
                     wire = self.core.update_cmd_vel(msg.linear.x, msg.angular.z, now_mono)
                 self._send_tcp_line(wire)
 
             def _on_cmd_timer(self) -> None:
+                now_mono = time.monotonic()
                 with self._state_lock:
-                    if self._final_active:
+                    self._face_state.expire_if_stale(now_mono)
+                    if self._final_active or self._face_state.active:
                         return
-                    wire = self.core.get_fresh_cmd_line(time.monotonic())
+                    wire = self.core.get_fresh_cmd_line(now_mono)
                 if wire is not None:
                     self._send_tcp_line(wire)
 
@@ -842,6 +1010,7 @@ class AdamSpineBridgeNode:
                         with self._state_lock:
                             self.core.on_reconnect()
                             self._final_active = False
+                            self._face_state.clear_active()
                         with self._sock_lock:
                             self.sock = sock
                         self.get_logger().info(
@@ -876,6 +1045,8 @@ class AdamSpineBridgeNode:
                                     self._publish_scan(line)
                                 elif line.startswith("FINAL_DONE,") or line.startswith("FINAL_FAIL,"):
                                     self._handle_final_status(line)
+                                elif line.startswith("FACE_DONE,") or line.startswith("FACE_FAIL,"):
+                                    self._handle_face_status(line)
                     except Exception as e:
                         if self.running:
                             self.get_logger().warn(f"Bridge connection dropped: {e}. Retrying in 2s...")
@@ -1034,6 +1205,13 @@ class AdamSpineBridgeNode:
                     if parsed["seq"] == self._final_seq:
                         self._final_active = False
                 self._publish_final_status(parsed)
+
+            def _handle_face_status(self, line: str) -> None:
+                with self._state_lock:
+                    parsed = self._face_state.handle_status_line(line)
+                if parsed is None:
+                    return
+                self._publish_face_status(parsed)
 
             def _publish_scan2(self, line: str) -> None:
                 lx = self.lidar_x if self.box_in_base_frame else 0.0

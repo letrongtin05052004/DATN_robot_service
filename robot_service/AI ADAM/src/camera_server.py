@@ -338,6 +338,64 @@ _TURN_LOCK = threading.Lock()
 _ACTIVE_TURN_GEN = 0
 _ACTIVE_TURN_ID = ""
 _BARGE_IN_CALLBACK = None
+_MOTOR_BUSY = False
+_MOTOR_BUSY_UNTIL_MONO = 0.0
+_MOTOR_BUSY_LOCK = threading.Lock()
+
+
+def set_motor_busy(busy: bool, tail_s: float = 0.30, now_mono: float | None = None) -> None:
+    """Mark motor rotation active; keeps motor_busy true for `tail_s` (default 300ms) after stop."""
+    global _MOTOR_BUSY, _MOTOR_BUSY_UNTIL_MONO
+    t_now = time.monotonic() if now_mono is None else float(now_mono)
+    with _MOTOR_BUSY_LOCK:
+        if busy:
+            _MOTOR_BUSY = True
+        else:
+            if _MOTOR_BUSY:
+                _MOTOR_BUSY_UNTIL_MONO = max(_MOTOR_BUSY_UNTIL_MONO, t_now + max(0.0, float(tail_s)))
+            _MOTOR_BUSY = False
+
+
+def is_motor_busy(now_mono: float | None = None) -> bool:
+    """True while wheels are rotating for face-orient or within the post-stop acoustic tail."""
+    t_now = time.monotonic() if now_mono is None else float(now_mono)
+    with _MOTOR_BUSY_LOCK:
+        return bool(_MOTOR_BUSY or (t_now < _MOTOR_BUSY_UNTIL_MONO))
+
+
+def handle_vad_mqtt_payload(raw_payload, now_mono: float | None = None) -> bool:
+    """Update STATE['vad_active'] and STATE['last_vad_mono'] from `robot/audio/vad` MQTT message."""
+    t_now = time.monotonic() if now_mono is None else float(now_mono)
+    try:
+        if isinstance(raw_payload, (bytes, bytearray)):
+            data = json.loads(raw_payload.decode("utf-8"))
+        elif isinstance(raw_payload, str):
+            data = json.loads(raw_payload)
+        elif isinstance(raw_payload, dict):
+            data = raw_payload
+        else:
+            return False
+    except Exception:
+        return False
+    if not isinstance(data, dict) or "active" not in data:
+        return False
+    active = bool(data.get("active", False))
+    with STATE_LOCK:
+        STATE["vad_active"] = active
+        STATE["last_vad_mono"] = t_now
+    return True
+
+
+def get_vad_state(now_mono: float | None = None, max_active_s: float = 8.0) -> tuple[bool, float]:
+    """Read `(vad_active, last_vad_mono)`, auto-expiring stuck `vad_active=True` after `max_active_s`."""
+    t_now = time.monotonic() if now_mono is None else float(now_mono)
+    with STATE_LOCK:
+        active = bool(STATE.get("vad_active", False))
+        last_mono = float(STATE.get("last_vad_mono", 0.0) or 0.0)
+        if active and (t_now - last_mono) >= float(max_active_s):
+            STATE["vad_active"] = False
+            active = False
+        return active, last_mono
 _ECHO_GUARD = None
 _ECHO_RECOVERY_CALLBACK = None
 _SEGMENT_TEXTS: dict[str, tuple[str, str]] = {}
@@ -466,6 +524,8 @@ def invalidate_turn_generation(turn_id: str = "") -> bool:
 
 def handle_barge_in_signal(source: str = "voice_barge_in", turn_id: str = "") -> bool:
     """Invoke registered barge-in callback (or invalidate turn generation directly if unset)."""
+    if source == "voice_barge_in" and is_motor_busy():
+        return False
     cb = _BARGE_IN_CALLBACK
     if callable(cb):
         try:
@@ -1147,8 +1207,10 @@ def run_camera():
             client.subscribe(ack_topic, qos=1)
             barge_in_topic = getattr(config, 'MQTT_AUDIO_BARGE_IN_TOPIC', 'robot/audio/barge_in')
             client.subscribe(barge_in_topic, qos=1)
+            vad_topic = getattr(config, 'MQTT_AUDIO_VAD_TOPIC', 'robot/audio/vad')
+            client.subscribe(vad_topic, qos=0)
             client.subscribe("robot/session/reset", qos=1)
-            print(f"[Avatar MQTT] Subscribed to topics: {config.MQTT_TOPIC}, {audio_in_topic} (QoS1), {ack_topic}, {barge_in_topic}, robot/session/reset")
+            print(f"[Avatar MQTT] Subscribed to topics: {config.MQTT_TOPIC}, {audio_in_topic} (QoS1), {ack_topic}, {barge_in_topic}, {vad_topic}, robot/session/reset")
             with STATE_LOCK:
                 STATE["error"] = ""
                 is_speaking = STATE.get("speaking", False)
@@ -1235,6 +1297,13 @@ def run_camera():
                         )
                 except Exception as parse_err:
                     safe_print(f"[Avatar MQTT] Error parsing ACK message: {parse_err}")
+                return
+
+            vad_topic = getattr(config, 'MQTT_AUDIO_VAD_TOPIC', 'robot/audio/vad')
+            if msg.topic == vad_topic:
+                if getattr(msg, "retain", False) is True:
+                    return
+                handle_vad_mqtt_payload(msg.payload)
                 return
 
             barge_in_topic = getattr(config, 'MQTT_AUDIO_BARGE_IN_TOPIC', 'robot/audio/barge_in')

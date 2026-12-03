@@ -16,6 +16,11 @@ class GazeBridge:
         self._last_gesture_seq = -1
         self._last_gesture_session_id = None
         self.last_session_face_present: Optional[bool] = None
+        self._center_hold: bool = False
+
+    def set_center_hold(self, active: bool) -> None:
+        """Hold tablet gaze horizontally centered while robot body rotates to prevent double compensation."""
+        self._center_hold = bool(active)
 
     def handle(self, payload: dict) -> bool:
         detected = bool(payload.get("face_detected", False))
@@ -53,7 +58,7 @@ class GazeBridge:
 
         raw_x = float(payload.get("face_x", 0.0))
         raw_y = float(payload.get("face_y", 0.0))
-        out_x = max(-1.0, min(1.0, -raw_x))
+        out_x = 0.0 if self._center_hold else max(-1.0, min(1.0, -raw_x))
         out_y = max(-1.0, min(1.0, raw_y))
         user_emotion = payload.get("user_emotion")
 

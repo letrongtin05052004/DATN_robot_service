@@ -363,3 +363,33 @@ def test_publish_barge_in_and_envelope_audio_input_qos1():
     parsed = json.loads(in_pubs[0][0].decode("utf-8"))
     assert parsed["turn_id"] == "turn_99"
     assert base64.b64decode(parsed["wav_b64"]) == wav
+
+
+def test_motor_busy_boosts_nav_vad_discards_phrase_suppresses_vad_and_works_without_sm():
+    client = FakeMqttClient()
+    old_sm = audio_main._barge_in_sm
+    try:
+        # 1) Works even when _barge_in_sm is None (barge-in OFF / half-duplex mode)
+        audio_main._barge_in_sm = None
+        assert audio_main.handle_motor_busy_payload({"busy": True, "tail_s": 0.30}, now_mono=100.0) is True
+        assert audio_main.is_motor_busy_active(now_mono=100.5) is True
+        # 2) OR'd into _is_nav_moving_active so VAD threshold automatically boosts to NAV profile
+        assert audio_main._is_nav_moving_active(now_mono=100.5) is True
+        # 3) Suppresses vad active=True publish while motor_busy
+        assert audio_main.publish_vad_state(client, True, now_mono=100.5) is False
+        assert not [p for t, p, _q, _r in client.published if t == config.MQTT_AUDIO_VAD_TOPIC]
+        # 4) Phrase started during motor_busy is discarded
+        assert audio_main.should_discard_motor_busy_phrase(True, now_mono=102.0) is True
+        # 5) Auto-expires after max 6.0s if busy=False is lost
+        assert audio_main.is_motor_busy_active(now_mono=106.1) is False
+
+        # 6) Explicit busy=False keeps 300ms tail then clears
+        audio_main.handle_motor_busy_payload({"busy": True, "tail_s": 0.30}, now_mono=200.0)
+        audio_main.handle_motor_busy_payload({"busy": False, "tail_s": 0.30}, now_mono=201.0)
+        assert audio_main.is_motor_busy_active(now_mono=201.20) is True
+        assert audio_main.is_motor_busy_active(now_mono=201.35) is False
+        assert audio_main.publish_vad_state(client, True, now_mono=201.35) is True
+        assert len([p for t, p, _q, _r in client.published if t == config.MQTT_AUDIO_VAD_TOPIC]) == 1
+    finally:
+        audio_main._barge_in_sm = old_sm
+        audio_main.handle_motor_busy_payload({"busy": False, "tail_s": 0.0}, now_mono=999.0)

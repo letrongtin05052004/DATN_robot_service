@@ -127,6 +127,28 @@ class BargeInStateMachine:
         self._pre_roll_snapshot: list[bytes] = []
         self._confirm_chunks: list[bytes] = []
         self._confirmed_turns: deque[str] = deque(maxlen=128)
+        self._motor_busy: bool = False
+        self._motor_busy_until: float = 0.0
+        self._motor_busy_max_hold_s: float = 6.0
+
+    def set_motor_busy(self, busy: bool, tail_s: float = 0.30, max_hold_s: float = 6.0) -> None:
+        """Suppress Stage-1 barge-in while chassis wheels rotate plus post-stop acoustic tail (capped at max_hold_s)."""
+        now = float(self._clock())
+        cap_s = max(0.1, min(6.0, float(max_hold_s)))
+        if busy:
+            self._motor_busy = True
+            self._motor_busy_until = max(self._motor_busy_until, now + cap_s)
+            self._speech_streak = 0
+        else:
+            if self._motor_busy:
+                self._motor_busy_until = now + max(0.0, float(tail_s))
+            self._motor_busy = False
+
+    def is_motor_busy(self) -> bool:
+        now = float(self._clock())
+        if self._motor_busy and now >= self._motor_busy_until:
+            self._motor_busy = False
+        return bool(now < self._motor_busy_until)
 
     @property
     def mode(self) -> str:
@@ -228,6 +250,9 @@ class BargeInStateMachine:
 
         if self.state == BargeInState.SPEAKING:
             self.pre_roll.push(pcm_chunk)
+            if self.is_motor_busy():
+                self._speech_streak = 0
+                return []
             triggered = False
             if self.cfg.mode == "keyword":
                 triggered = bool(keyword_hit)

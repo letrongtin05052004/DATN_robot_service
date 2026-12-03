@@ -1024,7 +1024,7 @@ class I2SMicrophoneRecorder:
                     break
         return b"".join(tail_chunks)
 
-    def record_phrase(self, stop_checker=None):
+    def record_phrase(self, stop_checker=None, on_vad_change=None):
         """
         Wait for speech, collect PCM chunks, and return a 16 kHz mono WAV.
         """
@@ -1172,6 +1172,11 @@ class I2SMicrophoneRecorder:
 
                 if triggered:
                     is_speaking = True
+                    if callable(on_vad_change):
+                        try:
+                            on_vad_change(True)
+                        except Exception:
+                            pass
                     debounce_chunks = (
                         len(self.vad_tracker.candidate_chunks)
                         if hasattr(self, 'vad_tracker') and self.vad_tracker and self.vad_tracker.candidate_chunks

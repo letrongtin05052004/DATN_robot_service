@@ -49,6 +49,7 @@ from adam_nav_bridge_core import (  # noqa: E402
     ActiveGoalRecord,
     NavBridgeCore,
     compute_user_facing_yaw,
+    match_final_status_for_seq,
     yaw_to_quaternion_zw,
 )
 
@@ -57,6 +58,9 @@ MQTT_GOAL_TOPIC = os.getenv("MQTT_NAV_GOAL_TOPIC", "robot/navigation/goal")
 MQTT_CANCEL_TOPIC = os.getenv("MQTT_NAV_CANCEL_TOPIC", "robot/navigation/cancel")
 MQTT_STATUS_TOPIC = os.getenv("MQTT_NAV_STATUS_TOPIC", "robot/navigation/status")
 MQTT_MOVING_TOPIC = os.getenv("MQTT_NAV_MOVING_TOPIC", "robot/navigation/moving")
+MQTT_FACE_TURN_TOPIC = os.getenv("MQTT_FACE_TURN_TOPIC", "robot/navigation/face_turn")
+MQTT_FACE_TURN_CANCEL_TOPIC = os.getenv("MQTT_FACE_TURN_CANCEL_TOPIC", "robot/navigation/face_turn_cancel")
+MQTT_FACE_TURN_STATUS_TOPIC = os.getenv("MQTT_FACE_TURN_STATUS_TOPIC", "robot/navigation/face_turn_status")
 MOVING_LEASE_SECONDS = 3.5
 
 
@@ -160,6 +164,9 @@ class AdamNavBridgeRuntime:
             self.node.declare_parameter("enable_pi5_final_pose", True).value
         )
         self._final_ev = threading.Event()
+        self._final_lock = threading.Lock()
+        self._final_in_flight = False
+        self._expected_final_seq: Optional[int] = None
         self._last_final_status: Optional[dict] = None
         self._pub_final_goal = self.node.create_publisher(PoseStamped, "/adam/final_goal", 10)
         self._sub_final_status = self.node.create_subscription(
@@ -172,6 +179,18 @@ class AdamNavBridgeRuntime:
         self._cancel_final_cli = self.node.create_client(
             Trigger, "/adam/cancel_final", callback_group=self._cb_group
         )
+        self._pub_face_turn = self.node.create_publisher(String, "/adam/face_turn", 10)
+        self._sub_face_status = self.node.create_subscription(
+            String,
+            "/adam/face_status",
+            self._on_face_status,
+            10,
+            callback_group=self._cb_group,
+        )
+        self._cancel_face_cli = self.node.create_client(
+            Trigger, "/adam/cancel_face_turn", callback_group=self._cb_group
+        )
+        self._String = String
         self._Trigger = Trigger
 
         self._odom_lock = threading.Lock()
@@ -229,9 +248,12 @@ class AdamNavBridgeRuntime:
             self._mqtt_disconnected_since_mono = None
             client_obj.subscribe(MQTT_GOAL_TOPIC, qos=1)
             client_obj.subscribe(MQTT_CANCEL_TOPIC, qos=1)
+            client_obj.subscribe(MQTT_FACE_TURN_TOPIC, qos=1)
+            client_obj.subscribe(MQTT_FACE_TURN_CANCEL_TOPIC, qos=1)
             self.node.get_logger().info(
                 f"[NavBridge] Connected to MQTT {self.mqtt_host}:{self.mqtt_port}; "
-                f"subscribed {MQTT_GOAL_TOPIC}, {MQTT_CANCEL_TOPIC}"
+                f"subscribed {MQTT_GOAL_TOPIC}, {MQTT_CANCEL_TOPIC}, "
+                f"{MQTT_FACE_TURN_TOPIC}, {MQTT_FACE_TURN_CANCEL_TOPIC}"
             )
 
         def _on_disconnect(client_obj, userdata, *args):
@@ -249,6 +271,7 @@ class AdamNavBridgeRuntime:
                 if decision.status_payload is not None:
                     self._publish_status(decision.status_payload)
                 if decision.action == "ACCEPT" and decision.goal is not None:
+                    self._cancel_pi5_face_turn()
                     self._goal_queue.put(decision.goal)
             elif msg.topic == MQTT_CANCEL_TOPIC:
                 decision = self.core.handle_cancel_command(msg.payload, retain=retain)
@@ -256,6 +279,31 @@ class AdamNavBridgeRuntime:
                     return
                 if decision.status_payload is not None:
                     self._publish_status(decision.status_payload)
+            elif msg.topic == MQTT_FACE_TURN_TOPIC:
+                with self._final_lock:
+                    final_busy = self._final_in_flight
+                decision = self.core.handle_face_turn_command(
+                    msg.payload, retain=retain, final_pose_active=final_busy
+                )
+                if decision.action == "IGNORE":
+                    return
+                if decision.action == "REJECT" and decision.status_payload is not None:
+                    self._publish_face_status(decision.status_payload)
+                    return
+                if decision.action == "ACCEPT":
+                    smsg = self._String()
+                    smsg.data = json.dumps(
+                        {
+                            "req_id": decision.req_id,
+                            "delta_yaw_rad": decision.delta_yaw_rad,
+                        },
+                        separators=(",", ":"),
+                    )
+                    self._pub_face_turn.publish(smsg)
+            elif msg.topic == MQTT_FACE_TURN_CANCEL_TOPIC:
+                decision = self.core.handle_face_turn_cancel(msg.payload, retain=retain)
+                if decision.action == "CANCEL":
+                    self._cancel_pi5_face_turn()
 
         client.on_connect = _on_connect
         client.on_disconnect = _on_disconnect
@@ -355,14 +403,45 @@ class AdamNavBridgeRuntime:
                 continue
         return None
 
+    def _publish_face_status(self, payload: dict[str, Any]) -> None:
+        try:
+            self.mqtt_client.publish(
+                MQTT_FACE_TURN_STATUS_TOPIC,
+                json.dumps(payload, ensure_ascii=False),
+                qos=1,
+                retain=False,
+            )
+        except Exception as exc:
+            self.node.get_logger().warning(f"[NavBridge] Failed publishing face status: {exc}")
+
+    def _on_face_status(self, msg) -> None:
+        try:
+            st = json.loads(str(msg.data))
+        except Exception:
+            return
+        if isinstance(st, dict):
+            self._publish_face_status(st)
+
+    def _cancel_pi5_face_turn(self) -> None:
+        try:
+            if self._cancel_face_cli.service_is_ready():
+                self._cancel_face_cli.call_async(self._Trigger.Request())
+        except Exception:
+            pass
+
     def _on_final_status(self, msg) -> None:
         try:
             st = json.loads(str(msg.data))
         except Exception:
             return
-        if isinstance(st, dict) and st.get("status") in ("DONE", "FAIL"):
-            self._last_final_status = st
-            self._final_ev.set()
+        with self._final_lock:
+            if not self._final_in_flight:
+                return
+            matched, next_seq = match_final_status_for_seq(st, self._expected_final_seq)
+            self._expected_final_seq = next_seq
+            if matched:
+                self._last_final_status = st
+                self._final_ev.set()
 
     def _cancel_pi5_final_pose(self) -> None:
         try:
@@ -380,20 +459,29 @@ class AdamNavBridgeRuntime:
         if self._stop_event.is_set() or goal.cancel_requested:
             return False
 
-        self._final_ev.clear()
-        self._last_final_status = None
-        self._pub_final_goal.publish(self._make_pose_stamped(goal.target_x, goal.target_y, target_yaw))
-        deadline = time.monotonic() + timeout_s
-        while not self._final_ev.is_set() and time.monotonic() < deadline and not self._stop_event.is_set():
-            if goal.cancel_requested:
+        with self._final_lock:
+            self._final_ev.clear()
+            self._last_final_status = None
+            self._expected_final_seq = None
+            self._final_in_flight = True
+        try:
+            self._pub_final_goal.publish(self._make_pose_stamped(goal.target_x, goal.target_y, target_yaw))
+            deadline = time.monotonic() + timeout_s
+            while not self._final_ev.is_set() and time.monotonic() < deadline and not self._stop_event.is_set():
+                if goal.cancel_requested:
+                    self._cancel_pi5_final_pose()
+                    return False
+                time.sleep(0.05)
+            if not self._final_ev.is_set():
                 self._cancel_pi5_final_pose()
                 return False
-            time.sleep(0.05)
-        if not self._final_ev.is_set():
-            self._cancel_pi5_final_pose()
-            return False
-        st = self._last_final_status or {}
-        return st.get("status") == "DONE"
+            with self._final_lock:
+                st = self._last_final_status or {}
+            return st.get("status") == "DONE"
+        finally:
+            with self._final_lock:
+                self._final_in_flight = False
+                self._expected_final_seq = None
 
     def _plan_arrival_yaw(self, goal: ActiveGoalRecord) -> float:
         wp = self.core.waypoints[goal.destination_id]

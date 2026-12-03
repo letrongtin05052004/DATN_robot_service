@@ -127,10 +127,24 @@ def _update_nav_moving_state(moving: bool, lease_s=None, now_mono=None):
             _nav_moving_until_mono = 0.0
 
 
+_motor_busy_flag: bool = False
+_motor_busy_until_mono: float = 0.0
+
+
+def is_motor_busy_active(now_mono=None) -> bool:
+    """True while robot wheels are rotating for face-orient (auto-expires after max 6s) plus 300ms tail."""
+    global _motor_busy_flag
+    mono = float(time.monotonic() if now_mono is None else now_mono)
+    with _nav_state_lock:
+        if _motor_busy_flag and mono >= _motor_busy_until_mono:
+            _motor_busy_flag = False
+        return mono < _motor_busy_until_mono
+
+
 def _is_nav_moving_active(now_mono=None) -> bool:
     mono = float(time.monotonic() if now_mono is None else now_mono)
     with _nav_state_lock:
-        return mono < _nav_moving_until_mono
+        return (mono < _nav_moving_until_mono) or (mono < _motor_busy_until_mono)
 
 def send_ack(client, message_id: str, status: str, error: str = "", duration_ms=None):
     """Gửi ACK ứng dụng (queued / playing / played / failed) về backend qua MQTT QoS 1 không chặn loop."""
@@ -300,6 +314,79 @@ def is_turn_cancelled(turn_id: str) -> bool:
         return tid in cancelled_turns
 
 
+def publish_vad_state(client, active: bool, *, now_mono=None) -> bool:
+    """Publish real-time VAD speech start/end signal to Laptop (`robot/audio/vad`).
+
+    Suppresses `active=True` while `is_motor_busy_active()` so wheel noise never self-cancels rotation.
+    """
+    if active and is_motor_busy_active(now_mono=now_mono):
+        return False
+    topic = getattr(config, "MQTT_AUDIO_VAD_TOPIC", "robot/audio/vad")
+    if client is None or not topic:
+        return False
+    try:
+        payload = json.dumps(
+            {"active": bool(active), "ts_ms": int(time.time() * 1000)},
+            separators=(",", ":"),
+        )
+        client.publish(topic, payload, qos=0, retain=False)
+        return True
+    except Exception:
+        return False
+
+
+def handle_motor_busy_payload(raw_payload, *, now_mono=None) -> bool:
+    """Update global Pi motor_busy state (independent of _barge_in_sm) and BargeInStateMachine.
+
+    Auto-expires after max 6.0s if laptop crashes or `busy=False` is dropped.
+    """
+    global _motor_busy_flag, _motor_busy_until_mono
+    try:
+        if isinstance(raw_payload, (bytes, bytearray)):
+            data = json.loads(raw_payload.decode("utf-8"))
+        elif isinstance(raw_payload, str):
+            data = json.loads(raw_payload)
+        elif isinstance(raw_payload, dict):
+            data = raw_payload
+        else:
+            return False
+    except Exception:
+        return False
+    if not isinstance(data, dict):
+        return False
+    busy = bool(data.get("busy", False))
+    try:
+        tail_s = max(0.0, min(2.0, float(data.get("tail_s", 0.30))))
+    except (TypeError, ValueError):
+        tail_s = 0.30
+    try:
+        max_hold_s = max(0.1, min(6.0, float(data.get("max_hold_s", 6.0))))
+    except (TypeError, ValueError):
+        max_hold_s = 6.0
+
+    mono = float(time.monotonic() if now_mono is None else now_mono)
+    with _nav_state_lock:
+        if busy:
+            _motor_busy_flag = True
+            _motor_busy_until_mono = max(_motor_busy_until_mono, mono + max_hold_s)
+        else:
+            if _motor_busy_flag:
+                _motor_busy_until_mono = mono + tail_s
+            else:
+                _motor_busy_until_mono = min(_motor_busy_until_mono, mono + tail_s)
+            _motor_busy_flag = False
+
+    sm = _barge_in_sm
+    if sm is not None and hasattr(sm, "set_motor_busy"):
+        sm.set_motor_busy(busy, tail_s=tail_s, max_hold_s=max_hold_s)
+    return True
+
+
+def should_discard_motor_busy_phrase(started_during_busy: bool, now_mono=None) -> bool:
+    """Discard half-duplex phrases triggered during motor rotation + 300ms tail."""
+    return bool(started_during_busy or is_motor_busy_active(now_mono=now_mono))
+
+
 def publish_barge_in_event(client, *, turn_id: str = "", message_id: str = "", mode: str = "") -> None:
     """Publish non-retained QoS 1 voice barge-in notification to laptop AI ADAM."""
     if client is None:
@@ -410,6 +497,9 @@ def on_connect(client, userdata, flags, rc, properties=None):
         nav_topic = getattr(config, "MQTT_NAV_MOVING_TOPIC", "robot/navigation/moving")
         if nav_topic:
             client.subscribe(nav_topic, qos=0)
+        motor_busy_topic = getattr(config, "MQTT_AUDIO_MOTOR_BUSY_TOPIC", "robot/audio/motor_busy")
+        if motor_busy_topic:
+            client.subscribe(motor_busy_topic, qos=1)
         publish_audio_control_state(client)
         print(f"[Audio Service] Subscribed to topic: {config.MQTT_AUDIO_OUTPUT_TOPIC} (QoS 1)")
     else:
@@ -902,6 +992,8 @@ def on_message(client, userdata, msg):
                     schedule_microphone_resume()
         elif msg.topic == getattr(config, "MQTT_AUDIO_CONTROL_TOPIC", "robot/audio/control"):
             handle_audio_control_command(client, msg.payload)
+        elif msg.topic == getattr(config, "MQTT_AUDIO_MOTOR_BUSY_TOPIC", "robot/audio/motor_busy"):
+            handle_motor_busy_payload(msg.payload)
         elif msg.topic == getattr(config, "MQTT_NAV_MOVING_TOPIC", "robot/navigation/moving"):
             if getattr(msg, "retain", False) is True:
                 return
@@ -1057,12 +1149,31 @@ def microphone_worker(client):
                     time.sleep(0.01)
                 continue
 
-            wav_bytes = mic_recorder.record_phrase(
-                stop_checker=_mic_stop_checker
-            )
+            phrase_started_during_motor_busy = False
+
+            def _on_vad_change(active: bool) -> None:
+                nonlocal phrase_started_during_motor_busy
+                if active and is_motor_busy_active():
+                    phrase_started_during_motor_busy = True
+                    return
+                publish_vad_state(client, active)
+
+            try:
+                try:
+                    wav_bytes = mic_recorder.record_phrase(
+                        stop_checker=_mic_stop_checker,
+                        on_vad_change=_on_vad_change,
+                    )
+                except TypeError:
+                    wav_bytes = mic_recorder.record_phrase(stop_checker=_mic_stop_checker)
+            finally:
+                publish_vad_state(client, False)
             if is_barge_in_full_duplex() and playback_active.is_set():
                 # P0: Discard any partial phrase aborted by playback starting; next iteration
                 # hands the mic stream directly to BargeInStateMachine (never publish raw WAV).
+                continue
+            if wav_bytes and should_discard_motor_busy_phrase(phrase_started_during_motor_busy):
+                print("[Audio Service] Discarded phrase captured during motor_busy window.")
                 continue
             if wav_bytes and running and microphone_enabled.is_set() and _is_mic_publish_enabled():
                 size_kb = len(wav_bytes) / 1024.0

@@ -1001,6 +1001,351 @@ class TestAdamSpineC8Protocol(unittest.TestCase):
         self.assertLess(net_sum_err_m, 0.005)
         self.assertLess(math.hypot(daemon.odom.x, daemon.odom.y), 0.005)
 
+    # S30: FACE_TURN pure in-place rotation convergence, omega cap, clamp +-45deg, separate FACE_DONE channel
+    def test_s30_face_turn_pure_in_place_convergence_and_clamp(self) -> None:
+        daemon = AdamSpineDaemon(mock=False, require_lidar=False, wheel_radius_m=0.0507, track_width_m=0.399)
+        daemon.status_flags = adam_spine.IMU_VALID_FLAG
+        daemon.require_zero_cmd_after_boot = False
+        daemon.update_reflex(1.50, now=10.0)
+
+        # 1) Turn +0.40 rad (~+22.9 deg) strictly in-place
+        daemon.handle_tcp_line("FACE_TURN,1,0.40", now=10.0)
+        self.assertTrue(daemon.face_ctrl.active)
+        self.assertFalse(daemon.final_ctrl.active)
+        self.assertEqual(daemon.face_ctrl.phase, "FINAL_YAW")
+
+        done_events: list[str] = []
+        max_omega_seen = 0.0
+        for k in range(1, 200):
+            t = 10.0 + k * 0.02
+            daemon.update_reflex(1.50, now=t)
+            wl, wr = daemon.resolve_command(now=t)
+            # Pure in-place: linear velocity v == 0
+            v = 0.5 * (wl + wr) * 0.0507
+            omega = (wr - wl) * 0.0507 / 0.399
+            self.assertAlmostEqual(v, 0.0, places=5)
+            max_omega_seen = max(max_omega_seen, abs(omega))
+            daemon.pos_l_rad += wl * 0.02
+            daemon.pos_r_rad += wr * 0.02
+            daemon.odom.step(
+                seq=k,
+                enc_ms=k * 20,
+                pos_l_rad=daemon.pos_l_rad,
+                pos_r_rad=daemon.pos_r_rad,
+                vel_l_rad_s=wl,
+                vel_r_rad_s=wr,
+                gz_rad_s=omega,
+                imu_valid=True,
+                cmd_zero=(abs(wl) < 1e-4 and abs(wr) < 1e-4),
+            )
+            evs = daemon.drain_event_lines()
+            if evs:
+                done_events.extend(evs)
+                break
+
+        self.assertFalse(daemon.face_ctrl.active)
+        self.assertLessEqual(max_omega_seen, 0.381)
+        self.assertTrue(any(e.startswith("FACE_DONE,1,") for e in done_events), f"events={done_events}")
+        self.assertFalse(any(e.startswith("FINAL_DONE,") for e in done_events))
+        self.assertAlmostEqual(daemon.odom.yaw, 0.40, delta=math.radians(4.0))
+        self.assertLess(math.hypot(daemon.odom.x, daemon.odom.y), 0.002)
+
+        # 2) Clamp large delta (-1.5 rad) to -45 deg (-0.7854 rad) & dynamic timeout ~4.0s
+        start_yaw = daemon.odom.yaw
+        daemon.update_reflex(1.50, now=20.0)
+        daemon.handle_tcp_line("FACE_TURN,2,-1.50", now=20.0)
+        self.assertTrue(daemon.face_ctrl.active)
+        expected_goal = adam_spine._normalize_angle(start_yaw - math.radians(45.0))
+        self.assertAlmostEqual(daemon.face_ctrl.goal_yaw, expected_goal, places=4)
+        self.assertGreaterEqual(daemon.face_ctrl.timeout_s, 3.8)
+        self.assertLessEqual(daemon.face_ctrl.timeout_s, 4.0)
+
+    # S31: FACE_TURN isolation from FINAL, axle-frame LiDAR gate, Nav2/CMD preemption, cancel, timeout, ESTOP, IMU
+    def test_s31_face_turn_isolation_interlocks_lidar_and_preemption(self) -> None:
+        daemon = AdamSpineDaemon(
+            mock=False,
+            require_lidar=False,
+            wheel_radius_m=0.0507,
+            track_width_m=0.399,
+            self_mask_rear_deg=180.0,
+            self_mask_half_deg=45.0,
+            self_mask_dist_m=0.45,
+        )
+        daemon.status_flags = adam_spine.IMU_VALID_FLAG
+        daemon.require_zero_cmd_after_boot = False
+
+        # 0) Missing/stale LiDAR scan in real mode rejects with lidar_stale even when require_lidar=False
+        daemon.handle_tcp_line("FACE_TURN,9,0.35", now=10.0)
+        self.assertFalse(daemon.face_ctrl.active)
+        ev = daemon.drain_event_lines()
+        self.assertTrue(any("FACE_FAIL,9,lidar_stale," in e for e in ev), f"ev={ev}")
+
+        # 1) Front raw bin 180 (ros=0 deg) @ 0.18m -> x=0.165+0.18=0.345m <= 0.355m -> lidar_obstacle
+        daemon.latest_scan_ranges = [float("inf")] * 360
+        daemon.latest_scan_ranges[180] = 0.18
+        daemon.update_reflex(1.50, now=10.1)
+        self.assertFalse(daemon.emergency_stop)
+        daemon.handle_tcp_line("FACE_TURN,10,0.35", now=10.2)
+        self.assertFalse(daemon.face_ctrl.active)
+        ev = daemon.drain_event_lines()
+        self.assertTrue(any("FACE_FAIL,10,lidar_obstacle," in e for e in ev), f"ev={ev}")
+
+        # 1b) Front raw bin 180 (ros=0 deg) @ 0.38m -> x=0.545m > 0.355m -> ALLOWED
+        daemon.latest_scan_ranges = [float("inf")] * 360
+        daemon.latest_scan_ranges[180] = 0.38
+        daemon.update_reflex(0.38, now=10.5)
+        daemon.handle_tcp_line("FACE_TURN,1001,0.20", now=10.55)
+        self.assertTrue(daemon.face_ctrl.active)
+        self.assertAlmostEqual(daemon.face_ctrl.timeout_s, 2.0, places=2)
+        daemon.handle_tcp_line("FACE_CANCEL", now=10.6)
+        daemon.drain_event_lines()
+
+        # 2) Mid-turn side obstacle (raw bin 90 -> ros=+90 deg @ 0.28m -> r_c=0.342m <= 0.355m) aborts FACE_TURN
+        daemon.latest_scan_ranges = [float("inf")] * 360
+        daemon.update_reflex(1.50, now=11.0)
+        daemon.handle_tcp_line("FACE_TURN,11,0.35", now=11.1)
+        self.assertTrue(daemon.face_ctrl.active)
+        daemon.latest_scan_ranges[90] = 0.28
+        daemon.update_reflex(1.50, now=11.2)
+        self.assertEqual(daemon.resolve_command(now=11.22), (0.0, 0.0))
+        self.assertFalse(daemon.face_ctrl.active)
+        ev = daemon.drain_event_lines()
+        self.assertTrue(any("FACE_FAIL,11,lidar_obstacle," in e for e in ev), f"ev={ev}")
+
+        # 3) Nav2 FINAL active rejects FACE_TURN without disturbing FINAL; FACE_CANCEL doesn't touch FINAL
+        daemon.latest_scan_ranges = [float("inf")] * 360
+        daemon.update_reflex(1.50, now=12.0)
+        daemon.handle_tcp_line("FINAL,100,0.0,0.0,0.5", now=12.1)
+        self.assertTrue(daemon.final_ctrl.active)
+        daemon.handle_tcp_line("FACE_TURN,12,0.35", now=12.2)
+        self.assertFalse(daemon.face_ctrl.active)
+        self.assertTrue(daemon.final_ctrl.active)
+        ev = daemon.drain_event_lines()
+        self.assertTrue(any("FACE_FAIL,12,nav_active," in e for e in ev), f"ev={ev}")
+        self.assertFalse(any("FINAL_FAIL" in e for e in ev))
+        daemon.handle_tcp_line("FACE_CANCEL", now=12.25)
+        self.assertTrue(daemon.final_ctrl.active)
+        daemon.handle_tcp_line("FINAL_CANCEL", now=12.3)
+        daemon.drain_event_lines()
+
+        # 4) Active non-zero CMD rejects FACE_TURN
+        daemon.update_reflex(1.50, now=13.0)
+        daemon.handle_tcp_line("CMD,2.0,2.0,1,13.0", now=13.0)
+        daemon.handle_tcp_line("FACE_TURN,13,0.35", now=13.05)
+        self.assertFalse(daemon.face_ctrl.active)
+        ev = daemon.drain_event_lines()
+        self.assertTrue(any("FACE_FAIL,13,nav_active," in e for e in ev), f"ev={ev}")
+
+        # 5) FINAL preempts active FACE_TURN; FINAL_CANCEL does not cancel FACE_TURN
+        daemon.update_reflex(1.50, now=15.0)
+        daemon.handle_tcp_line("FACE_TURN,14,0.40", now=15.0)
+        self.assertTrue(daemon.face_ctrl.active)
+        daemon.handle_tcp_line("FINAL_CANCEL", now=15.05)
+        self.assertTrue(daemon.face_ctrl.active)
+        daemon.handle_tcp_line("FINAL,101,0.0,0.0,0.3", now=15.1)
+        self.assertFalse(daemon.face_ctrl.active)
+        self.assertTrue(daemon.final_ctrl.active)
+        ev = daemon.drain_event_lines()
+        self.assertTrue(any("FACE_FAIL,14,preempted_by_final," in e for e in ev), f"ev={ev}")
+        daemon.handle_tcp_line("FINAL_CANCEL", now=15.2)
+        daemon.drain_event_lines()
+
+        # 6) Non-zero CMD preempts active FACE_TURN; zero CMD does not preempt or overwrite target_w
+        daemon.update_reflex(1.50, now=16.0)
+        daemon.handle_tcp_line("FACE_TURN,15,0.40", now=16.0)
+        daemon.target_w_l = 0.0
+        daemon.target_w_r = 0.0
+        daemon.last_cmd_time = 15.0
+        daemon.handle_tcp_line("CMD,0.0,0.0,2,16.05", now=16.05)
+        self.assertTrue(daemon.face_ctrl.active)
+        self.assertEqual(daemon.last_cmd_time, 15.0)
+        daemon.handle_tcp_line("CMD,2.0,2.0,3,16.10", now=16.10)
+        self.assertFalse(daemon.face_ctrl.active)
+        ev = daemon.drain_event_lines()
+        self.assertTrue(any("FACE_FAIL,15,preempted_by_cmd," in e for e in ev), f"ev={ev}")
+
+        # 7) Timeout aborts FACE_TURN
+        daemon.update_reflex(1.50, now=20.0)
+        daemon.handle_tcp_line("FACE_TURN,16,0.40", now=20.0)
+        self.assertTrue(daemon.face_ctrl.active)
+        timeout_s = daemon.face_ctrl.timeout_s
+        daemon.update_reflex(1.50, now=20.0 + timeout_s + 0.05)
+        self.assertEqual(daemon.resolve_command(now=20.0 + timeout_s + 0.1), (0.0, 0.0))
+        self.assertFalse(daemon.face_ctrl.active)
+        ev = daemon.drain_event_lines()
+        self.assertTrue(any("FACE_FAIL,16,timeout," in e for e in ev), f"ev={ev}")
+
+        # 8) FACE_CANCEL (active + idle) and trigger_estop abort FACE_TURN cleanly
+        daemon.update_reflex(1.50, now=25.0)
+        daemon.handle_tcp_line("FACE_CANCEL", now=25.0)
+        self.assertEqual(daemon.drain_event_lines(), [])  # idle FACE_CANCEL emits nothing
+        daemon.handle_tcp_line("FACE_TURN,17,0.40", now=25.05)
+        daemon.handle_tcp_line("FACE_CANCEL", now=25.1)
+        self.assertFalse(daemon.face_ctrl.active)
+        ev = daemon.drain_event_lines()
+        self.assertTrue(any("FACE_FAIL,17,canceled," in e for e in ev), f"ev={ev}")
+
+        daemon.update_reflex(1.50, now=26.0)
+        daemon.handle_tcp_line("FACE_TURN,18,0.40", now=26.0)
+        daemon.trigger_estop()
+        self.assertFalse(daemon.face_ctrl.active)
+        ev = daemon.drain_event_lines()
+        self.assertTrue(any("FACE_FAIL,18,estop," in e for e in ev), f"ev={ev}")
+
+        # 9) IMU invalid rejects FACE_TURN
+        daemon.update_reflex(1.50, now=27.0)
+        daemon.reset_estop(now=27.0)
+        daemon.status_flags = 0
+        daemon.handle_tcp_line("FACE_TURN,19,0.40", now=27.1)
+        self.assertFalse(daemon.face_ctrl.active)
+        ev = daemon.drain_event_lines()
+        self.assertTrue(any("FACE_FAIL,19,imu_invalid," in e for e in ev), f"ev={ev}")
+
+    # S32: FACE_TURN edge cases: bad_arg, busy, not_stationary, lidar_down, boot_interlock, link_lost
+    def test_s32_face_turn_edge_cases(self) -> None:
+        daemon = AdamSpineDaemon(mock=False, require_lidar=False, wheel_radius_m=0.0507, track_width_m=0.399)
+        daemon.status_flags = adam_spine.IMU_VALID_FLAG
+        daemon.require_zero_cmd_after_boot = False
+        daemon.latest_scan_ranges = [float("inf")] * 360
+        daemon.update_reflex(1.50, now=10.0)
+
+        # 1) NaN / inf / malformed args emit FACE_FAIL,<seq>,bad_arg
+        for bad_line, expected_seq in [
+            ("FACE_TURN,20,nan", 20),
+            ("FACE_TURN,21,inf", 21),
+            ("FACE_TURN,22,abc", 22),
+            ("FACE_TURN,23", 23),
+        ]:
+            daemon.handle_tcp_line(bad_line, now=10.1)
+            ev = daemon.drain_event_lines()
+            self.assertTrue(any(f"FACE_FAIL,{expected_seq},bad_arg," in e for e in ev), f"{bad_line} -> {ev}")
+
+        # 2) Busy rejection preserves active turn (no abrupt caster reversal)
+        daemon.handle_tcp_line("FACE_TURN,24,0.40", now=10.2)
+        self.assertTrue(daemon.face_ctrl.active)
+        daemon.handle_tcp_line("FACE_TURN,25,-0.40", now=10.25)
+        self.assertTrue(daemon.face_ctrl.active)
+        self.assertEqual(daemon.face_ctrl.seq, 24)
+        ev = daemon.drain_event_lines()
+        self.assertTrue(any("FACE_FAIL,25,busy," in e for e in ev), f"ev={ev}")
+        daemon.handle_tcp_line("FACE_CANCEL", now=10.3)
+        daemon.drain_event_lines()
+
+        # 3) Not stationary rejects FACE_TURN
+        daemon.vel_l_rad_s = 0.50
+        daemon.handle_tcp_line("FACE_TURN,26,0.35", now=10.35)
+        self.assertFalse(daemon.face_ctrl.active)
+        ev = daemon.drain_event_lines()
+        self.assertTrue(any("FACE_FAIL,26,not_stationary," in e for e in ev), f"ev={ev}")
+        daemon.vel_l_rad_s = 0.0
+
+        # 4) lidar_down mid-turn aborts FACE_TURN
+        daemon.handle_tcp_line("FACE_TURN,27,0.40", now=10.4)
+        self.assertTrue(daemon.face_ctrl.active)
+        daemon.lidar_down = True
+        self.assertEqual(daemon.resolve_command(now=10.45), (0.0, 0.0))
+        self.assertFalse(daemon.face_ctrl.active)
+        ev = daemon.drain_event_lines()
+        self.assertTrue(any("FACE_FAIL,27,lidar_down," in e for e in ev), f"ev={ev}")
+        daemon.lidar_down = False
+
+        # 5) MCU reboot (require_zero_cmd_after_boot) mid-turn aborts FACE_TURN
+        daemon.update_reflex(1.50, now=11.0)
+        daemon.handle_tcp_line("FACE_TURN,28,0.40", now=11.0)
+        self.assertTrue(daemon.face_ctrl.active)
+        daemon.require_zero_cmd_after_boot = True
+        self.assertEqual(daemon.resolve_command(now=11.05), (0.0, 0.0))
+        self.assertFalse(daemon.face_ctrl.active)
+        ev = daemon.drain_event_lines()
+        self.assertTrue(any("FACE_FAIL,28,boot_interlock," in e for e in ev), f"ev={ev}")
+        daemon.require_zero_cmd_after_boot = False
+
+        # 6) TCP client disconnect aborts FACE_TURN with link_lost
+        daemon.update_reflex(1.50, now=12.0)
+        daemon.handle_tcp_line("FACE_TURN,29,0.40", now=12.0)
+        self.assertTrue(daemon.face_ctrl.active)
+        daemon._on_tcp_client_disconnected()
+        self.assertFalse(daemon.face_ctrl.active)
+        ev = daemon.drain_event_lines()
+        self.assertTrue(any("FACE_FAIL,29,link_lost," in e for e in ev), f"ev={ev}")
+
+    # S33: Spine LiDAR transform matches adam_spine_bridge._shift_scan_bins & checks front/left/right/rear geometry
+    def test_s33_face_turn_lidar_geometry_matches_bridge(self) -> None:
+        import importlib.util
+        from pathlib import Path
+
+        bridge_path = Path(__file__).resolve().parent.parent / "ROS2" / "scripts" / "adam_spine_bridge.py"
+        spec = importlib.util.spec_from_file_location("adam_spine_bridge_crosscheck", bridge_path)
+        assert spec is not None and spec.loader is not None
+        bridge_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bridge_mod)
+
+        # 1) Cross-check all 360 raw bins against adam_spine_bridge._shift_scan_bins
+        raw_ranges = [1.0 + 0.001 * i for i in range(360)]
+        shifted = bridge_mod._shift_scan_bins(raw_ranges, yaw_offset_deg=180, invert_angles=True)
+        for raw_deg in range(360):
+            r = raw_ranges[raw_deg]
+            ros_signed, x_b, y_b = adam_spine.raw_lidar_bin_to_base_xy(
+                raw_deg, r, yaw_offset_deg=180.0, invert_angles=True, lidar_x_m=0.165, lidar_y_m=0.020
+            )
+            # In bridge, shifted[(ros_deg + 180) % 360] == raw_ranges[raw_deg], where ros_deg in [0, 360)
+            ros_idx = int(round(ros_signed + 180.0)) % 360
+            self.assertAlmostEqual(shifted[ros_idx], r, places=6)
+            expected_x = 0.165 + r * math.cos(math.radians(ros_signed))
+            expected_y = 0.020 + r * math.sin(math.radians(ros_signed))
+            self.assertAlmostEqual(x_b, expected_x, places=6)
+            self.assertAlmostEqual(y_b, expected_y, places=6)
+
+        # 2) Left (raw 90 -> ros +90) vs Right (raw 270 -> ros -90) with lidar_y=+0.020m
+        daemon = AdamSpineDaemon(mock=False, require_lidar=False)
+        daemon.status_flags = adam_spine.IMU_VALID_FLAG
+        daemon.require_zero_cmd_after_boot = False
+
+        # Left raw 90 @ 0.28m -> r_c = hypot(0.165, 0.300) = 0.342m <= 0.355m -> BLOCKED
+        daemon.latest_scan_ranges = [float("inf")] * 360
+        daemon.latest_scan_ranges[90] = 0.28
+        daemon.update_reflex(1.50, now=10.0)
+        daemon.handle_tcp_line("FACE_TURN,30,0.30", now=10.0)
+        self.assertFalse(daemon.face_ctrl.active)
+        self.assertTrue(any("FACE_FAIL,30,lidar_obstacle," in e for e in daemon.drain_event_lines()))
+
+        # Right raw 270 @ 0.30m -> r_c = hypot(0.165, -0.280) = 0.325m <= 0.355m -> BLOCKED
+        daemon.latest_scan_ranges = [float("inf")] * 360
+        daemon.latest_scan_ranges[270] = 0.30
+        daemon.update_reflex(1.50, now=10.1)
+        daemon.handle_tcp_line("FACE_TURN,31,0.30", now=10.1)
+        self.assertFalse(daemon.face_ctrl.active)
+        self.assertTrue(any("FACE_FAIL,31,lidar_obstacle," in e for e in daemon.drain_event_lines()))
+
+        # Right raw 270 @ 0.40m -> r_c = hypot(0.165, -0.380) = 0.414m > 0.355m -> ALLOWED
+        daemon.latest_scan_ranges = [float("inf")] * 360
+        daemon.latest_scan_ranges[270] = 0.40
+        daemon.update_reflex(1.50, now=10.2)
+        daemon.handle_tcp_line("FACE_TURN,32,0.30", now=10.2)
+        self.assertTrue(daemon.face_ctrl.active)
+        daemon.handle_tcp_line("FACE_CANCEL", now=10.25)
+        daemon.drain_event_lines()
+
+        # 3) Rear raw bin 0 (ros=-180 deg):
+        #    - Under hardware FOV +-108 deg, rear is masked out (self-occluded body sector).
+        #    - Under full 360 deg FOV (fov_half_deg=180.0), raw bin 0 @ 0.48m -> x=-0.315m, r_c=0.316m -> BLOCKED!
+        #      And raw bin 180 (front) @ 0.38m -> x=+0.545m, r_c=0.545m -> ALLOWED!
+        daemon_360 = AdamSpineDaemon(mock=False, require_lidar=False, face_turn_fov_half_deg=180.0)
+        daemon_360.status_flags = adam_spine.IMU_VALID_FLAG
+        daemon_360.require_zero_cmd_after_boot = False
+        daemon_360.latest_scan_ranges = [float("inf")] * 360
+        daemon_360.latest_scan_ranges[0] = 0.48  # rear
+        daemon_360.update_reflex(1.50, now=10.0)
+        daemon_360.handle_tcp_line("FACE_TURN,33,0.30", now=10.0)
+        self.assertFalse(daemon_360.face_ctrl.active)
+        self.assertTrue(any("FACE_FAIL,33,lidar_obstacle," in e for e in daemon_360.drain_event_lines()))
+
+        daemon_360.latest_scan_ranges = [float("inf")] * 360
+        daemon_360.latest_scan_ranges[180] = 0.38  # front
+        daemon_360.update_reflex(1.50, now=10.1)
+        daemon_360.handle_tcp_line("FACE_TURN,34,0.30", now=10.1)
+        self.assertTrue(daemon_360.face_ctrl.active)
+
 
 if __name__ == "__main__":
     unittest.main()

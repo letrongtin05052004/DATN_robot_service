@@ -23,10 +23,13 @@ from adam_spine import AdamSpineDaemon, crc16_ccitt, format_odom_line, format_sc
 from adam_spine_bridge import (  # noqa: E402
     AdamSpineBridgeNode,
     ClockOffsetEstimator,
+    FaceChannelState,
     MonotonicStampGuard,
     SpineBridgeCore,
     apply_box_filter,
+    format_face_turn_cmd_line,
     format_final_cmd_line,
+    parse_face_status_line,
     parse_final_status_line,
     parse_odom_line,
     parse_scan2_line,
@@ -322,6 +325,80 @@ class TestAdamSpineBridgeV2(unittest.TestCase):
         assert fail is not None
         self.assertEqual(fail["status"], "FAIL")
         self.assertEqual(fail["reason"], "timeout")
+
+        # Strict FACE_TURN <-> FINAL channel isolation
+        self.assertEqual(format_face_turn_cmd_line(3, -0.35), "FACE_TURN,3,-0.350000\n")
+        face_done = parse_face_status_line("FACE_DONE,3,-0.34800,1.25,1.420,gyro\n")
+        self.assertIsNotNone(face_done)
+        assert face_done is not None
+        self.assertEqual(face_done["status"], "DONE")
+        self.assertEqual(face_done["seq"], 3)
+        self.assertAlmostEqual(face_done["actual_delta_rad"], -0.348, places=5)
+        self.assertAlmostEqual(face_done["yaw_err_deg"], 1.25, places=2)
+        self.assertEqual(face_done["yaw_src"], "gyro")
+
+        face_fail = parse_face_status_line("FACE_FAIL,3,lidar_obstacle,0.00000,20.00\n")
+        self.assertIsNotNone(face_fail)
+        assert face_fail is not None
+        self.assertEqual(face_fail["status"], "FAIL")
+        self.assertEqual(face_fail["reason"], "lidar_obstacle")
+
+        # Cross-channel isolation: FACE_* never parses as FINAL_*, FINAL_* never parses as FACE_*
+        self.assertIsNone(parse_final_status_line("FACE_DONE,3,-0.34800,1.25,1.420,gyro\n"))
+        self.assertIsNone(parse_final_status_line("FACE_FAIL,3,lidar_obstacle,0.00000,20.00\n"))
+        self.assertIsNone(parse_face_status_line("FINAL_DONE,7,0.0120,-0.0080,0.45,2.310,gyro\n"))
+        self.assertIsNone(parse_face_status_line("FINAL_FAIL,7,timeout,0.1200,-4.50\n"))
+
+    def test_face_channel_state_runtime_isolation_expiry_and_tcp_fail(self) -> None:
+        st = FaceChannelState(active_timeout_s=5.0)
+        # 1) Rejected while FINAL is active
+        ok, seq, wire, payload = st.prepare_turn(
+            req_id="ft-1", delta_yaw_rad=0.30, final_active=True, now_mono=10.0
+        )
+        self.assertFalse(ok)
+        self.assertIsNone(seq)
+        self.assertIsNone(wire)
+        self.assertEqual(payload["reason"], "nav_active")
+        self.assertFalse(st.active)
+
+        # 2) Accepted when idle -> ACTIVE payload emitted BEFORE send; tcp_disconnected clears active
+        ok, seq, wire, payload = st.prepare_turn(
+            req_id="ft-2", delta_yaw_rad=0.30, final_active=False, now_mono=11.0
+        )
+        self.assertTrue(ok)
+        self.assertEqual(seq, 1)
+        self.assertEqual(wire, "FACE_TURN,1,0.300000\n")
+        self.assertEqual(payload["status"], "ACTIVE")
+        self.assertTrue(st.active)
+        fail_p = st.mark_send_failed(seq, "ft-2")
+        self.assertEqual(fail_p["reason"], "tcp_disconnected")
+        self.assertFalse(st.active)
+
+        # 3) Zero CMD suppressed while active; stale FACE_DONE for old seq does NOT clear newer active turn
+        ok, seq2, _, _ = st.prepare_turn(
+            req_id="ft-3", delta_yaw_rad=-0.25, final_active=False, now_mono=20.0
+        )
+        self.assertTrue(ok and seq2 == 2)
+        self.assertTrue(st.should_suppress_zero_cmd(0.0, 0.0, now_mono=21.0))
+        self.assertFalse(st.should_suppress_zero_cmd(0.1, 0.0, now_mono=21.0))
+
+        old_done = st.handle_status_line("FACE_DONE,1,0.30000,1.00,1.100,gyro\n")
+        self.assertIsNotNone(old_done)
+        self.assertTrue(st.active)  # seq 1 must NOT clear seq 2
+
+        # Matching seq clears active and attaches req_id
+        cur_done = st.handle_status_line("FACE_DONE,2,-0.24900,0.80,1.050,gyro\n")
+        self.assertIsNotNone(cur_done)
+        assert cur_done is not None
+        self.assertEqual(cur_done["req_id"], "ft-3")
+        self.assertFalse(st.active)
+
+        # 4) Auto-expiry after 5.0s if FACE event lost
+        st.prepare_turn(req_id="ft-4", delta_yaw_rad=0.20, final_active=False, now_mono=30.0)
+        self.assertTrue(st.active)
+        self.assertTrue(st.should_suppress_zero_cmd(0.0, 0.0, now_mono=34.5))
+        self.assertFalse(st.should_suppress_zero_cmd(0.0, 0.0, now_mono=35.1))
+        self.assertFalse(st.active)
 
     def test_p1a_circular_self_filter_keeps_diagonal_030m_obstacles(self) -> None:
         # P1-a: 4 diagonal obstacles at r_base=0.30m (45, 135, 225, 315 deg) MUST ALL BE KEPT with radius_m=0.27

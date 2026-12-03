@@ -214,9 +214,96 @@ def test_goal_validation_idempotency_busy_and_cancel():
     assert core.active_goal is None
 
 
+def test_face_turn_arbiter_and_final_status_seq_filter():
+    from adam_nav_bridge_core import match_final_status_for_seq
+
+    core = NavBridgeCore(WAYPOINTS_YAML)
+    now_ms = 1_700_000_000_000
+
+    # 1) Idle accepts valid face_turn with req_id and fresh ts_ms
+    ok = core.handle_face_turn_command(
+        {"req_id": "ft-1", "delta_yaw_rad": 0.35, "ts_ms": now_ms - 50}, now_ms=now_ms
+    )
+    assert ok.action == "ACCEPT"
+    assert ok.req_id == "ft-1"
+    assert abs(ok.delta_yaw_rad - 0.35) < 1e-6
+
+    # 1b) Duplicate req_id (QoS1 redelivery) rejected with duplicate
+    dup_ft = core.handle_face_turn_command(
+        {"req_id": "ft-1", "delta_yaw_rad": 0.35, "ts_ms": now_ms}, now_ms=now_ms + 100
+    )
+    assert dup_ft.action == "REJECT"
+    assert dup_ft.status_payload["reason"] == "duplicate"
+
+    # 1c) Missing req_id or missing ts_ms rejected with bad_arg; stale (>1000ms) rejected with stale
+    no_req = core.handle_face_turn_command({"delta_yaw_rad": 0.2, "ts_ms": now_ms}, now_ms=now_ms)
+    assert no_req.action == "REJECT" and no_req.status_payload["reason"] == "bad_arg"
+    no_ts = core.handle_face_turn_command({"req_id": "ft-nots", "delta_yaw_rad": 0.2}, now_ms=now_ms)
+    assert no_ts.action == "REJECT" and no_ts.status_payload["reason"] == "bad_arg"
+    stale_ft = core.handle_face_turn_command(
+        {"req_id": "ft-stale", "delta_yaw_rad": 0.2, "ts_ms": now_ms - 1500}, now_ms=now_ms
+    )
+    assert stale_ft.action == "REJECT" and stale_ft.status_payload["reason"] == "stale"
+
+    # 2) Retained message ignored; bad_arg rejected
+    assert core.handle_face_turn_command(
+        {"req_id": "ft-r", "delta_yaw_rad": 0.2, "ts_ms": now_ms}, retain=True
+    ).action == "IGNORE"
+    bad = core.handle_face_turn_command(
+        {"req_id": "ft-bad", "delta_yaw_rad": float("nan"), "ts_ms": now_ms}, now_ms=now_ms
+    )
+    assert bad.action == "REJECT"
+    assert bad.status_payload["reason"] == "bad_arg"
+
+    # 3) Active FINAL pose rejects face_turn with nav_active
+    rej_final = core.handle_face_turn_command(
+        {"req_id": "ft-2", "delta_yaw_rad": 0.3, "ts_ms": now_ms}, final_pose_active=True, now_ms=now_ms
+    )
+    assert rej_final.action == "REJECT"
+    assert rej_final.status_payload["reason"] == "nav_active"
+
+    # 4) Active Nav2 goal rejects face_turn with nav_active
+    g_dec = core.handle_goal_command(
+        {
+            "v": 1,
+            "request_id": "r-nav",
+            "goal_id": "g-nav",
+            "session_id": "s-nav",
+            "destination_id": "truong_khoa",
+            "ts_ms": now_ms,
+        },
+        now_ms=now_ms,
+    )
+    assert g_dec.action == "ACCEPT"
+    rej_nav = core.handle_face_turn_command(
+        {"req_id": "ft-3", "delta_yaw_rad": 0.3, "ts_ms": now_ms}, now_ms=now_ms
+    )
+    assert rej_nav.action == "REJECT"
+    assert rej_nav.status_payload["reason"] == "nav_active"
+    assert core.handle_face_turn_cancel({}, retain=False).action == "CANCEL"
+    assert core.handle_face_turn_cancel({}, retain=True).action == "IGNORE"
+
+    # 5) _on_final_status seq filter ignores stale/wrong seq, handles tcp_disconnected after ACTIVE
+    matched, exp = match_final_status_for_seq({"status": "DONE", "seq": 4}, None)
+    assert matched is False and exp is None  # stale DONE before ACTIVE ignored
+    matched, exp = match_final_status_for_seq({"status": "ACTIVE", "seq": 5}, None)
+    assert matched is False and exp == 5
+    matched, exp = match_final_status_for_seq({"status": "DONE", "seq": 4}, exp)
+    assert matched is False and exp == 5  # mismatched seq ignored
+    matched, exp = match_final_status_for_seq({"status": "FAIL", "seq": 5, "reason": "tcp_disconnected"}, exp)
+    assert matched is True and exp == 5  # immediate tcp_disconnected after ACTIVE terminates cleanly
+    matched, exp = match_final_status_for_seq({"status": "ACTIVE", "seq": 6}, None)
+    assert matched is False and exp == 6
+    matched, exp = match_final_status_for_seq({"status": "DONE", "seq": 6}, exp)
+    assert matched is True and exp == 6
+    matched, exp = match_final_status_for_seq({"status": "FAIL", "reason": "tf_unavailable"}, None)
+    assert matched is True  # pre-seq FAIL still surfaces
+
+
 if __name__ == "__main__":
     test_strict_allowlist_has_exact_14_rooms_plus_home_and_excludes_balcony()
     test_corridor_quantized_180_yaw_faces_user_in_all_corridors()
     test_degraded_arrival_classification()
     test_goal_validation_idempotency_busy_and_cancel()
+    test_face_turn_arbiter_and_final_status_seq_filter()
     print("test_adam_nav_bridge_core: ALL PASSED")

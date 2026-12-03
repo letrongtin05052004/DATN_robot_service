@@ -296,6 +296,41 @@ def format_final_fail_line(seq: int, reason: str, dist_m: float, yaw_err_deg: fl
     return f"FINAL_FAIL,{int(seq)},{reason},{float(dist_m):.4f},{float(yaw_err_deg):.2f}\n"
 
 
+def format_face_done_line(
+    seq: int, actual_delta_rad: float, yaw_err_deg: float, elapsed_s: float, yaw_src: str = "gyro"
+) -> str:
+    return (
+        f"FACE_DONE,{int(seq)},{float(actual_delta_rad):.5f},"
+        f"{float(yaw_err_deg):.2f},{float(elapsed_s):.3f},{yaw_src}\n"
+    )
+
+
+def format_face_fail_line(seq: int, reason: str, actual_delta_rad: float, yaw_err_deg: float) -> str:
+    return f"FACE_FAIL,{int(seq)},{reason},{float(actual_delta_rad):.5f},{float(yaw_err_deg):.2f}\n"
+
+
+def raw_lidar_bin_to_base_xy(
+    raw_deg: int,
+    dist_m: float,
+    yaw_offset_deg: float = 180.0,
+    invert_angles: bool = True,
+    lidar_x_m: float = 0.165,
+    lidar_y_m: float = 0.020,
+) -> tuple[float, float, float]:
+    """Convert raw RPLiDAR bin angle and range to base_link (ros_signed_deg, x_m, y_m).
+
+    Matches `adam_spine_bridge._shift_scan_bins` convention:
+    `ros_deg = ((offset - raw_deg) if invert_angles else (raw_deg + offset)) % 360`.
+    """
+    offset = int(round(yaw_offset_deg))
+    ros_deg = ((offset - int(raw_deg)) if invert_angles else (int(raw_deg) + offset)) % 360
+    ros_signed_deg = ((ros_deg + 180.0) % 360.0) - 180.0
+    theta = math.radians(ros_signed_deg)
+    x_base = float(lidar_x_m) + float(dist_m) * math.cos(theta)
+    y_base = float(lidar_y_m) + float(dist_m) * math.sin(theta)
+    return ros_signed_deg, x_base, y_base
+
+
 class FinalPoseController:
     """Pi-side 50Hz closed-loop controller for final <=0.50m approach and single-direction <1deg yaw lock."""
 
@@ -745,6 +780,14 @@ class AdamSpineDaemon:
         self_mask_rear_deg: float = 0.0,
         self_mask_half_deg: float = 45.0,
         self_mask_dist_m: float = 0.0,
+        scan_yaw_offset_deg: float = 180.0,
+        invert_scan_angles: bool = True,
+        lidar_x_m: float = 0.165,
+        lidar_y_m: float = 0.020,
+        robot_radius_m: float = 0.255,
+        face_turn_clearance_m: float = 0.10,
+        face_turn_self_radius_m: float = 0.27,
+        face_turn_fov_half_deg: float = 108.0,
         wheel_radius_m: float = 0.0507,
         track_width_m: float = 0.399,
         gyro_scale: float = 1.0,
@@ -865,6 +908,26 @@ class AdamSpineDaemon:
             wheel_radius_m=wheel_radius_m,
             track_width_m=track_width_m,
         )
+        self.face_ctrl = FinalPoseController(
+            wheel_radius_m=wheel_radius_m,
+            track_width_m=track_width_m,
+            yaw_tol_rad=math.radians(3.5),
+            min_omega_rad_s=0.28,
+            max_omega_rad_s=0.38,
+            timeout_s=3.0,
+            max_done_yaw_rad=math.radians(5.0),
+        )
+        self.face_turn_max_delta_rad: float = math.radians(45.0)
+        self.scan_yaw_offset_deg: float = float(scan_yaw_offset_deg)
+        self.invert_scan_angles: bool = bool(invert_scan_angles)
+        self.lidar_x_m: float = float(lidar_x_m)
+        self.lidar_y_m: float = float(lidar_y_m)
+        self.robot_radius_m: float = float(robot_radius_m)
+        self.face_turn_clearance_m: float = float(face_turn_clearance_m)
+        self.face_turn_self_body_radius_m: float = float(face_turn_self_radius_m)
+        self.face_turn_fov_half_deg: float = float(face_turn_fov_half_deg)
+        self.face_turn_stationary_vel_rad_s: float = 0.15
+        self._face_start_yaw: float = 0.0
         self._event_queue: deque[str] = deque(maxlen=64)
         self._last_imu_cal_time: float | None = None
         self.imu_cal_cooldown_s: float = 10.0
@@ -1371,6 +1434,61 @@ class AdamSpineDaemon:
         self.garbage_lines += 1
         return False
 
+    def _face_turn_lidar_blocked_locked(self, now: float) -> tuple[bool, str]:
+        """Check LiDAR freshness and axle-centered footprint clearance for pure in-place FACE_TURN.
+
+        Uses the exact same angle transform (`scan_yaw_offset_deg`, `invert_scan_angles`) and
+        LiDAR mount offset (`lidar_x_m`, `lidar_y_m`) as `adam_spine_bridge.py`.
+        Rays outside `±face_turn_fov_half_deg` (default ±108 deg) are occluded by the rear robot
+        body on hardware and are skipped; this residual rear blind zone is acceptable because
+        FACE_TURN is a slow pure in-place pivot around the near-circular axle footprint.
+        """
+        if not self.mock:
+            if self.last_scan_time is None or (now - self.last_scan_time) > self.lidar_stale_timeout_s:
+                return True, "lidar_stale"
+        min_clearance_r = self.robot_radius_m + self.face_turn_clearance_m
+        for raw_deg, r in enumerate(self.latest_scan_ranges):
+            if not math.isfinite(r) or r <= 0.10:
+                continue
+            ros_signed_deg, x_base, y_base = raw_lidar_bin_to_base_xy(
+                raw_deg,
+                r,
+                yaw_offset_deg=self.scan_yaw_offset_deg,
+                invert_angles=self.invert_scan_angles,
+                lidar_x_m=self.lidar_x_m,
+                lidar_y_m=self.lidar_y_m,
+            )
+            if abs(ros_signed_deg) > self.face_turn_fov_half_deg:
+                continue
+            r_c = math.hypot(x_base, y_base)
+            if r_c <= self.face_turn_self_body_radius_m:
+                continue
+            if r_c <= min_clearance_r:
+                return True, "lidar_obstacle"
+        return False, ""
+
+    def _cancel_face_ctrl_locked(self, reason: str) -> None:
+        if not self.face_ctrl.active:
+            return
+        _, yaw_err_deg = self.face_ctrl.current_error(self.odom.x, self.odom.y, self.odom.yaw)
+        actual_delta = _normalize_angle(self.odom.yaw - self._face_start_yaw)
+        seq = self.face_ctrl.cancel()
+        if seq is not None:
+            self._event_queue.append(format_face_fail_line(seq, reason, actual_delta, yaw_err_deg))
+
+    def _on_tcp_client_disconnected(self) -> None:
+        with self._lock:
+            self._cancel_face_ctrl_locked("link_lost")
+            if self.final_ctrl.active:
+                dist, yaw_err_deg = self.final_ctrl.current_error(
+                    self.odom.x, self.odom.y, self.odom.yaw
+                )
+                seq = self.final_ctrl.cancel()
+                if seq is not None:
+                    self._event_queue.append(
+                        format_final_fail_line(seq, "link_lost", dist, yaw_err_deg)
+                    )
+
     def trigger_estop(self) -> None:
         """Kích hoạt dừng khẩn cấp tức thời (chốt manual_estop cho tới khi nhận RESET)."""
         send_bang = False
@@ -1384,6 +1502,7 @@ class AdamSpineDaemon:
                 seq = self.final_ctrl.cancel()
                 if seq is not None:
                     self._event_queue.append(format_final_fail_line(seq, "estop", dist, yaw_err_deg))
+            self._cancel_face_ctrl_locked("estop")
             if not self.emergency_stop:
                 self.emergency_stop = True
                 send_bang = True
@@ -1609,6 +1728,7 @@ class AdamSpineDaemon:
                         self._event_queue.append(
                             format_final_fail_line(seq, interlock_reason, dist, yaw_err_deg)
                         )
+                self._cancel_face_ctrl_locked(interlock_reason)
                 return 0.0, 0.0
 
             if self.final_ctrl.active:
@@ -1630,6 +1750,36 @@ class AdamSpineDaemon:
                             info["seq"],
                             info["reason"],
                             info["dist_m"],
+                            info["yaw_err_deg"],
+                        )
+                    )
+                if abs(wl) >= 1e-4 or abs(wr) >= 1e-4:
+                    self._last_nonzero_cmd_time = now
+                return self._apply_pivot_hold_locked(wl, wr)
+
+            if self.face_ctrl.active:
+                lidar_blocked, lidar_reason = self._face_turn_lidar_blocked_locked(now)
+                if lidar_blocked:
+                    self._cancel_face_ctrl_locked(lidar_reason)
+                    return 0.0, 0.0
+                wl, wr, ev, info = self.face_ctrl.step(self.odom.x, self.odom.y, self.odom.yaw, now)
+                actual_delta = _normalize_angle(self.odom.yaw - self._face_start_yaw)
+                if ev == "DONE":
+                    self._event_queue.append(
+                        format_face_done_line(
+                            info["seq"],
+                            actual_delta,
+                            info["yaw_err_deg"],
+                            info["elapsed_s"],
+                            yaw_src=self.odom.yaw_src,
+                        )
+                    )
+                elif ev == "FAIL":
+                    self._event_queue.append(
+                        format_face_fail_line(
+                            info["seq"],
+                            info["reason"],
+                            actual_delta,
                             info["yaw_err_deg"],
                         )
                     )
@@ -1773,6 +1923,105 @@ class AdamSpineDaemon:
         if s == "DIAG":
             self._send_raw_cmd("STATUS")
             return
+        if s.startswith("FACE_CANCEL"):
+            with self._lock:
+                self._cancel_face_ctrl_locked("canceled")
+            return
+        if s.startswith("FACE_TURN,"):
+            parts = s.split(",")
+            seq: int | None = None
+            if len(parts) >= 2:
+                try:
+                    seq = int(parts[1])
+                except ValueError:
+                    seq = None
+            if len(parts) < 3 or seq is None:
+                if seq is not None:
+                    with self._lock:
+                        self._event_queue.append(format_face_fail_line(seq, "bad_arg", 0.0, 0.0))
+                return
+            try:
+                delta_yaw = float(parts[2])
+            except ValueError:
+                with self._lock:
+                    self._event_queue.append(format_face_fail_line(seq, "bad_arg", 0.0, 0.0))
+                return
+            if not math.isfinite(delta_yaw):
+                with self._lock:
+                    self._event_queue.append(format_face_fail_line(seq, "bad_arg", 0.0, 0.0))
+                return
+            clamped_delta = max(
+                -self.face_turn_max_delta_rad,
+                min(self.face_turn_max_delta_rad, delta_yaw),
+            )
+            req_deg = math.degrees(clamped_delta)
+            with self._lock:
+                if (
+                    self.emergency_stop
+                    or self.manual_estop
+                    or self.lidar_down
+                    or self.esp_fault != 0
+                    or self.require_zero_cmd_after_boot
+                ):
+                    self._event_queue.append(
+                        format_face_fail_line(seq, "safety_interlock", 0.0, req_deg)
+                    )
+                    return
+                if not (self.status_flags & IMU_VALID_FLAG):
+                    self._event_queue.append(
+                        format_face_fail_line(seq, "imu_invalid", 0.0, req_deg)
+                    )
+                    return
+                lidar_blocked, lidar_reason = self._face_turn_lidar_blocked_locked(rx_now)
+                if lidar_blocked:
+                    self._event_queue.append(
+                        format_face_fail_line(seq, lidar_reason, 0.0, req_deg)
+                    )
+                    return
+                cmd_active = (
+                    (abs(self.target_w_l) >= 1e-4 or abs(self.target_w_r) >= 1e-4)
+                    and (rx_now - self.last_cmd_time) < self.cmd_watchdog_s
+                )
+                if self.final_ctrl.active or cmd_active:
+                    self._event_queue.append(
+                        format_face_fail_line(seq, "nav_active", 0.0, req_deg)
+                    )
+                    return
+                if self.face_ctrl.active:
+                    self._event_queue.append(
+                        format_face_fail_line(seq, "busy", 0.0, req_deg)
+                    )
+                    return
+                if (
+                    abs(self.vel_l_rad_s) > self.face_turn_stationary_vel_rad_s
+                    or abs(self.vel_r_rad_s) > self.face_turn_stationary_vel_rad_s
+                ):
+                    self._event_queue.append(
+                        format_face_fail_line(seq, "not_stationary", 0.0, req_deg)
+                    )
+                    return
+                self._face_start_yaw = self.odom.yaw
+                target_yaw = _normalize_angle(self.odom.yaw + clamped_delta)
+                self.face_ctrl.timeout_s = max(
+                    2.0,
+                    min(4.0, 1.0 + abs(clamped_delta) / max(0.1, self.face_ctrl.min_omega_rad_s) * 1.2),
+                )
+                ok, reason = self.face_ctrl.start(
+                    seq=seq,
+                    gx=self.odom.x,
+                    gy=self.odom.y,
+                    gyaw=target_yaw,
+                    cur_x=self.odom.x,
+                    cur_y=self.odom.y,
+                    cur_yaw=self.odom.yaw,
+                    now=rx_now,
+                )
+                if not ok:
+                    self._event_queue.append(format_face_fail_line(seq, reason, 0.0, req_deg))
+                else:
+                    self.target_w_l = 0.0
+                    self.target_w_r = 0.0
+            return
         if s.startswith("FINAL_CANCEL"):
             with self._lock:
                 if self.final_ctrl.active:
@@ -1824,6 +2073,7 @@ class AdamSpineDaemon:
                         self._event_queue.append(
                             format_final_fail_line(old_seq, "superseded", old_dist, old_yaw_deg)
                         )
+                self._cancel_face_ctrl_locked("preempted_by_final")
                 ok, reason = self.final_ctrl.start(
                     seq=seq,
                     gx=gx,
@@ -1880,9 +2130,10 @@ class AdamSpineDaemon:
                             self._event_queue.append(
                                 format_final_fail_line(old_seq, "preempted_by_cmd", dist, yaw_err_deg)
                             )
+                    self._cancel_face_ctrl_locked("preempted_by_cmd")
             else:
                 with self._lock:
-                    if self.final_ctrl.active:
+                    if self.final_ctrl.active or self.face_ctrl.active:
                         return
             self.update_command(wl, wr, now=rx_now)
 
@@ -1994,6 +2245,7 @@ class AdamSpineDaemon:
                     print(f"[adam_spine] Bridge connection error: {e}")
             finally:
                 if client is not None:
+                    self._on_tcp_client_disconnected()
                     try:
                         client.close()
                     except Exception:
@@ -2065,6 +2317,18 @@ def main() -> None:
     parser.add_argument("--self-mask-rear-deg", type=float, default=0.0, help="Raw LiDAR angle center of rear chassis/camera occlusion.")
     parser.add_argument("--self-mask-half-deg", type=float, default=45.0, help="Half-width (deg) of rear self-occlusion sector.")
     parser.add_argument("--self-mask-dist", type=float, default=0.0, help="Max range (m) ignored as rear self-occlusion for safety reflex.")
+    parser.add_argument("--scan-yaw-offset-deg", type=float, default=180.0, help="LiDAR yaw offset (deg) matching adam_spine_bridge.")
+    parser.add_argument(
+        "--no-invert-scan-angles",
+        action="store_true",
+        help="Disable LiDAR angle inversion (default True, matching adam_spine_bridge).",
+    )
+    parser.add_argument("--lidar-x", type=float, default=0.165, help="LiDAR X offset (m) ahead of wheel axle center.")
+    parser.add_argument("--lidar-y", type=float, default=0.020, help="LiDAR Y offset (m) left of wheel axle center.")
+    parser.add_argument("--robot-radius", type=float, default=0.255, help="Robot footprint radius (m) about wheel axle center.")
+    parser.add_argument("--face-turn-clearance", type=float, default=0.10, help="Extra clearance margin (m) beyond robot_radius for FACE_TURN.")
+    parser.add_argument("--face-turn-self-radius", type=float, default=0.27, help="Self-body filter radius (m) about wheel axle center.")
+    parser.add_argument("--face-turn-fov-half-deg", type=float, default=108.0, help="Valid front LiDAR FOV half-angle (deg) for FACE_TURN.")
     parser.add_argument("--wheel-radius", type=float, default=0.0507, help="Calibrated wheel radius (m) for Pi-side odometry integration.")
     parser.add_argument("--track-width", type=float, default=0.399, help="Calibrated track width (m) for Pi-side odometry integration.")
     parser.add_argument("--gyro-scale", type=float, default=1.005619, help="Calibrated MPU6050 Gyro Z scale factor (360-deg LiDAR wall benchmark).")
@@ -2082,6 +2346,14 @@ def main() -> None:
         self_mask_rear_deg=args.self_mask_rear_deg,
         self_mask_half_deg=args.self_mask_half_deg,
         self_mask_dist_m=args.self_mask_dist,
+        scan_yaw_offset_deg=args.scan_yaw_offset_deg,
+        invert_scan_angles=not args.no_invert_scan_angles,
+        lidar_x_m=args.lidar_x,
+        lidar_y_m=args.lidar_y,
+        robot_radius_m=args.robot_radius,
+        face_turn_clearance_m=args.face_turn_clearance,
+        face_turn_self_radius_m=args.face_turn_self_radius,
+        face_turn_fov_half_deg=args.face_turn_fov_half_deg,
         wheel_radius_m=args.wheel_radius,
         track_width_m=args.track_width,
         gyro_scale=args.gyro_scale,

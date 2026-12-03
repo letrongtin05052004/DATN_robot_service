@@ -227,3 +227,34 @@ def test_on_playback_start_and_end_ignored_during_paused_confirm_and_confirmed()
     sm.on_playback_end()
     sm.on_playback_start(turn_id="turn_other", message_id="seg_9")
     assert sm.state == BargeInState.CONFIRMED
+
+
+def test_motor_busy_suppresses_stage1_barge_in_and_300ms_tail():
+    clk = FakeClock()
+    cfg = BargeInConfig(mode="free_vad", trigger_chunks=2)
+    sm = BargeInStateMachine(cfg, clock=clk)
+    sm.on_playback_start(turn_id="turn_mb", message_id="seg_0")
+
+    # While motor_busy=True, motor noise speech chunks MUST NOT trigger Stage-1 pause
+    sm.set_motor_busy(True)
+    assert sm.is_motor_busy() is True
+    for i in range(6):
+        clk.advance(0.032)
+        assert sm.feed(_chunk(i), is_speech=True) == []
+    assert sm.state == BargeInState.SPEAKING
+
+    # After motor_busy=False, 300ms tail still suppresses Stage-1 pause
+    sm.set_motor_busy(False, tail_s=0.30)
+    clk.advance(0.15)
+    assert sm.is_motor_busy() is True
+    assert sm.feed(_chunk(7), is_speech=True) == []
+    assert sm.feed(_chunk(8), is_speech=True) == []
+    assert sm.state == BargeInState.SPEAKING
+
+    # Past 300ms tail, real speech triggers Stage-1 pause normally
+    clk.advance(0.20)
+    assert sm.is_motor_busy() is False
+    sm.feed(_chunk(9), is_speech=True)
+    acts = sm.feed(_chunk(10), is_speech=True)
+    assert acts and acts[0]["action"] == BargeInAction.PAUSE_PLAYBACK.value
+    assert sm.state == BargeInState.PAUSED_CONFIRM
