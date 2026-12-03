@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections import deque
 import json
 import math
+import os
 import select
 import socket
 import threading
@@ -634,6 +635,84 @@ class SpineBridgeCore:
         }
 
 
+def parse_heal_line(line: str) -> dict[str, Any] | None:
+    """Parse `HEAL,<json>` line from Pi 5 adam_spine."""
+    if not line.startswith("HEAL,"):
+        return None
+    raw = line[len("HEAL,") :].strip()
+    if not raw:
+        return None
+    try:
+        obj = json.loads(raw)
+    except Exception:
+        return None
+    return obj if isinstance(obj, dict) else None
+
+
+def parse_heal_ack_line(line: str) -> dict[str, Any] | None:
+    """Parse `HEAL_ACK,<cmd_id>,<ok>,<code>,<epoch>` line from Pi 5 adam_spine."""
+    if not line.startswith("HEAL_ACK,"):
+        return None
+    parts = line.strip().split(",", 4)
+    if len(parts) != 5:
+        return None
+    return {
+        "cmd_id": parts[1],
+        "ok": parts[2] == "1",
+        "code": parts[3],
+        "epoch": parts[4],
+    }
+
+
+class BridgeHealProtocolState:
+    """Tracks Pi 5 HEAL handshake and guarantees backward-safe ESTOP framing."""
+
+    def __init__(self) -> None:
+        self.pi_heal_supported: bool = False
+
+    def on_connect(self) -> None:
+        self.pi_heal_supported = False
+
+    def on_heal_line(self, line: str) -> dict[str, Any] | None:
+        parsed = parse_heal_line(line)
+        if parsed is not None:
+            self.pi_heal_supported = True
+        return parsed
+
+    def build_estop_lines(self, origin: str = "human_dash", heal_enabled: bool = False) -> list[str]:
+        """Always emit legacy `ESTOP\\n` first so old spines always stop safely."""
+        lines = ["ESTOP\n"]
+        if heal_enabled and self.pi_heal_supported and origin:
+            lines.append(f"ESTOP_ORIGIN,{origin}\n")
+        return lines
+
+
+def dispatch_tcp_line(line: str, handlers: dict[str, Any]) -> bool:
+    """Route a single TCP line from Pi 5 to its registered handler; ignore unknown prefixes."""
+    if line.startswith("ODOM,"):
+        fn = handlers.get("odom")
+    elif line.startswith("SCAN2,"):
+        fn = handlers.get("scan2")
+    elif line.startswith("STATE,"):
+        fn = handlers.get("state")
+    elif line.startswith("SCAN,"):
+        fn = handlers.get("scan")
+    elif line.startswith("FINAL_DONE,") or line.startswith("FINAL_FAIL,"):
+        fn = handlers.get("final")
+    elif line.startswith("FACE_DONE,") or line.startswith("FACE_FAIL,"):
+        fn = handlers.get("face")
+    elif line.startswith("HEAL,"):
+        fn = handlers.get("heal")
+    elif line.startswith("HEAL_ACK,"):
+        fn = handlers.get("heal_ack")
+    else:
+        return False
+    if fn is None:
+        return False
+    fn(line)
+    return True
+
+
 def _import_ros2():
     import rclpy
     from rclpy.node import Node
@@ -772,6 +851,12 @@ class AdamSpineBridgeNode:
                 self._final_active: bool = False
                 self._final_start_mono: float = 0.0
                 self._face_state = FaceChannelState(active_timeout_s=5.0, max_req_map=64)
+                self._heal_bridge_enable = os.getenv("ADAM_HEAL_BRIDGE_ENABLE", "false").strip().lower() in (
+                    "1",
+                    "true",
+                    "yes",
+                )
+                self._heal_proto = BridgeHealProtocolState()
                 self._latest_state_meta: dict[str, int] = {
                     "v_bat_mv": -1,
                     "t_seq_drops": 0,
@@ -785,6 +870,17 @@ class AdamSpineBridgeNode:
                 self.telemetry_pub = self.create_publisher(ros["String"], "/adam/telemetry", 10)
                 self.final_status_pub = self.create_publisher(ros["String"], "/adam/final_status", 10)
                 self.face_status_pub = self.create_publisher(ros["String"], "/adam/face_status", 10)
+                try:
+                    from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+
+                    heal_qos = QoSProfile(
+                        depth=1,
+                        reliability=ReliabilityPolicy.RELIABLE,
+                        durability=DurabilityPolicy.TRANSIENT_LOCAL,
+                    )
+                except Exception:
+                    heal_qos = 10
+                self.heal_status_pub = self.create_publisher(ros["String"], "/adam/heal/status", heal_qos)
                 self._last_telem_pub = 0.0
                 self.tf_broadcaster = ros["TransformBroadcaster"](self)
                 self.tf_buffer = ros["Buffer"]()
@@ -984,10 +1080,26 @@ class AdamSpineBridgeNode:
                     self._send_tcp_line(wire)
 
             def _on_estop(self, request, response):
-                ok = self._send_tcp_line("ESTOP\n")
+                with self._state_lock:
+                    lines = self._heal_proto.build_estop_lines(
+                        origin="human_dash",
+                        heal_enabled=self._heal_bridge_enable,
+                    )
+                ok = self._send_tcp_line(lines[0])
+                if ok:
+                    for meta_ln in lines[1:]:
+                        self._send_tcp_line(meta_ln)
                 response.success = ok
                 response.message = "Sent ESTOP to adam_spine" if ok else "adam_spine TCP disconnected"
                 return response
+
+            def _handle_heal_line(self, line: str) -> None:
+                with self._state_lock:
+                    parsed = self._heal_proto.on_heal_line(line)
+                if parsed is not None:
+                    smsg = self._ros["String"]()
+                    smsg.data = json.dumps(parsed, separators=(",", ":"))
+                    self.heal_status_pub.publish(smsg)
 
             def _on_reset_estop(self, request, response):
                 ok = self._send_tcp_line("RESET_ESTOP\n")
@@ -1011,6 +1123,7 @@ class AdamSpineBridgeNode:
                             self.core.on_reconnect()
                             self._final_active = False
                             self._face_state.clear_active()
+                            self._heal_proto.on_connect()
                         with self._sock_lock:
                             self.sock = sock
                         self.get_logger().info(
@@ -1019,6 +1132,15 @@ class AdamSpineBridgeNode:
 
                         buf = ""
                         last_rx = time.monotonic()
+                        tcp_handlers = {
+                            "odom": self._handle_odom,
+                            "scan2": self._publish_scan2,
+                            "state": self._handle_state,
+                            "scan": self._publish_scan,
+                            "final": self._handle_final_status,
+                            "face": self._handle_face_status,
+                            "heal": self._handle_heal_line,
+                        }
                         while self.running:
                             r, _, _ = select.select([sock], [], [], 0.5)
                             if not r:
@@ -1035,18 +1157,7 @@ class AdamSpineBridgeNode:
                             buf += chunk
                             while "\n" in buf:
                                 line, buf = buf.split("\n", 1)
-                                if line.startswith("ODOM,"):
-                                    self._handle_odom(line)
-                                elif line.startswith("SCAN2,"):
-                                    self._publish_scan2(line)
-                                elif line.startswith("STATE,"):
-                                    self._handle_state(line)
-                                elif line.startswith("SCAN,"):
-                                    self._publish_scan(line)
-                                elif line.startswith("FINAL_DONE,") or line.startswith("FINAL_FAIL,"):
-                                    self._handle_final_status(line)
-                                elif line.startswith("FACE_DONE,") or line.startswith("FACE_FAIL,"):
-                                    self._handle_face_status(line)
+                                dispatch_tcp_line(line, tcp_handlers)
                     except Exception as e:
                         if self.running:
                             self.get_logger().warn(f"Bridge connection dropped: {e}. Retrying in 2s...")

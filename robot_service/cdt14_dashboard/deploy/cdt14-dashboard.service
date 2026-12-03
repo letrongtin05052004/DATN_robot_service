@@ -2,6 +2,8 @@
 Description=CDT14 Dashboard Gateway (Robot ADAM - IUH)
 After=network-online.target adam-base.service adam-ai.service
 Wants=network-online.target adam-base.service adam-ai.service
+StartLimitIntervalSec=300
+StartLimitBurst=5
 
 [Service]
 Type=simple

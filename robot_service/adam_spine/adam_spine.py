@@ -20,7 +20,27 @@ import select
 import socket
 import threading
 import time
+import uuid
 from typing import Any, Callable
+
+try:
+    from pi_health_publisher import read_power_throttled
+    from self_healing_pi import (
+        EstopOriginTracker,
+        PowerMonitor,
+        build_p0_heal_payload,
+        format_heal_tcp_line,
+        read_system_boot_id,
+    )
+except ImportError:
+    from .pi_health_publisher import read_power_throttled
+    from .self_healing_pi import (
+        EstopOriginTracker,
+        PowerMonitor,
+        build_p0_heal_payload,
+        format_heal_tcp_line,
+        read_system_boot_id,
+    )
 
 # Cơ khí tiêu chuẩn khớp với C8+A1 firmware_config.h & URDF
 WHEEL_RADIUS_M = 0.050       # D = 0.100 m (R = 50 mm)
@@ -163,6 +183,125 @@ class BatteryMqttPublisher:
 
         try:
             client.publish(self.online_topic, payload="0", qos=1, retain=False)
+        except Exception:
+            pass
+        try:
+            client.loop_stop()
+            client.disconnect()
+        except Exception:
+            pass
+        self._client = None
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        if self._thread is not None:
+            self._thread.join(timeout=1.5)
+            self._thread = None
+
+
+class HealMqttPublisher:
+    """Non-blocking MQTT publisher for `robot/system/heal` (retained) + LWT `robot/system/heal/online` (retained)."""
+
+    def __init__(
+        self,
+        host: str,
+        port: int = DEFAULT_MQTT_PORT,
+        topic: str = "robot/system/heal",
+        online_topic: str = "robot/system/heal/online",
+        client_id: str = "adam_spine_heal",
+    ) -> None:
+        self.host = host
+        self.port = int(port)
+        self.topic = topic
+        self.online_topic = online_topic
+        self.client_id = client_id
+        self._queue: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=1)
+        self._stop_event = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._client: Any = None
+        self._last_payload: dict[str, Any] | None = None
+        self.publish_count: int = 0
+        self.publish_errors: int = 0
+
+    def _on_connect(self, client: Any, _userdata: Any, _flags: Any, rc: Any = 0, _props: Any = None) -> None:
+        if rc != 0:
+            self.publish_errors += 1
+            return
+        try:
+            self._publish_online(client)
+            if self._last_payload is not None:
+                self._publish_payload(client, self._last_payload)
+        except Exception:
+            self.publish_errors += 1
+
+    def _configure_client(self, client: Any) -> None:
+        client.will_set(self.online_topic, payload="0", qos=1, retain=True)
+        client.on_connect = self._on_connect
+
+    def _publish_online(self, client: Any) -> None:
+        client.publish(self.online_topic, payload="1", qos=1, retain=True)
+
+    def _publish_payload(self, client: Any, payload: dict[str, Any]) -> bool:
+        self._last_payload = dict(payload)
+        info = client.publish(
+            self.topic,
+            payload=json.dumps(payload, separators=(",", ":")),
+            qos=1,
+            retain=True,
+        )
+        return getattr(info, "rc", 0) == 0
+
+    def start(self) -> None:
+        if self._thread is not None:
+            return
+        self._stop_event.clear()
+        self._thread = threading.Thread(target=self._run, name="adam-heal-mqtt", daemon=True)
+        self._thread.start()
+
+    def publish_latest(self, payload: dict[str, Any]) -> None:
+        try:
+            self._queue.get_nowait()
+        except queue.Empty:
+            pass
+        try:
+            self._queue.put_nowait(payload)
+        except queue.Full:
+            pass
+
+    def _run(self) -> None:
+        try:
+            import paho.mqtt.client as mqtt  # type: ignore
+        except Exception:
+            self.publish_errors += 1
+            return
+
+        if hasattr(mqtt, "CallbackAPIVersion"):
+            client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=self.client_id)
+        else:
+            client = mqtt.Client(client_id=self.client_id)
+        self._client = client
+        try:
+            self._configure_client(client)
+            client.connect_async(self.host, self.port, keepalive=30)
+            client.loop_start()
+        except Exception:
+            self.publish_errors += 1
+
+        while not self._stop_event.is_set():
+            try:
+                payload = self._queue.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            try:
+                if self._publish_payload(client, payload):
+                    self.publish_count += 1
+                else:
+                    self.publish_errors += 1
+            except Exception:
+                self.publish_errors += 1
+
+        try:
+            client.publish(self.online_topic, payload="0", qos=1, retain=True)
         except Exception:
             pass
         try:
@@ -794,6 +933,8 @@ class AdamSpineDaemon:
         mqtt_host: str | None = None,
         mqtt_port: int = DEFAULT_MQTT_PORT,
         battery_publish_override: Callable[[dict[str, Any]], None] | None = None,
+        heal_pi_enable: bool | None = None,
+        heal_publish_override: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
         if wheel_map not in ("m1_left", "m1_right"):
             raise ValueError(f"Unsupported wheel_map: {wheel_map}")
@@ -938,6 +1079,32 @@ class AdamSpineDaemon:
 
         self._lock = threading.Lock()
         self._serial_write_lock = threading.Lock()
+
+        # Phase P0 Self-Healing telemetry (default OFF -> zero new bytes)
+        env_heal = os.getenv("ADAM_HEAL_PI_ENABLE", "false").strip().lower() in ("1", "true", "yes")
+        self.heal_pi_enable: bool = env_heal if heal_pi_enable is None else bool(heal_pi_enable)
+        self._pi_boot_id: str = read_system_boot_id()
+        self._estop_origin = EstopOriginTracker()
+        self._power_monitor = PowerMonitor()
+        self._latest_power_raw: dict[str, Any] = {
+            "throttled_hex": None,
+            "undervoltage_now": None,
+            "undervoltage_occurred": None,
+        }
+        self._power_thread: threading.Thread | None = None
+        self._power_stop_event = threading.Event()
+        self._heal_seq: int = 0
+        self._last_heal_emit_time: float = -1e9
+        self._last_heal_sig: tuple[Any, ...] | None = None
+        self._heal_tcp_queue: deque[str] = deque(maxlen=4)
+        self._heal_publish_override = heal_publish_override
+        self._heal_publisher: HealMqttPublisher | None = (
+            HealMqttPublisher(host=mqtt_host, port=mqtt_port)
+            if (self.heal_pi_enable and mqtt_host and heal_publish_override is None)
+            else None
+        )
+        self._tcp_client_connected: bool = False
+        self._tcp_disconnected_since: float | None = time.monotonic()
 
     def _next_req_id(self) -> int:
         self.req_id = (self.req_id % 2147483647) + 1
@@ -1489,11 +1656,12 @@ class AdamSpineDaemon:
                         format_final_fail_line(seq, "link_lost", dist, yaw_err_deg)
                     )
 
-    def trigger_estop(self) -> None:
+    def trigger_estop(self, now: float | None = None) -> None:
         """Kích hoạt dừng khẩn cấp tức thời (chốt manual_estop cho tới khi nhận RESET)."""
         send_bang = False
         with self._lock:
             self.manual_estop = True
+            self._estop_origin.on_estop("human_legacy", now=now)
             self.target_w_l = 0.0
             self.target_w_r = 0.0
             self._clear_since = None
@@ -1516,6 +1684,7 @@ class AdamSpineDaemon:
         need_clear = False
         with self._lock:
             self.manual_estop = False
+            self._estop_origin.on_reset_estop()
             self._clear_since = None
             need_clear = (self.esp_fault != 0 or self.esp_state == "FAULT") and (self.serial_conn is not None)
             lidar_safe = (not self.lidar_down) and (
@@ -1912,7 +2081,12 @@ class AdamSpineDaemon:
             return
         rx_now = time.time() if now is None else float(now)
         if s == "!" or s == "ESTOP":
-            self.trigger_estop()
+            self.trigger_estop(now=rx_now)
+            return
+        if s.startswith("ESTOP_ORIGIN,"):
+            origin = s.split(",", 1)[1].strip()
+            with self._lock:
+                self._estop_origin.on_estop_origin(origin, now=rx_now)
             return
         if s == "RESET" or s == "RESET_ESTOP":
             self.reset_estop(now=rx_now)
@@ -2163,6 +2337,95 @@ class AdamSpineDaemon:
                 list(self.latest_scan_ranges),
             )
 
+    def _power_poll_worker(self) -> None:
+        """Background power/HEAL loop: polls Pi power at 1 Hz and ticks HEAL telemetry at 2 Hz independently of TCP."""
+        last_power_poll = -1e9
+        while not self._power_stop_event.is_set():
+            now_mono = time.monotonic()
+            if (now_mono - last_power_poll) >= 1.0:
+                last_power_poll = now_mono
+                sample = read_power_throttled()
+                with self._lock:
+                    self._latest_power_raw = sample
+            self.tick_heal_telemetry()
+            self._power_stop_event.wait(0.5)
+
+    def tick_heal_telemetry(self, now: float | None = None) -> dict[str, Any] | None:
+        """Independent 2 Hz / on-change P0 HEAL builder & MQTT publisher (runs even without TCP client)."""
+        if not self.heal_pi_enable:
+            return None
+        t_wall = time.time() if now is None else float(now)
+        t_mono = time.monotonic() if now is None else float(now)
+        with self._lock:
+            batt_v = (self.v_bat_mv / 1000.0) if self.v_bat_mv > 0 else None
+            batt_warn = int(self.battery_state.get("warning", 0)) if isinstance(getattr(self, "battery_state", None), dict) else None
+            charging = bool(self.battery_state.get("charging", False)) if isinstance(getattr(self, "battery_state", None), dict) else False
+            power = self._power_monitor.update(
+                self._latest_power_raw.get("undervoltage_now"),
+                self._latest_power_raw.get("throttled_hex"),
+                batt_v,
+                batt_warn,
+                charging=charging,
+            )
+            sig = (
+                self.manual_estop,
+                self._estop_origin.origin,
+                self.esp_state,
+                self.esp_fault,
+                self.lidar_down,
+                bool(power.get("undervoltage_now")),
+                bool(power.get("undervoltage_hard")),
+                bool(power.get("batt_low_hard")),
+                self.final_ctrl.active,
+                self._tcp_client_connected,
+            )
+            due = (t_mono - self._last_heal_emit_time) >= 0.50
+            changed = sig != self._last_heal_sig
+            if not due and not changed:
+                return None
+            self._last_heal_emit_time = t_mono
+            self._last_heal_sig = sig
+            self._heal_seq += 1
+            lost_s = (
+                max(0.0, t_mono - self._tcp_disconnected_since)
+                if (not self._tcp_client_connected and self._tcp_disconnected_since is not None)
+                else 0.0
+            )
+            payload = build_p0_heal_payload(
+                boot_id=self._pi_boot_id,
+                seq=self._heal_seq,
+                ts_wall=t_wall,
+                ts_mono=t_mono,
+                estop_origin=self._estop_origin.origin,
+                manual_estop=self.manual_estop,
+                esp_state=self.esp_state,
+                esp_fault=self.esp_fault,
+                power=power,
+                lidar_down=self.lidar_down,
+                laptop_link_ok=self._tcp_client_connected,
+                laptop_lost_s=lost_s,
+                final_active=self.final_ctrl.active,
+            )
+            self._heal_tcp_queue.append(format_heal_tcp_line(payload))
+        if self._heal_publish_override is not None:
+            self._heal_publish_override(payload)
+        elif self._heal_publisher is not None:
+            self._heal_publisher.publish_latest(payload)
+        return payload
+
+    def drain_heal_lines(self, now: float | None = None) -> list[str]:
+        """Return queued P0 HEAL TCP lines. Always [] when ADAM_HEAL_PI_ENABLE=false."""
+        if not self.heal_pi_enable:
+            return []
+        if now is not None:
+            self.tick_heal_telemetry(now=now)
+        with self._lock:
+            if not self._heal_tcp_queue:
+                return []
+            out = list(self._heal_tcp_queue)
+            self._heal_tcp_queue.clear()
+            return out
+
     def start_network_bridge(self) -> None:
         """Lightweight TCP server to interface with Laptop ros2_control hardware interface."""
         server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -2180,6 +2443,8 @@ class AdamSpineDaemon:
                 client.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                 print(f"[adam_spine] Laptop connected from {addr}")
                 with self._lock:
+                    self._tcp_client_connected = True
+                    self._tcp_disconnected_since = None
                     self._last_cmd_seq = None
                     self.laptop_clock.reset()
                     self._odom_queue.clear()
@@ -2205,6 +2470,7 @@ class AdamSpineDaemon:
 
                     chunks: list[str] = []
                     chunks.extend(self.drain_event_lines())
+                    chunks.extend(self.drain_heal_lines())
                     odom_recs = self.drain_odom_records()
                     for rec in odom_recs:
                         chunks.append(format_odom_line(rec))
@@ -2245,6 +2511,9 @@ class AdamSpineDaemon:
                     print(f"[adam_spine] Bridge connection error: {e}")
             finally:
                 if client is not None:
+                    with self._lock:
+                        self._tcp_client_connected = False
+                        self._tcp_disconnected_since = time.monotonic()
                     self._on_tcp_client_disconnected()
                     try:
                         client.close()
@@ -2257,6 +2526,14 @@ class AdamSpineDaemon:
         self.start_lidar_thread()
         if self._battery_publisher is not None:
             self._battery_publisher.start()
+        if self.heal_pi_enable:
+            self._power_stop_event.clear()
+            self._power_thread = threading.Thread(
+                target=self._power_poll_worker, name="adam-power-poll", daemon=True
+            )
+            self._power_thread.start()
+            if self._heal_publisher is not None:
+                self._heal_publisher.start()
 
         bridge_thread = threading.Thread(target=self.start_network_bridge, daemon=True)
         bridge_thread.start()
@@ -2278,6 +2555,12 @@ class AdamSpineDaemon:
             print("\n[adam_spine] Shutting down...")
         finally:
             self.running = False
+            self._power_stop_event.set()
+            if self._power_thread is not None:
+                self._power_thread.join(timeout=1.5)
+                self._power_thread = None
+            if self._heal_publisher is not None:
+                self._heal_publisher.stop()
             if self._battery_publisher is not None:
                 self._battery_publisher.stop()
             self._write_serial(b"!")
