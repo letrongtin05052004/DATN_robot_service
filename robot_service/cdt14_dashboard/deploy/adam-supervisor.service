@@ -1,0 +1,26 @@
+[Unit]
+Description=ADAM Tier-2 Self-Healing Supervisor (isolated from Dashboard web process)
+After=network-online.target adam-base.service
+Wants=network-online.target adam-base.service
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=tinle
+Group=tinle
+WorkingDirectory=/home/tinle/DATN/robot_service/cdt14_dashboard
+Environment="ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST"
+Environment="ADAM_SUPERVISOR_ENABLE=false"
+Environment="ADAM_SUPERVISOR_ACT=false"
+Environment="ADAM_GOAL_LEASE_MODE=off"
+EnvironmentFile=-/home/tinle/DATN/robot_service/cdt14_dashboard/var/service.env
+ExecStart=/home/tinle/DATN/robot_service/cdt14_dashboard/.venv/bin/python -m cdt14_dashboard.supervisor
+Restart=on-failure
+RestartSec=5
+KillMode=control-group
+KillSignal=SIGINT
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

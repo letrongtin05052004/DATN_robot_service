@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import threading
 from typing import Any, Literal
+import uuid
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
@@ -94,6 +95,10 @@ class TtsBody(BaseModel):
 
 class DiagActionBody(BaseModel):
     action: Literal["ping_esp32", "reset_costmap", "test_tts", "reconnect_mqtt", "calibrate_imu"]
+
+
+class HealAckBody(BaseModel):
+    key: str = Field(default="*", min_length=1, max_length=64)
 
 
 class AiInjectBody(BaseModel):
@@ -927,6 +932,34 @@ def create_app(
         push_log("SYS", "INFO", f"diag.{body.action}: {out}")
         audit.record(user=sess.user, role=sess.role, ip=_client_ip(request), action="diag.action", args={"action": body.action}, result="ok")
         return {"ok": True, "action": body.action, "output": out}
+
+    @app.post("/api/heal/ack")
+    async def api_heal_ack(body: HealAckBody, request: Request):
+        _check_csrf(request)
+        sess = _require_op(request, need_lease=True)
+        _require_control_writable()
+        cmd_id = f"ack-{uuid.uuid4().hex[:8]}"
+        if backend is not None:
+            res = {"cmd_id": cmd_id, "ok": True, "code": "OK", "epoch": "mock-0001"}
+        elif ros_bridge is not None and hasattr(ros_bridge, "send_heal_ack_sync"):
+            res = await asyncio.to_thread(ros_bridge.send_heal_ack_sync, cmd_id, body.key, sess.user)
+        else:
+            res = {"cmd_id": cmd_id, "ok": False, "code": "BRIDGE_UNAVAILABLE", "epoch": ""}
+        ok = bool(res.get("ok", False))
+        code = str(res.get("code", "UNKNOWN"))
+        audit.record(
+            user=sess.user,
+            role=sess.role,
+            ip=_client_ip(request),
+            action="heal.ack",
+            args={"key": body.key, "cmd_id": cmd_id, "code": code},
+            result="ok" if ok else "rejected",
+            lease=lease.current.lease_id if lease.current else None,
+        )
+        push_log("HEAL", "INFO" if ok else "WARN", f"ACK_AND_RESUME({body.key}) -> {code} ({cmd_id})")
+        if not ok:
+            return _err(409 if code in ("MANUAL_ESTOP_LATCHED", "HARD_CONDITION_ACTIVE") else 503, code, f"ACK thất bại: {code}")
+        return {"ok": True, "cmd_id": cmd_id, "code": code, "epoch": res.get("epoch", "")}
 
     @app.get("/api/diag/bundle")
     async def api_diag_bundle(request: Request):

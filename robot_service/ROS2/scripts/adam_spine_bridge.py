@@ -687,6 +687,52 @@ class BridgeHealProtocolState:
         return lines
 
 
+def format_heal_cmd_to_tcp(
+    cmd_obj: dict[str, Any],
+    *,
+    pi_heal_supported: bool,
+) -> tuple[list[str] | None, str | None]:
+    """Encode a `/adam/heal/cmd` JSON object into CSV TCP lines respecting Pi handshake."""
+    if not isinstance(cmd_obj, dict):
+        return None, "BAD_CMD"
+    verb = str(cmd_obj.get("cmd", "")).strip().upper()
+    if verb == "ESTOP":
+        origin = str(cmd_obj.get("origin", "human_dash")).strip()
+        lines = ["ESTOP\n"]
+        if pi_heal_supported and origin:
+            lines.append(f"ESTOP_ORIGIN,{origin}\n")
+        return lines, None
+    if not pi_heal_supported:
+        return None, "PI_HEAL_UNSUPPORTED"
+    cmd_id = str(cmd_obj.get("cmd_id", "")).strip()
+    if verb == "ACK_AND_RESUME":
+        key = str(cmd_obj.get("key", "*")).strip() or "*"
+        op = str(cmd_obj.get("operator", "")).strip()
+        return [f"ACK_AND_RESUME,{cmd_id},{key},{op}\n"], None
+    if verb == "RESET_ESTOP":
+        op = str(cmd_obj.get("operator", "")).strip()
+        return [f"RESET_ESTOP,{cmd_id},{op}\n"], None
+    if verb == "RECOVER_BEGIN":
+        ep = str(cmd_obj.get("epoch", "new")).strip() or "new"
+        reason = str(cmd_obj.get("reason", "")).strip()
+        return [f"RECOVER_BEGIN,{cmd_id},{ep},{reason}\n"], None
+    if verb == "RECOVER_EXTEND":
+        ep = str(cmd_obj.get("epoch", "")).strip()
+        return [f"RECOVER_EXTEND,{cmd_id},{ep}\n"], None
+    if verb == "RECOVER_END":
+        ep = str(cmd_obj.get("epoch", "")).strip()
+        outcome = str(cmd_obj.get("outcome", "fail")).strip()
+        return [f"RECOVER_END,{cmd_id},{ep},{outcome}\n"], None
+    if verb == "AUTO_CLEAR":
+        ep = str(cmd_obj.get("epoch", "")).strip()
+        fault = cmd_obj.get("fault", "")
+        return [f"AUTO_CLEAR,{cmd_id},{ep},{fault}\n"], None
+    if verb == "LEASE_MIRROR":
+        active = 1 if bool(cmd_obj.get("active", False)) else 0
+        return [f"LEASE_MIRROR,{active}\n"], None
+    return None, "UNKNOWN_CMD"
+
+
 def dispatch_tcp_line(line: str, handlers: dict[str, Any]) -> bool:
     """Route a single TCP line from Pi 5 to its registered handler; ignore unknown prefixes."""
     if line.startswith("ODOM,"):
@@ -881,6 +927,10 @@ class AdamSpineBridgeNode:
                 except Exception:
                     heal_qos = 10
                 self.heal_status_pub = self.create_publisher(ros["String"], "/adam/heal/status", heal_qos)
+                self.heal_ack_pub = self.create_publisher(ros["String"], "/adam/heal/ack", 10)
+                self.heal_cmd_sub = self.create_subscription(
+                    ros["String"], "/adam/heal/cmd", self._on_heal_cmd, 10
+                )
                 self._last_telem_pub = 0.0
                 self.tf_broadcaster = ros["TransformBroadcaster"](self)
                 self.tf_buffer = ros["Buffer"]()
@@ -1101,6 +1151,43 @@ class AdamSpineBridgeNode:
                     smsg.data = json.dumps(parsed, separators=(",", ":"))
                     self.heal_status_pub.publish(smsg)
 
+            def _handle_heal_ack_line(self, line: str) -> None:
+                parsed = parse_heal_ack_line(line)
+                if parsed is not None:
+                    smsg = self._ros["String"]()
+                    smsg.data = json.dumps(parsed, separators=(",", ":"))
+                    self.heal_ack_pub.publish(smsg)
+
+            def _on_heal_cmd(self, msg) -> None:
+                try:
+                    cmd_obj = json.loads(str(msg.data))
+                except Exception:
+                    return
+                with self._state_lock:
+                    supported = self._heal_proto.pi_heal_supported
+                lines, err = format_heal_cmd_to_tcp(cmd_obj, pi_heal_supported=supported)
+                if err is not None or not lines:
+                    cmd_id = str(cmd_obj.get("cmd_id", "")) if isinstance(cmd_obj, dict) else ""
+                    if cmd_id:
+                        smsg = self._ros["String"]()
+                        smsg.data = json.dumps(
+                            {"cmd_id": cmd_id, "ok": False, "code": err or "BAD_CMD", "epoch": ""},
+                            separators=(",", ":"),
+                        )
+                        self.heal_ack_pub.publish(smsg)
+                    return
+                for ln in lines:
+                    if not self._send_tcp_line(ln):
+                        cmd_id = str(cmd_obj.get("cmd_id", "")) if isinstance(cmd_obj, dict) else ""
+                        if cmd_id:
+                            smsg = self._ros["String"]()
+                            smsg.data = json.dumps(
+                                {"cmd_id": cmd_id, "ok": False, "code": "TCP_DISCONNECTED", "epoch": ""},
+                                separators=(",", ":"),
+                            )
+                            self.heal_ack_pub.publish(smsg)
+                        break
+
             def _on_reset_estop(self, request, response):
                 ok = self._send_tcp_line("RESET_ESTOP\n")
                 response.success = ok
@@ -1140,6 +1227,7 @@ class AdamSpineBridgeNode:
                             "final": self._handle_final_status,
                             "face": self._handle_face_status,
                             "heal": self._handle_heal_line,
+                            "heal_ack": self._handle_heal_ack_line,
                         }
                         while self.running:
                             r, _, _ = select.select([sock], [], [], 0.5)

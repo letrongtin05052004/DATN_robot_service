@@ -24,6 +24,7 @@ def handle_mqtt_message(
     payload_bytes: bytes,
     state: StateStore,
     on_log: Callable[[str, str, str], None] | None = None,
+    retain: bool = False,
 ) -> None:
     """Pure parser for robot telemetry MQTT messages -> atomic StateStore updates."""
     # Never decode heavy audio WAV payloads
@@ -37,6 +38,13 @@ def handle_mqtt_message(
         state.set_battery_lwt_offline(offline)
         if offline and on_log:
             on_log("ESP32", "WARN", "MQTT LWT: robot/system/battery/online = 0")
+        return
+
+    if topic == "robot/system/heal/online":
+        offline = text in ("0", "false", "offline")
+        state.set_heal_lwt_offline(offline)
+        if offline and on_log:
+            on_log("HEAL", "WARN", "MQTT LWT: robot/system/heal/online = 0")
         return
 
     try:
@@ -100,6 +108,11 @@ def handle_mqtt_message(
         if pi_upd:
             state.mark_rx("pi5")
             state.update_section("health", pi_upd, subsection="pi5")
+
+    elif topic == "robot/system/heal":
+        if data.get("v") is not None and data.get("v") != 1:
+            return
+        state.update_heal_snapshot(data, retained=bool(retain))
 
     elif topic == "robot/vision/detections":
         # R6: Match real Computer_vision_1/emotion_detection.py payload (no fabricated bbox)
@@ -244,4 +257,10 @@ class MqttTelemetryClient:
                 self._msg_times.pop(0)
             rate = len(self._msg_times)
         self.state.update_section("health", {"msg_s": rate}, subsection="mqtt")
-        handle_mqtt_message(msg.topic, msg.payload, self.state, on_log=self._on_log)
+        handle_mqtt_message(
+            msg.topic,
+            msg.payload,
+            self.state,
+            on_log=self._on_log,
+            retain=bool(getattr(msg, "retain", False)),
+        )

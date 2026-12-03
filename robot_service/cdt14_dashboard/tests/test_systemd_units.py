@@ -14,7 +14,12 @@ def _load_unit(name: str) -> configparser.ConfigParser:
 
 
 def test_auto_restarting_laptop_units_have_startlimit_in_unit_section():
-    for unit_name in ("adam-base.service", "adam-ai.service", "cdt14-dashboard.service"):
+    for unit_name in (
+        "adam-base.service",
+        "adam-ai.service",
+        "cdt14-dashboard.service",
+        "adam-supervisor.service",
+    ):
         cp = _load_unit(unit_name)
         assert cp["Unit"].get("StartLimitIntervalSec") == "300", f"{unit_name} missing [Unit] StartLimitIntervalSec"
         assert cp["Unit"].get("StartLimitBurst") == "5", f"{unit_name} missing [Unit] StartLimitBurst"

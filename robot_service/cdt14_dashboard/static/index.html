@@ -632,6 +632,10 @@ table.ledger td.why{white-space:normal;color:var(--text-2);min-width:200px}
     <span class="mono" style="font-size:13px;color:#991B1B">cmd_vel = 0 · Nav2 tạm dừng · ESP32 STOP</span>
     <button class="btn danger hold" id="resetBtn"><div class="fill" id="resetFill"></div><span>GIỮ 1 GIÂY ĐỂ RESET</span></button>
   </div>
+  <div class="estop-banner hidden" id="healBanner" style="background:#FEF2F2;border-bottom:2px solid #DC2626">
+    <div><b>⚠ BREAKER MỞ — CẦN XÁC NHẬN KỸ THUẬT</b> <span class="mono" id="healBannerWhy" style="margin-left:8px;color:var(--crit-ink)"></span></div>
+    <button class="btn danger" id="healAckBtn">XÁC NHẬN &amp; TIẾP TỤC (ACK)</button>
+  </div>
   <div class="gw-banner hidden" id="gwBanner"><span>⚠ MẤT KẾT NỐI GATEWAY</span><span style="font-weight:400" id="gwBannerTxt">Không nhận được telemetry quá 1.5 s — D-pad đã khóa, đang tự kết nối lại…</span></div>
 
   <div class="shell">

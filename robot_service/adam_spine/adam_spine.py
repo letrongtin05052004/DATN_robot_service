@@ -26,20 +26,30 @@ from typing import Any, Callable
 try:
     from pi_health_publisher import read_power_throttled
     from self_healing_pi import (
+        BreakerStore,
         EstopOriginTracker,
+        PiHealFlags,
+        PiHealFSM,
         PowerMonitor,
         build_p0_heal_payload,
+        format_heal_ack_tcp_line,
         format_heal_tcp_line,
         read_system_boot_id,
+        verify_distinct_usb_path,
     )
 except ImportError:
     from .pi_health_publisher import read_power_throttled
     from .self_healing_pi import (
+        BreakerStore,
         EstopOriginTracker,
+        PiHealFlags,
+        PiHealFSM,
         PowerMonitor,
         build_p0_heal_payload,
+        format_heal_ack_tcp_line,
         format_heal_tcp_line,
         read_system_boot_id,
+        verify_distinct_usb_path,
     )
 
 # Cơ khí tiêu chuẩn khớp với C8+A1 firmware_config.h & URDF
@@ -219,6 +229,7 @@ class HealMqttPublisher:
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._client: Any = None
+        self._payload_lock = threading.Lock()
         self._last_payload: dict[str, Any] | None = None
         self.publish_count: int = 0
         self.publish_errors: int = 0
@@ -229,8 +240,10 @@ class HealMqttPublisher:
             return
         try:
             self._publish_online(client)
-            if self._last_payload is not None:
-                self._publish_payload(client, self._last_payload)
+            with self._payload_lock:
+                snap = dict(self._last_payload) if self._last_payload is not None else None
+            if snap is not None:
+                self._publish_payload(client, snap)
         except Exception:
             self.publish_errors += 1
 
@@ -242,7 +255,8 @@ class HealMqttPublisher:
         client.publish(self.online_topic, payload="1", qos=1, retain=True)
 
     def _publish_payload(self, client: Any, payload: dict[str, Any]) -> bool:
-        self._last_payload = dict(payload)
+        with self._payload_lock:
+            self._last_payload = dict(payload)
         info = client.publish(
             self.topic,
             payload=json.dumps(payload, separators=(",", ":")),
@@ -935,6 +949,8 @@ class AdamSpineDaemon:
         battery_publish_override: Callable[[dict[str, Any]], None] | None = None,
         heal_pi_enable: bool | None = None,
         heal_publish_override: Callable[[dict[str, Any]], None] | None = None,
+        heal_flags: PiHealFlags | None = None,
+        heal_state_path: str | os.PathLike[str] | None = None,
     ) -> None:
         if wheel_map not in ("m1_left", "m1_right"):
             raise ValueError(f"Unsupported wheel_map: {wheel_map}")
@@ -1080,8 +1096,11 @@ class AdamSpineDaemon:
         self._lock = threading.Lock()
         self._serial_write_lock = threading.Lock()
 
-        # Phase P0 Self-Healing telemetry (default OFF -> zero new bytes)
-        env_heal = os.getenv("ADAM_HEAL_PI_ENABLE", "false").strip().lower() in ("1", "true", "yes")
+        # Phase P0/P1 Self-Healing telemetry & Tier-1 FSM (all flags default OFF -> zero new bytes)
+        def _env_bool(name: str) -> bool:
+            return os.getenv(name, "false").strip().lower() in ("1", "true", "yes")
+
+        env_heal = _env_bool("ADAM_HEAL_PI_ENABLE")
         self.heal_pi_enable: bool = env_heal if heal_pi_enable is None else bool(heal_pi_enable)
         self._pi_boot_id: str = read_system_boot_id()
         self._estop_origin = EstopOriginTracker()
@@ -1096,7 +1115,7 @@ class AdamSpineDaemon:
         self._heal_seq: int = 0
         self._last_heal_emit_time: float = -1e9
         self._last_heal_sig: tuple[Any, ...] | None = None
-        self._heal_tcp_queue: deque[str] = deque(maxlen=4)
+        self._heal_tcp_queue: deque[str] = deque(maxlen=16)
         self._heal_publish_override = heal_publish_override
         self._heal_publisher: HealMqttPublisher | None = (
             HealMqttPublisher(host=mqtt_host, port=mqtt_port)
@@ -1105,6 +1124,28 @@ class AdamSpineDaemon:
         )
         self._tcp_client_connected: bool = False
         self._tcp_disconnected_since: float | None = time.monotonic()
+        self._standstill_since: float | None = time.monotonic()
+        self._lidar_reopen_requested = threading.Event()
+        self._lidar_fresh_since: float | None = None
+        if self.heal_pi_enable:
+            eff_flags = heal_flags if heal_flags is not None else PiHealFlags(
+                pi_enable=True,
+                split_reset=_env_bool("ADAM_HEAL_SPLIT_RESET"),
+                block_raw_clear=_env_bool("ADAM_HEAL_BLOCK_RAW_CLEAR"),
+                autoclear_soft=_env_bool("ADAM_HEAL_PI_AUTOCLEAR_SOFT"),
+                standalone_release=_env_bool("ADAM_HEAL_PI_STANDALONE_RELEASE"),
+                allow_ambiguous=_env_bool("ADAM_HEAL_AMBIGUOUS"),
+                power_hard=_env_bool("ADAM_HEAL_POWER_HARD"),
+                lidar_recover=_env_bool("ADAM_HEAL_LIDAR_RECOVER"),
+            )
+            state_path = heal_state_path or os.getenv("ADAM_HEAL_STATE_PATH", "/var/lib/adam/heal_state.json")
+            self._heal_fsm: PiHealFSM | None = PiHealFSM(
+                boot_id=self._pi_boot_id,
+                flags=eff_flags,
+                store=BreakerStore(state_path),
+            )
+        else:
+            self._heal_fsm = None
 
     def _next_req_id(self) -> int:
         self.req_id = (self.req_id % 2147483647) + 1
@@ -1677,16 +1718,178 @@ class AdamSpineDaemon:
         if send_bang:
             self._write_serial(b"!")
 
-    def reset_estop(self, now: float | None = None) -> bool:
+    def _is_p1_act_enabled(self) -> bool:
+        if self._heal_fsm is None:
+            return False
+        f = self._heal_fsm.flags
+        return any(
+            [
+                f.split_reset,
+                f.autoclear_soft,
+                f.standalone_release,
+                f.allow_ambiguous,
+                f.power_hard,
+                f.lidar_recover,
+            ]
+        )
+
+    def step_heal_fsm(self, now: float, dt: float) -> bool:
+        """Advance Tier-1 PiHealFSM (standstill, fault notify, local SOFT auto-clear, probation).
+
+        Returns True iff a local `CLEAR` command was sent to ESP32.
+        """
+        if self._heal_fsm is None:
+            return False
+        now_mono = float(now) if now < 1e8 else time.monotonic()
+        send_clear = False
+        with self._lock:
+            moving_meas = abs(self.vel_l_rad_s) > 0.02 or abs(self.vel_r_rad_s) > 0.02
+            if moving_meas:
+                self._standstill_since = None
+            elif self._standstill_since is None:
+                self._standstill_since = now_mono
+            standstill_s = self._standstill_duration_s(now_mono)
+
+            self._heal_fsm.on_esp_fault(self.esp_fault, lidar_front_m=self.min_laser_dist_m if self.lidar_enabled else None)
+
+            moving_cmd = abs(self.target_w_l) > 0.02 or abs(self.target_w_r) > 0.02
+            v_lin = 0.5 * (self.vel_l_rad_s + self.vel_r_rad_s) * WHEEL_RADIUS_M
+            w_ang = (self.vel_r_rad_s - self.vel_l_rad_s) * WHEEL_RADIUS_M / WHEEL_SEPARATION_M
+            self._heal_fsm.step_timers(
+                moving_cmd=moving_cmd,
+                d_dist_m=abs(v_lin * max(0.0, dt)),
+                d_yaw_rad=abs(w_ang * max(0.0, dt)),
+                standstill_s=standstill_s,
+            )
+
+            # Local SOFT auto-clear: immediate in standalone_release, else after 3.0s supervisor wait
+            f = self._heal_fsm.flags
+            lidar_action: str | None = None
+            if f.lidar_recover:
+                if self.lidar_down:
+                    self._lidar_fresh_since = None
+                    fresh_s = 0.0
+                else:
+                    if self._lidar_fresh_since is None:
+                        self._lidar_fresh_since = float(now)
+                    fresh_s = max(0.0, float(now) - self._lidar_fresh_since)
+                l_state, lidar_action = self._heal_fsm.lidar_ladder.step(
+                    lidar_down=self.lidar_down,
+                    lidar_fresh_s=fresh_s,
+                )
+                if l_state == "HW_FAIL" and self._heal_fsm.breakers.state("lidar:hw_fail") != "OPEN":
+                    self._heal_fsm.breakers.record_fault("lidar:hw_fail", "HARD", why="lidar_ladder_exhausted")
+                    self._heal_fsm.heal_state = "HARD_STOP"
+                    self._heal_fsm.mark_dirty()
+
+            if (
+                f.autoclear_soft
+                and self.esp_fault != 0
+                and self._heal_fsm.active_fault_class == "SOFT"
+                and not self.manual_estop
+                and not self._heal_fsm.recovering_interlock
+                and self._heal_fsm._fault_since_mono is not None
+            ):
+                wait_s = 0.0 if (f.standalone_release or not self._tcp_client_connected) else 3.0
+                fsm_now = float(self._heal_fsm._clock())
+                if (fsm_now - self._heal_fsm._fault_since_mono) >= wait_s:
+                    ok_c, code_c = self._heal_fsm.try_clear(
+                        origin="pi_local",
+                        epoch=self._heal_fsm.recovery_epoch,
+                        manual_estop=self.manual_estop,
+                        serial_alive=self.serial_conn is not None,
+                        standstill_s=standstill_s,
+                        final_or_face_active=self.final_ctrl.active or self.face_ctrl.active,
+                    )
+                    if ok_c and code_c == "OK":
+                        send_clear = True
+        if lidar_action == "reopen":
+            self._lidar_reopen_requested.set()
+        elif lidar_action == "usb_reset":
+            self._trigger_lidar_usb_reset_async()
+        if send_clear:
+            self._send_raw_cmd("CLEAR")
+        return send_clear
+
+    def _trigger_lidar_usb_reset_async(self) -> None:
+        """Run restricted sudoers USB unbind/bind outside real-time lock; fail-soft if unavailable."""
+        lidar_bp = os.getenv("ADAM_LIDAR_BY_PATH", "").strip()
+        esp_bp = os.getenv("ADAM_ESP32_BY_PATH", "").strip()
+        if not verify_distinct_usb_path(lidar_bp, esp_bp):
+            return
+
+        def _worker() -> None:
+            import subprocess
+            try:
+                subprocess.run(
+                    ["sudo", "-n", "/usr/local/sbin/adam-lidar-usb-reset", lidar_bp],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=5.0,
+                    check=False,
+                )
+            except Exception:
+                pass
+            self._lidar_reopen_requested.set()
+
+        threading.Thread(target=_worker, name="adam-lidar-usb-reset", daemon=True).start()
+
+    def flush_heal_store(self, *, force: bool = False, clean_shutdown: bool = False) -> bool:
+        """Persist dirty breaker state strictly OUTSIDE self._lock so fsync never stalls 50 Hz or ESTOP."""
+        if self._heal_fsm is None or self._heal_fsm._store is None:
+            return True
+        with self._lock:
+            snap = self._heal_fsm.pop_persist_snapshot(force=force, clean_shutdown=clean_shutdown)
+            store = self._heal_fsm._store
+        if snap is None:
+            return True
+        ok, err = store.save(snap)
+        with self._lock:
+            if self._heal_fsm is not None:
+                self._heal_fsm.apply_persist_result(ok, err)
+        return ok
+
+    def _standstill_duration_s(self, now_mono: float) -> float:
+        if self._standstill_since is None:
+            return 0.0
+        return max(0.0, now_mono - self._standstill_since)
+
+    def _enqueue_heal_ack(self, cmd_id: str, ok: bool, code: str, epoch: str) -> None:
+        if self.heal_pi_enable and cmd_id:
+            with self._lock:
+                self._heal_tcp_queue.append(format_heal_ack_tcp_line(cmd_id, ok, code, epoch))
+
+    def reset_estop(self, now: float | None = None, cmd_id: str | None = None, operator: str = "") -> bool:
         """Mở chốt manual_estop tường minh (xóa fault MCU nếu có & chỉ mở emergency_stop nếu LiDAR đang an toàn)."""
         if now is None:
             now = time.time()
+        now_mono = float(now) if now < 1e8 else time.monotonic()
         need_clear = False
+        ack_info: tuple[bool, str, str] | None = None
         with self._lock:
             self.manual_estop = False
             self._estop_origin.on_reset_estop()
             self._clear_since = None
-            need_clear = (self.esp_fault != 0 or self.esp_state == "FAULT") and (self.serial_conn is not None)
+            has_fault = (self.esp_fault != 0 or self.esp_state == "FAULT") and (self.serial_conn is not None)
+            if self._heal_fsm is not None and self._heal_fsm.flags.split_reset:
+                if has_fault:
+                    ok_clr, code_clr = self._heal_fsm.try_clear(
+                        origin="human",
+                        epoch=self._heal_fsm.recovery_epoch,
+                        manual_estop=False,
+                        serial_alive=self.serial_conn is not None,
+                        standstill_s=self._standstill_duration_s(now_mono),
+                        final_or_face_active=self.final_ctrl.active or self.face_ctrl.active,
+                    )
+                    need_clear = ok_clr
+                    ack_info = (ok_clr, code_clr, self._heal_fsm.recovery_epoch)
+                else:
+                    ack_info = (True, "OK", self._heal_fsm.recovery_epoch)
+            else:
+                need_clear = has_fault
+                if self._heal_fsm is not None:
+                    self._heal_fsm.on_human_reset()
+                    ack_info = (True, "OK", self._heal_fsm.recovery_epoch)
             lidar_safe = (not self.lidar_down) and (
                 (not self.obstacle_stop_enabled) or (self.min_laser_dist_m > self.safety_reflex_release_m)
             )
@@ -1695,6 +1898,8 @@ class AdamSpineDaemon:
             ok = not self.emergency_stop
         if need_clear:
             self._send_raw_cmd("CLEAR")
+        if cmd_id and ack_info is not None:
+            self._enqueue_heal_ack(cmd_id, ack_info[0], ack_info[1], ack_info[2])
         return ok
 
     def is_self_occluded_ray(self, angle_deg: float, dist_m: float) -> bool:
@@ -1783,10 +1988,14 @@ class AdamSpineDaemon:
                     lidar.clean_input()
                     time.sleep(0.1)
                     print("[adam_spine] RPLiDAR initialized successfully.")
+                    self._lidar_reopen_requested.clear()
 
                     prev_scan_end: float | None = None
                     for scan in lidar.iter_scans(max_buf_meas=4000):
                         if not self.running:
+                            break
+                        if self._lidar_reopen_requested.is_set():
+                            self._lidar_reopen_requested.clear()
                             break
                         t_end = time.time()
                         if prev_scan_end is not None:
@@ -1886,6 +2095,10 @@ class AdamSpineDaemon:
                 interlock_reason = "fault"
             elif self.require_zero_cmd_after_boot:
                 interlock_reason = "boot_interlock"
+            elif self._heal_fsm is not None and self._is_p1_act_enabled():
+                blocked, heal_reason = self._heal_fsm.should_block_motion()
+                if blocked:
+                    interlock_reason = heal_reason or "heal_hold"
 
             if interlock_reason is not None:
                 if self.final_ctrl.active:
@@ -2074,6 +2287,9 @@ class AdamSpineDaemon:
                 self.status_flags |= LINK_DOWN_FLAG
                 self.esp_ready = False
 
+        if self._heal_fsm is not None:
+            self.step_heal_fsm(now, dt)
+
     def handle_tcp_line(self, line: str, now: float | None = None) -> None:
         """Xử lý một dòng lệnh từ kết nối TCP Laptop/Bench."""
         s = line.strip()
@@ -2091,8 +2307,99 @@ class AdamSpineDaemon:
         if s == "RESET" or s == "RESET_ESTOP":
             self.reset_estop(now=rx_now)
             return
+        if s.startswith("RESET_ESTOP,"):
+            parts = s.split(",", 2)
+            cmd_id = parts[1].strip() if len(parts) > 1 else ""
+            op = parts[2].strip() if len(parts) > 2 else ""
+            self.reset_estop(now=rx_now, cmd_id=cmd_id, operator=op)
+            return
         if s == "CLEAR":
+            if self._heal_fsm is not None and self._heal_fsm.flags.block_raw_clear:
+                now_mono = float(rx_now) if rx_now < 1e8 else time.monotonic()
+                with self._lock:
+                    ok_clr, _ = self._heal_fsm.try_clear(
+                        origin="raw_legacy",
+                        epoch=self._heal_fsm.recovery_epoch,
+                        manual_estop=self.manual_estop,
+                        serial_alive=self.serial_conn is not None,
+                        standstill_s=self._standstill_duration_s(now_mono),
+                        final_or_face_active=self.final_ctrl.active or self.face_ctrl.active,
+                    )
+                if ok_clr:
+                    self._send_raw_cmd("CLEAR")
+                return
             self._send_raw_cmd("CLEAR")
+            return
+        if s.startswith("ACK_AND_RESUME,") and self._heal_fsm is not None:
+            parts = s.split(",", 3)
+            cmd_id = parts[1].strip() if len(parts) > 1 else ""
+            key = parts[2].strip() if len(parts) > 2 else "*"
+            now_mono = float(rx_now) if rx_now < 1e8 else time.monotonic()
+            with self._lock:
+                ok_a, code_a, ep_a, send_clr = self._heal_fsm.handle_ack_and_resume(
+                    cmd_id,
+                    key,
+                    manual_estop=self.manual_estop,
+                    serial_alive=self.serial_conn is not None,
+                    standstill_s=self._standstill_duration_s(now_mono),
+                    final_or_face_active=self.final_ctrl.active or self.face_ctrl.active,
+                    lidar_hw_fail=self._heal_fsm.lidar_ladder.state == "HW_FAIL",
+                )
+            if send_clr:
+                self._send_raw_cmd("CLEAR")
+            self._enqueue_heal_ack(cmd_id, ok_a, code_a, ep_a)
+            return
+        if s.startswith("RECOVER_BEGIN,") and self._heal_fsm is not None:
+            parts = s.split(",", 3)
+            cmd_id = parts[1].strip() if len(parts) > 1 else ""
+            ep_arg = parts[2].strip() if len(parts) > 2 else "new"
+            reason = parts[3].strip() if len(parts) > 3 else ""
+            with self._lock:
+                ok_r, code_r, ep_r = self._heal_fsm.handle_recover_begin(cmd_id, ep_arg, reason)
+            self._enqueue_heal_ack(cmd_id, ok_r, code_r, ep_r)
+            return
+        if s.startswith("RECOVER_EXTEND,") and self._heal_fsm is not None:
+            parts = s.split(",", 2)
+            cmd_id = parts[1].strip() if len(parts) > 1 else ""
+            ep_arg = parts[2].strip() if len(parts) > 2 else ""
+            with self._lock:
+                ok_r, code_r, ep_r = self._heal_fsm.handle_recover_extend(cmd_id, ep_arg)
+            self._enqueue_heal_ack(cmd_id, ok_r, code_r, ep_r)
+            return
+        if s.startswith("RECOVER_END,") and self._heal_fsm is not None:
+            parts = s.split(",", 3)
+            cmd_id = parts[1].strip() if len(parts) > 1 else ""
+            ep_arg = parts[2].strip() if len(parts) > 2 else ""
+            outcome = parts[3].strip() if len(parts) > 3 else "fail"
+            with self._lock:
+                ok_r, code_r, ep_r = self._heal_fsm.handle_recover_end(cmd_id, ep_arg, outcome)
+            self._enqueue_heal_ack(cmd_id, ok_r, code_r, ep_r)
+            return
+        if s.startswith("AUTO_CLEAR,") and self._heal_fsm is not None:
+            parts = s.split(",", 3)
+            cmd_id = parts[1].strip() if len(parts) > 1 else ""
+            ep_arg = parts[2].strip() if len(parts) > 2 else ""
+            exp_fault = int(parts[3].strip()) if len(parts) > 3 and parts[3].strip().isdigit() else None
+            now_mono = float(rx_now) if rx_now < 1e8 else time.monotonic()
+            with self._lock:
+                ok_c, code_c = self._heal_fsm.try_clear(
+                    origin="auto",
+                    epoch=ep_arg,
+                    manual_estop=self.manual_estop,
+                    serial_alive=self.serial_conn is not None,
+                    standstill_s=self._standstill_duration_s(now_mono),
+                    final_or_face_active=self.final_ctrl.active or self.face_ctrl.active,
+                    expected_fault=exp_fault,
+                )
+            if ok_c and code_c == "OK":
+                self._send_raw_cmd("CLEAR")
+            self._enqueue_heal_ack(cmd_id, ok_c, code_c, ep_arg)
+            return
+        if s.startswith("LEASE_MIRROR,") and self._heal_fsm is not None:
+            flag_s = s.split(",", 1)[1].strip()
+            with self._lock:
+                self._heal_fsm.set_lease_active(flag_s in ("1", "true", "True"))
+            self.flush_heal_store(force=True)
             return
         if s == "DIAG":
             self._send_raw_cmd("STATUS")
@@ -2348,6 +2655,7 @@ class AdamSpineDaemon:
                 with self._lock:
                     self._latest_power_raw = sample
             self.tick_heal_telemetry()
+            self.flush_heal_store()
             self._power_stop_event.wait(0.5)
 
     def tick_heal_telemetry(self, now: float | None = None) -> dict[str, Any] | None:
@@ -2367,6 +2675,8 @@ class AdamSpineDaemon:
                 batt_warn,
                 charging=charging,
             )
+            if self._heal_fsm is not None:
+                self._heal_fsm.update_power(power)
             sig = (
                 self.manual_estop,
                 self._estop_origin.origin,
@@ -2405,6 +2715,7 @@ class AdamSpineDaemon:
                 laptop_link_ok=self._tcp_client_connected,
                 laptop_lost_s=lost_s,
                 final_active=self.final_ctrl.active,
+                fsm=self._heal_fsm,
             )
             self._heal_tcp_queue.append(format_heal_tcp_line(payload))
         if self._heal_publish_override is not None:
@@ -2555,6 +2866,7 @@ class AdamSpineDaemon:
             print("\n[adam_spine] Shutting down...")
         finally:
             self.running = False
+            self.flush_heal_store(force=True, clean_shutdown=True)
             self._power_stop_event.set()
             if self._power_thread is not None:
                 self._power_thread.join(timeout=1.5)

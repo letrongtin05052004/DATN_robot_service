@@ -53,6 +53,50 @@ ESP32_FAULT_NAMES: dict[int, str] = {
 }
 
 
+class HealAckWaiter:
+    """Thread-safe cmd_id correlation + retry loop (3x @ 1.0s) for /adam/heal/cmd -> /adam/heal/ack."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._pending: dict[str, tuple[threading.Event, dict[str, Any]]] = {}
+
+    def on_ack(self, ack: dict[str, Any]) -> bool:
+        cmd_id = str(ack.get("cmd_id", "")).strip()
+        if not cmd_id:
+            return False
+        with self._lock:
+            entry = self._pending.get(cmd_id)
+            if entry is None:
+                return False
+            ev, box = entry
+            box.update(ack)
+            ev.set()
+            return True
+
+    def send_and_wait(
+        self,
+        cmd_id: str,
+        send_fn: Callable[[], bool],
+        *,
+        retries: int = 3,
+        retry_interval_s: float = 1.0,
+    ) -> dict[str, Any]:
+        ev = threading.Event()
+        box: dict[str, Any] = {}
+        with self._lock:
+            self._pending[cmd_id] = (ev, box)
+        try:
+            for _ in range(max(1, int(retries))):
+                if not send_fn():
+                    return {"cmd_id": cmd_id, "ok": False, "code": "BRIDGE_UNAVAILABLE", "epoch": ""}
+                if ev.wait(timeout=max(0.01, float(retry_interval_s))):
+                    return dict(box)
+            return {"cmd_id": cmd_id, "ok": False, "code": "TIMEOUT", "epoch": ""}
+        finally:
+            with self._lock:
+                self._pending.pop(cmd_id, None)
+
+
 def build_recovery_diagnostic(
     *,
     esp_state: str,
@@ -322,6 +366,8 @@ class RosBridge:
         self._pub_cmd_direct: Any = None
         self._pub_initialpose: Any = None
         self._pub_final: Any = None
+        self._pub_heal_cmd: Any = None
+        self._heal_waiter = HealAckWaiter()
         self._estop_cli: Any = None
         self._reset_estop_cli: Any = None
         self._cancel_final_cli: Any = None
@@ -888,6 +934,41 @@ class RosBridge:
         except Exception as exc:
             self._log("ROS2", "ERR", f"publish_twist failed: {exc}")
 
+    def send_heal_ack_sync(
+        self,
+        cmd_id: str,
+        key: str,
+        operator: str,
+        *,
+        retries: int = 3,
+        retry_interval_s: float = 1.0,
+    ) -> dict[str, Any]:
+        """Publish ACK_AND_RESUME to /adam/heal/cmd and wait for matching /adam/heal/ack."""
+        if self.read_only or self._pub_heal_cmd is None or self._node is None:
+            return {"cmd_id": cmd_id, "ok": False, "code": "BRIDGE_UNAVAILABLE", "epoch": ""}
+        from std_msgs.msg import String
+
+        payload = json.dumps(
+            {"cmd": "ACK_AND_RESUME", "cmd_id": cmd_id, "key": key, "operator": operator},
+            separators=(",", ":"),
+        )
+
+        def _send() -> bool:
+            pub = self._pub_heal_cmd
+            if pub is None:
+                return False
+            msg = String()
+            msg.data = payload
+            pub.publish(msg)
+            return True
+
+        return self._heal_waiter.send_and_wait(
+            cmd_id,
+            _send,
+            retries=retries,
+            retry_interval_s=retry_interval_s,
+        )
+
     def publish_final_goal(self, tx: float, ty: float, tyaw: float) -> None:
         """Publish PoseStamped to /adam/final_goal (used ONLY by HybridGotoCoordinator)."""
         if self.read_only or self._pub_final is None or self._node is None:
@@ -1148,6 +1229,8 @@ class RosBridge:
                 self.create_subscription(LaserScan, "/scan_filtered", self._on_scan, sensor_qos)
                 self.create_subscription(String, "/adam/telemetry", self._on_telemetry, 10)
                 self.create_subscription(String, "/adam/final_status", self._on_final_status, 10)
+                self.create_subscription(String, "/adam/heal/status", self._on_heal_status, 10)
+                self.create_subscription(String, "/adam/heal/ack", self._on_heal_ack, 10)
                 self.create_subscription(NavPath, "/plan", self._on_plan, 5)
                 self.create_subscription(RosLog, "/rosout", self._on_rosout, 20)
 
@@ -1165,6 +1248,7 @@ class RosBridge:
                     bridge._pub_cmd_direct = self.create_publisher(Twist, "/cmd_vel", 10)
                     bridge._pub_initialpose = self.create_publisher(PoseWithCovarianceStamped, "/initialpose", 10)
                     bridge._pub_final = self.create_publisher(PoseStamped, "/adam/final_goal", 10)
+                    bridge._pub_heal_cmd = self.create_publisher(String, "/adam/heal/cmd", 10)
                     bridge._estop_cli = self.create_client(Trigger, "/adam/estop")
                     bridge._reset_estop_cli = self.create_client(Trigger, "/adam/reset_estop")
                     bridge._cancel_final_cli = self.create_client(Trigger, "/adam/cancel_final")
@@ -1328,6 +1412,22 @@ class RosBridge:
                             bridge._on_final_status(parsed)
                     except Exception:
                         pass
+
+            def _on_heal_status(self, msg: String) -> None:
+                try:
+                    parsed = json.loads(msg.data)
+                    if isinstance(parsed, dict):
+                        bridge.state.update_heal_snapshot(parsed, retained=False)
+                except Exception:
+                    pass
+
+            def _on_heal_ack(self, msg: String) -> None:
+                try:
+                    parsed = json.loads(msg.data)
+                    if isinstance(parsed, dict):
+                        bridge._heal_waiter.on_ack(parsed)
+                except Exception:
+                    pass
 
             def _on_plan(self, msg: NavPath) -> None:
                 poses = msg.poses

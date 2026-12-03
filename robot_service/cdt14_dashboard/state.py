@@ -49,6 +49,22 @@ class StateStore:
         self._lock = threading.RLock()
         self._last_rx: dict[str, float] = {}
         self._battery_lwt_offline: bool = False
+        self._heal_lwt_offline: bool = False
+        self._heal_last_boot_id: str | None = None
+        self._heal_last_seq: int = -1
+        self.heal: dict[str, Any] = {
+            "mode": "unknown",
+            "heal_state": "UNKNOWN",
+            "recovery_epoch": "",
+            "estop_origin": None,
+            "manual_estop": False,
+            "interlocks": [],
+            "flags": {},
+            "store_error": None,
+            "breakers": {},
+            "probation": None,
+            "ts_wall": None,
+        }
 
         if empty_defaults:
             # R3: In live read-only mode, never fabricate fake sensor/cost numbers
@@ -110,6 +126,33 @@ class StateStore:
         with self._lock:
             self._battery_lwt_offline = bool(offline)
 
+    def set_heal_lwt_offline(self, offline: bool) -> None:
+        with self._lock:
+            self._heal_lwt_offline = bool(offline)
+
+    def update_heal_snapshot(self, data: dict[str, Any], *, retained: bool = False) -> bool:
+        """Update heal state using monotonic RX freshness + increasing seq (never Pi wall clock)."""
+        boot_id = str(data.get("boot_id", ""))
+        try:
+            seq = int(data.get("seq", -1))
+        except Exception:
+            seq = -1
+        with self._lock:
+            if retained:
+                # Initial retained message is display-only and stays STALE until a live packet arrives
+                if self._last_rx.get("heal") is None:
+                    self.heal.update({k: data[k] for k in self.heal if k in data})
+                return False
+            if boot_id and boot_id != self._heal_last_boot_id:
+                self._heal_last_boot_id = boot_id
+                self._heal_last_seq = -1
+            if seq <= self._heal_last_seq:
+                return False
+            self._heal_last_seq = seq
+            self.heal.update({k: data[k] for k in self.heal if k in data})
+            self._last_rx["heal"] = self._clock()
+            return True
+
     def source_age_s(self, source: str) -> float | None:
         with self._lock:
             ts = self._last_rx.get(source)
@@ -123,6 +166,8 @@ class StateStore:
 
     def source_status(self, source: str) -> str:
         if source == "battery" and self._battery_lwt_offline:
+            return "stale"
+        if source == "heal" and self._heal_lwt_offline:
             return "stale"
         # Spec §4.7: AMCL is event-driven — only STALE when > 5s WHILE moving
         if source == "amcl":
@@ -253,5 +298,10 @@ class StateStore:
                     "age_ms": aud_age,
                 },
                 "cost": dict(self.cost),
+                "heal": {
+                    **self.heal,
+                    "status": self.source_status("heal"),
+                    "age_ms": self.source_age_ms("heal"),
+                },
             }
             return _sanitize(frame)

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Restricted LiDAR USB unbind/bind helper (invoked via sudoers with exact by-path arg).
+set -euo pipefail
+
+if [[ $# -ne 1 ]]; then
+  echo "Usage: $0 /dev/serial/by-path/<device>" >&2
+  exit 2
+fi
+
+BY_PATH="$1"
+if [[ "$BY_PATH" != /dev/serial/by-path/* || ! -L "$BY_PATH" ]]; then
+  echo "Invalid by-path symlink: $BY_PATH" >&2
+  exit 2
+fi
+
+REAL_DEV="$(readlink -f "$BY_PATH")"
+TTY_NAME="$(basename "$REAL_DEV")"
+SYS_TTY="/sys/class/tty/${TTY_NAME}/device"
+if [[ ! -e "$SYS_TTY" ]]; then
+  echo "Missing sysfs device for $TTY_NAME" >&2
+  exit 3
+fi
+
+USB_DEV="$(basename "$(readlink -f "$SYS_TTY/../../")")"
+if [[ ! -w /sys/bus/usb/drivers/usb/unbind ]]; then
+  echo "No permission to unbind USB device $USB_DEV" >&2
+  exit 4
+fi
+
+echo "$USB_DEV" > /sys/bus/usb/drivers/usb/unbind
+sleep 0.5
+echo "$USB_DEV" > /sys/bus/usb/drivers/usb/bind
+echo "OK:$USB_DEV"

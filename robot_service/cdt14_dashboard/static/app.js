@@ -283,6 +283,7 @@ async function logout(skipApi = false) {
   S.user = null; S.role = null; S.estop = false; S.estopConfirmed = false;
   document.body.classList.remove('estop');
   $('#estopBanner').classList.add('hidden');
+  if ($('#healBanner')) $('#healBanner').classList.add('hidden');
   $('#app').classList.add('hidden');
   $('#login').classList.remove('hidden');
   $('#lgPass').value = '';
@@ -384,6 +385,7 @@ function setGatewayStale(isStale) {
 }
 
 function onTelemetry(m) {
+  if (m && m.heal) renderHealBanner(m.heal);
   S.tel = m;
   S.lastTelAt = performance.now();
   if (S.gwStale) setGatewayStale(false);
@@ -486,6 +488,7 @@ function clearEstopBanner(by) {
   clearTimeout(S.estopTimer);
   document.body.classList.remove('estop');
   $('#estopBanner').classList.add('hidden');
+  if ($('#healBanner')) $('#healBanner').classList.add('hidden');
   pushLog('ESP32', 'INFO', `E-STOP reset by ${by || S.user}`);
 }
 
@@ -1950,6 +1953,40 @@ function renderActivePage(m) {
 /* ============================================================================
    Multi-page Navigation & Resize
    ============================================================================ */
+function renderHealBanner(heal) {
+  const banner = $('#healBanner');
+  if (!banner) return;
+  if (!heal || heal.status === 'stale') {
+    banner.classList.add('hidden');
+    return;
+  }
+  const breakers = heal.breakers || {};
+  const openKeys = Object.keys(breakers).filter(k => breakers[k] && breakers[k].st === 'OPEN');
+  const needsHuman = openKeys.length > 0 || heal.heal_state === 'NEEDS_HUMAN' || heal.heal_state === 'HARD_STOP';
+  if (!needsHuman) {
+    banner.classList.add('hidden');
+    return;
+  }
+  const whyEl = $('#healBannerWhy');
+  if (whyEl) {
+    const details = openKeys.map(k => `${k}${breakers[k].why ? ' (' + breakers[k].why + ')' : ''}`).join(', ');
+    whyEl.textContent = details || heal.heal_state || 'OPEN';
+  }
+  banner.classList.remove('hidden');
+}
+
+const _healAckBtn = $('#healAckBtn');
+if (_healAckBtn) {
+  _healAckBtn.addEventListener('click', async () => {
+    try {
+      const r = await apiReq('POST', '/api/heal/ack', { key: '*' });
+      if (r && r.ok) $('#healBanner').classList.add('hidden');
+    } catch (err) {
+      alert('ACK thất bại: ' + (err && err.message ? err.message : String(err)));
+    }
+  });
+}
+
 function setPage(p) {
   if (!PAGES.includes(p)) return;
   S.tab = p;
