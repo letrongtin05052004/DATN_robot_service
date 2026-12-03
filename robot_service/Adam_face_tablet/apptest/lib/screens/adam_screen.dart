@@ -59,14 +59,22 @@ class _AdamScreenState extends State<AdamScreen> {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            // 1. Vector Renderer ADAM Face Engine + Chạm để đánh thức / tương tác
+            // 1. Vector Renderer ADAM Face Engine + Chạm để đánh thức / ngắt lời
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () {
-                debugPrint(
-                  '[AdamScreen] Chạm vào màn hình Robot -> Gửi WakeUp!',
-                );
-                _socketService.sendWakeUp();
+                if (widget.engine.isSpeaking ||
+                    _socketService.activeSpeakingIds.isNotEmpty) {
+                  debugPrint(
+                    '[AdamScreen] Chạm vào màn hình khi Robot đang nói -> Gửi StopSpeaking!',
+                  );
+                  _socketService.sendStopSpeaking();
+                } else {
+                  debugPrint(
+                    '[AdamScreen] Chạm vào màn hình Robot -> Gửi WakeUp!',
+                  );
+                  _socketService.sendWakeUp();
+                }
               },
               child: AdamFace(engine: widget.engine),
             ),
