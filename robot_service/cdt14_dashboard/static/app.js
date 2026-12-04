@@ -53,6 +53,7 @@ const S = {
   layers: { scan: true, cost: true, path: true, trail: true },
   ov: { all: true, person: false, face: true, id: true, emo: true, gaze: true },
   camStream: true,
+  faceOrient: false,
   tel: null,
   lastTelAt: 0,
   mapMeta: { resolution: 0.025, origin: [0, 0, 0], width: 280, height: 200 },
@@ -1658,6 +1659,18 @@ $('#camT').addEventListener('click', async () => {
     drawCam($('#cam'), false);
   } catch (e) { toast(e.message, 'err'); }
 });
+$('#faceOrientT')?.addEventListener('click', async () => {
+  const next = !S.faceOrient;
+  try {
+    const res = await apiReq('POST', '/api/media/face_orient', { enabled: next });
+    const enabled = Boolean(res && res.enabled != null ? res.enabled : next);
+    S.faceOrient = enabled;
+    $('#faceOrientT').classList.toggle('on', enabled);
+    $('#faceOrientSt').className = 'st ' + (enabled ? 'ok' : 'stale');
+    $('#faceOrientSt').textContent = enabled ? 'ACTIVE' : 'OFF';
+    toast(enabled ? 'Đã bật xoay theo khuôn mặt' : 'Đã tắt xoay theo khuôn mặt', 'ok');
+  } catch (e) { toast(e.message, 'err'); }
+});
 $('#ttsBtn').addEventListener('click', async () => {
   const text = $('#ttsIn').value.trim();
   if (!text) return;
@@ -1929,6 +1942,14 @@ function renderActivePage(m) {
     $('#spkSt').textContent = m.audio.speaker === true ? 'READY' : (m.audio.speaker === false ? 'MUTED' : 'UNKNOWN');
     if (m.audio.volume != null) { $('#vol').value = m.audio.volume; $('#volTxt').textContent = m.audio.volume + '%'; }
     if (m.audio.vad_threshold_dbfs != null) { $('#vadTh').value = m.audio.vad_threshold_dbfs; $('#vadTxt').textContent = m.audio.vad_threshold_dbfs + ' dBFS'; }
+    if (m.vision && m.vision.face_orient_enabled != null) {
+      S.faceOrient = Boolean(m.vision.face_orient_enabled);
+      $('#faceOrientT')?.classList.toggle('on', S.faceOrient);
+      if ($('#faceOrientSt')) {
+        $('#faceOrientSt').className = 'st ' + (S.faceOrient ? 'ok' : 'stale');
+        $('#faceOrientSt').textContent = S.faceOrient ? 'ACTIVE' : 'OFF';
+      }
+    }
     drawMeter('#micM', m.audio.mic ? m.audio.mic_level : 0);
     drawMeter('#spkM', m.audio.speaker ? m.audio.spk_level : 0);
     drawCam($('#cam'), false);

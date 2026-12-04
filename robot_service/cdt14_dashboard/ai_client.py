@@ -48,6 +48,8 @@ class AiStatusPoller:
                     self.state.mark_rx("ai")
                     if "ws_clients" in data:
                         self.state.update_section("health", {"clients": int(data["ws_clients"])}, subsection="tablet")
+                    if "face_orient_enabled" in data:
+                        self.state.update_section("vision", {"face_orient_enabled": bool(data["face_orient_enabled"])})
                     ok = True
         except Exception:
             pass
@@ -134,6 +136,18 @@ class AiStatusPoller:
 
     async def refresh_balance(self) -> dict[str, Any]:
         return await self._req_json("POST", "/internal/ai/balance/refresh", timeout=7.0)
+
+    async def get_face_orient(self) -> dict[str, Any]:
+        res = await self._req_json("GET", "/internal/ai/face_orient", timeout=3.0)
+        if "enabled" in res:
+            self.state.update_section("vision", {"face_orient_enabled": bool(res["enabled"])})
+        return res
+
+    async def set_face_orient(self, enabled: bool) -> dict[str, Any]:
+        res = await self._req_json("POST", "/internal/ai/face_orient", json_body={"enabled": bool(enabled)}, timeout=3.0)
+        if "enabled" in res:
+            self.state.update_section("vision", {"face_orient_enabled": bool(res["enabled"])})
+        return res
 
     async def send_tts(self, text: str) -> dict[str, Any]:
         return await self._req_json("POST", "/internal/tts", json_body={"text": text}, timeout=10.0)

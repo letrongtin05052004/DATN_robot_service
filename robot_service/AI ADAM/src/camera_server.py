@@ -353,6 +353,7 @@ _TURN_LOCK = threading.Lock()
 _ACTIVE_TURN_GEN = 0
 _ACTIVE_TURN_ID = ""
 _BARGE_IN_CALLBACK = None
+_FACE_ORIENT_TOGGLE_CALLBACK = None
 _MOTOR_BUSY = False
 _MOTOR_BUSY_UNTIL_MONO = 0.0
 _MOTOR_BUSY_LOCK = threading.Lock()
@@ -504,6 +505,12 @@ def set_barge_in_callback(cb) -> None:
     """Register callback `(source: str, turn_id: str) -> bool` for MQTT barge-in events."""
     global _BARGE_IN_CALLBACK
     _BARGE_IN_CALLBACK = cb
+
+
+def set_face_orient_toggle_callback(cb) -> None:
+    """Register callback `(enabled: bool) -> bool` for hot-toggling FACE_TURN from dashboard."""
+    global _FACE_ORIENT_TOGGLE_CALLBACK
+    _FACE_ORIENT_TOGGLE_CALLBACK = cb
 
 
 def get_active_turn_generation() -> int:
@@ -1103,6 +1110,10 @@ class AvatarHTTPRequestHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(csv_bytes)))
             self.end_headers()
             self.wfile.write(csv_bytes)
+        elif path == "/internal/ai/face_orient":
+            with STATE_LOCK:
+                enabled = bool(STATE.get("face_orient_enabled", False))
+            self._send_json(200, {"ok": True, "enabled": enabled})
         else:
             self._send_json(404, {"ok": False, "error": "not_found"})
 
@@ -1172,6 +1183,19 @@ class AvatarHTTPRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(503, {"ok": False, "error": str(exc)})
                 return
             self._send_json(200, {"ok": True, **res})
+        elif path == "/internal/ai/face_orient":
+            enabled = bool(body.get("enabled", False))
+            cb = _FACE_ORIENT_TOGGLE_CALLBACK
+            if callable(cb):
+                try:
+                    enabled = bool(cb(enabled))
+                except Exception as exc:
+                    self._send_json(500, {"ok": False, "error": str(exc)})
+                    return
+            else:
+                with STATE_LOCK:
+                    STATE["face_orient_enabled"] = enabled
+            self._send_json(200, {"ok": True, "enabled": enabled})
         elif path == "/internal/tts":
             text = str(body.get("text", "")).strip()
             if not text or len(text) > 200:

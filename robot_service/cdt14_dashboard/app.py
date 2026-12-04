@@ -915,6 +915,32 @@ def create_app(
         audit.record(user=sess.user, role=sess.role, ip=_client_ip(request), action="media.camera", args={"stream": body.stream}, result="ok")
         return {"ok": True, "stream": body.stream}
 
+    @app.post("/api/media/face_orient")
+    async def api_media_face_orient(body: MicBody, request: Request):
+        _check_csrf(request)
+        sess = _require_op(request)
+        _require_control_writable()
+        want = bool(body.enabled)
+        if backend is not None:
+            state.update_section("vision", {"face_orient_enabled": want})
+            res = {"ok": True, "enabled": want}
+        else:
+            if ai_poller is None:
+                return _err(503, "UPSTREAM_UNAVAILABLE", "AI ADAM client chưa sẵn sàng")
+            try:
+                res = await ai_poller.set_face_orient(want)
+            except AiUpstreamError as exc:
+                return _err(exc.status_code, exc.code, exc.message)
+        audit.record(
+            user=sess.user,
+            role=sess.role,
+            ip=_client_ip(request),
+            action="media.face_orient",
+            args={"enabled": bool(res.get("enabled", want))},
+            result="ok",
+        )
+        return {"ok": True, "enabled": bool(res.get("enabled", want))}
+
     @app.post("/api/media/tts")
     async def api_media_tts(body: TtsBody, request: Request):
         _check_csrf(request)

@@ -118,7 +118,7 @@ NAV_QUEUE_MAX_SIZE = int(os.getenv("NAV_QUEUE_MAX_SIZE", "5"))
 NAV_ACK_TTS_COOLDOWN = float(os.getenv("NAV_ACK_TTS_COOLDOWN", "3.0"))
 
 # Cấu hình kiểm tra khuôn mặt khi thức dậy (Wake up)
-REQUIRE_FACE_FOR_WAKEUP = False
+REQUIRE_FACE_FOR_WAKEUP = True
 
 # Cấu hình Task H: Kho kiến thức có kiểm duyệt & Safe Crawler
 CRAWLER_MAX_HOPS = int(os.getenv("CRAWLER_MAX_HOPS", "5"))

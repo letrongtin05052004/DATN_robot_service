@@ -300,12 +300,13 @@ class RobotBackendService:
         self._face_orient_last_vision_rx_mono: Optional[float] = None
         self._face_orient_last_vision_payload: dict = {}
         self._face_orient_stop_event = threading.Event()
+        self._face_orient_tick_started: bool = False
+        with self.camera_server.STATE_LOCK:
+            self.camera_server.STATE["face_orient_enabled"] = bool(self.face_orient_policy.enabled)
+        if hasattr(self.camera_server, "set_face_orient_toggle_callback"):
+            self.camera_server.set_face_orient_toggle_callback(self.set_face_orient_enabled)
         if self.face_orient_policy.enabled:
-            threading.Thread(
-                target=self._face_orient_tick_loop,
-                name="face-orient-tick",
-                daemon=True,
-            ).start()
+            self._ensure_face_orient_tick_thread()
 
         # Mouth sync theo playback thật
         self._mouth_lock = threading.Lock()
@@ -674,6 +675,49 @@ class RobotBackendService:
     def get_emotion_runtime_coverage(self):
         """Trả về tập hợp các emotion đã thực sự phát trong runtime."""
         return self.emotion_policy.get_runtime_coverage()
+
+    def _ensure_face_orient_tick_thread(self) -> None:
+        if not self._face_orient_tick_started:
+            self._face_orient_tick_started = True
+            threading.Thread(
+                target=self._face_orient_tick_loop,
+                name="face-orient-tick",
+                daemon=True,
+            ).start()
+
+    def set_face_orient_enabled(self, enabled: bool) -> bool:
+        """Hot-toggle conversation-scoped FACE_TURN wheel alignment from dashboard without restart."""
+        want = bool(enabled)
+        nav_coord = getattr(self, "nav_coordinator", None)
+        mqtt_client = getattr(nav_coord, "mqtt_client", None) if nav_coord is not None else None
+        now_mono = time.monotonic()
+        now_ms = int(time.time() * 1000)
+        with self._face_orient_lock:
+            policy = self.face_orient_policy
+            was_rotating = policy.state in ("ROTATING", "RETURNING_HOME")
+            policy.enabled = want
+            with self.camera_server.STATE_LOCK:
+                self.camera_server.STATE["face_orient_enabled"] = want
+            if want:
+                self._ensure_face_orient_tick_thread()
+            else:
+                policy.state = "IDLE"
+                policy.accumulated_yaw_rad = 0.0
+                policy.motor_busy = False
+                policy.gaze_center_hold = False
+                policy._in_flight_req_id = None
+                policy._cancel_pending_req_id = None
+                self.gaze_bridge.set_center_hold(False)
+                if hasattr(self.camera_server, "set_motor_busy"):
+                    self.camera_server.set_motor_busy(False, tail_s=0.0, now_mono=now_mono)
+                if self._face_orient_last_motor_busy:
+                    self._face_orient_last_motor_busy = False
+                    if mqtt_client is not None and hasattr(mqtt_client, "publish_motor_busy"):
+                        mqtt_client.publish_motor_busy(busy=False, tail_s=0.0, ts_ms=now_ms)
+                if was_rotating and mqtt_client is not None and hasattr(mqtt_client, "publish_face_turn_cancel"):
+                    mqtt_client.publish_face_turn_cancel(reason="disabled_by_user", ts_ms=now_ms)
+        print(f"[FaceOrient] Toggled enabled={want} via dashboard.")
+        return want
 
     def _face_orient_tick_loop(self) -> None:
         """10Hz background tick for FaceOrientPolicy (watchdog, cancel-pending expiry, return-home)."""
