@@ -287,6 +287,15 @@ class GoalLeaseManager:
         if action == "pause_human":
             snap = self.pause_human()
             return {"req_id": req_id, "ok": snap is not None, "code": "OK", "lease": snap}
+        if action == "pause_voice":
+            req_owner = str(req.get("owner", "")).strip()
+            if self._lease is None or (req_owner and self._lease["owner"] != req_owner):
+                return {"req_id": req_id, "ok": False, "code": "NO_MATCHING_LEASE", "lease": self.snapshot()}
+            snap = self.pause_human()
+            if snap is not None and self._lease is not None:
+                self._lease["pause_reason"] = str(req.get("reason", "voice_stop") or "voice_stop")
+                snap = self.snapshot()
+            return {"req_id": req_id, "ok": snap is not None, "code": "OK" if snap is not None else "NO_ACTIVE_LEASE", "lease": snap}
         if action == "human_resume":
             ok, code = self.human_resume(str(req.get("lease_id", "")))
             return {"req_id": req_id, "ok": ok, "code": code, "lease": self.snapshot()}

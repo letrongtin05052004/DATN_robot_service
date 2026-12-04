@@ -320,11 +320,15 @@ class RosBridge:
         state: StateStore,
         *,
         read_only: bool = False,
+        node_name: str | None = None,
+        recovery_only: bool = False,
         on_log: Callable[[str, str, str], None] | None = None,
         on_final_status: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
         self.state = state
         self.read_only = read_only
+        self.node_name = str(node_name).strip() if node_name else None
+        self.recovery_only = bool(recovery_only)
         self._on_log = on_log
         self._on_final_status = on_final_status
         self._thread: threading.Thread | None = None
@@ -906,7 +910,7 @@ class RosBridge:
 
     def publish_twist(self, vx: float, wz: float) -> None:
         """Publish Twist via /cmd_vel_smoothed (when collision_monitor active) or /cmd_vel in MANUAL."""
-        if self.read_only or (self._pub_cmd is None and self._pub_cmd_direct is None):
+        if self.read_only or self.recovery_only or (self._pub_cmd is None and self._pub_cmd_direct is None):
             return
         try:
             from geometry_msgs.msg import Twist
@@ -1030,7 +1034,7 @@ class RosBridge:
 
     def publish_final_goal(self, tx: float, ty: float, tyaw: float) -> None:
         """Publish PoseStamped to /adam/final_goal (used ONLY by HybridGotoCoordinator)."""
-        if self.read_only or self._pub_final is None or self._node is None:
+        if self.read_only or self.recovery_only or self._pub_final is None or self._node is None:
             return
         from geometry_msgs.msg import PoseStamped
 
@@ -1073,11 +1077,15 @@ class RosBridge:
             return False, f"{name} error: {exc}"
 
     def call_estop_sync(self) -> bool:
+        if self.recovery_only:
+            return False
         # S2: fast_ready_only avoids burning 0.4s in wait_for_service inside 0.5s retry budget
         ok, _ = self._call_trigger_sync(self._estop_cli, "/adam/estop", timeout_s=0.45, fast_ready_only=True)
         return ok
 
     def call_reset_estop_sync(self) -> tuple[bool, str]:
+        if self.recovery_only:
+            return False, "recovery_only mode"
         return self._call_trigger_sync(self._reset_estop_cli, "/adam/reset_estop", timeout_s=2.0)
 
     def call_cancel_final_sync(self) -> bool:
@@ -1149,6 +1157,8 @@ class RosBridge:
         cancel_ev: threading.Event,
         on_feedback: Callable[[float, int], None] | None = None,
     ) -> str:
+        if self.recovery_only:
+            return "RECOVERY_ONLY_FORBIDDEN"
         if self.read_only or self._nav_cli is None or self._node is None:
             return "UNAVAILABLE"
         try:
@@ -1273,7 +1283,8 @@ class RosBridge:
 
         class _DashboardNode(Node):
             def __init__(self) -> None:
-                node_name = "cdt14_dashboard_ro" if bridge.read_only else "cdt14_dashboard_gw"
+                default_name = "cdt14_dashboard_ro" if bridge.read_only else "cdt14_dashboard_gw"
+                node_name = bridge.node_name or default_name
                 super().__init__(node_name, enable_rosout=False, start_parameter_services=False)
                 sensor_qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT)
                 map_qos = QoSProfile(
@@ -1305,22 +1316,24 @@ class RosBridge:
                     from rclpy.action import ActionClient
                     from std_srvs.srv import Trigger
 
-                    bridge._pub_cmd = self.create_publisher(Twist, "/cmd_vel_smoothed", 10)
-                    bridge._pub_cmd_direct = self.create_publisher(Twist, "/cmd_vel", 10)
+                    if not bridge.recovery_only:
+                        bridge._pub_cmd = self.create_publisher(Twist, "/cmd_vel_smoothed", 10)
+                        bridge._pub_cmd_direct = self.create_publisher(Twist, "/cmd_vel", 10)
+                        bridge._pub_final = self.create_publisher(PoseStamped, "/adam/final_goal", 10)
+                        bridge._estop_cli = self.create_client(Trigger, "/adam/estop")
+                        bridge._reset_estop_cli = self.create_client(Trigger, "/adam/reset_estop")
                     bridge._pub_initialpose = self.create_publisher(PoseWithCovarianceStamped, "/initialpose", 10)
-                    bridge._pub_final = self.create_publisher(PoseStamped, "/adam/final_goal", 10)
                     bridge._pub_heal_cmd = self.create_publisher(String, "/adam/heal/cmd", 10)
                     bridge._pub_sup_req = self.create_publisher(String, "/adam/supervisor/request", 10)
                     bridge._pub_lease_req = self.create_publisher(String, "/adam/goal_lease/req", 10)
-                    bridge._estop_cli = self.create_client(Trigger, "/adam/estop")
-                    bridge._reset_estop_cli = self.create_client(Trigger, "/adam/reset_estop")
                     bridge._cancel_final_cli = self.create_client(Trigger, "/adam/cancel_final")
                     bridge._lm_is_active_cli = self.create_client(Trigger, "/lifecycle_manager_navigation/is_active")
                     try:
                         from std_srvs.srv import Empty
 
                         bridge._nomotion_cli = self.create_client(Empty, "/request_nomotion_update")
-                        bridge._global_loc_cli = self.create_client(Empty, "/reinitialize_global_localization")
+                        if not bridge.recovery_only:
+                            bridge._global_loc_cli = self.create_client(Empty, "/reinitialize_global_localization")
                     except Exception:
                         pass
                     try:

@@ -60,6 +60,9 @@ class SupervisorRuntime:
         )
         self.port = port or SupervisorRosPort(pi_host=config.mqtt_host, ros_bridge=ros_bridge)
         self.shadow = ShadowSupervisor(config, on_log=on_log, clock=clock)
+        import os as _os
+
+        metrics_path = _os.getenv("ADAM_HEAL_METRICS_PATH", "").strip() or None
         self.coordinator = RecoveryCoordinator(
             config,
             self.lease_mgr,
@@ -68,6 +71,7 @@ class SupervisorRuntime:
             clock=clock,
             sleep_fn=sleep_fn,
             on_log=on_log,
+            metrics_path=metrics_path,
         )
 
         # Latest observed telemetry
@@ -293,7 +297,13 @@ class SupervisorRuntime:
         from ..ros_node import RosBridge
         from ..state import StateStore
 
-        bridge = RosBridge(StateStore(empty_defaults=True), read_only=False, on_log=self._on_log)
+        bridge = RosBridge(
+            StateStore(empty_defaults=True),
+            read_only=False,
+            recovery_only=True,
+            node_name="adam_supervisor_gw",
+            on_log=self._on_log,
+        )
         bridge.start()
         self.port._ros_bridge = bridge
         self._owned_bridge = bridge

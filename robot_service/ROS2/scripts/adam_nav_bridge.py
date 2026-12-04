@@ -337,6 +337,27 @@ class AdamNavBridgeRuntime:
                 decision = self.core.handle_cancel_command(msg.payload, retain=retain)
                 if decision.action == "IGNORE":
                     return
+                if self._lease_gate.mode != "off":
+                    cancel_reason = ""
+                    try:
+                        payload_obj = json.loads(msg.payload.decode("utf-8"))
+                        if isinstance(payload_obj, dict):
+                            cancel_reason = str(payload_obj.get("reason", "")).strip().lower()
+                    except Exception:
+                        cancel_reason = ""
+                    voice_pause_reasons = {"voice_stop", "voice_cancel", "user_stop", "pause", "voice"}
+                    if cancel_reason in voice_pause_reasons:
+                        threading.Thread(
+                            target=self._lease_gate.notify_voice_pause,
+                            kwargs={"reason": cancel_reason},
+                            daemon=True,
+                        ).start()
+                    else:
+                        threading.Thread(
+                            target=self._lease_gate.notify_complete,
+                            kwargs={"final_state": "CANCELED"},
+                            daemon=True,
+                        ).start()
                 if decision.status_payload is not None:
                     self._publish_status(decision.status_payload)
             elif msg.topic == MQTT_FACE_TURN_TOPIC:

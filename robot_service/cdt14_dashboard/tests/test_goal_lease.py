@@ -116,3 +116,28 @@ def test_handle_request_wire_contract_correlates_req_id():
     lid = resp["lease"]["lease_id"]
     resp2 = mgr.handle_request({"req_id": "r-2", "action": "renew", "lease_id": lid, "owner": OWNER_AI})
     assert resp2["req_id"] == "r-2" and resp2["ok"] is True
+
+
+def test_voice_pause_sets_paused_human_without_estop_and_respects_owner():
+    clk = FakeClock(100.0)
+    mgr = GoalLeaseManager(clock=clk)
+    ok, _, lease = mgr.acquire(OWNER_AI, "g1", "P301")
+    assert ok and lease is not None
+    lid = lease["lease_id"]
+
+    # Voice "dừng lại" from AI pauses AI lease to PAUSED_HUMAN (never auto-resumes!)
+    resp = mgr.handle_request({"req_id": "vp-1", "action": "pause_voice", "owner": OWNER_AI, "reason": "voice_cancel"})
+    assert resp["ok"] is True
+    assert resp["lease"]["state"] == "PAUSED_HUMAN"
+    assert resp["lease"]["pause_reason"] == "voice_cancel"
+
+    mgr.mark_ready_for_resume("b1-0009")
+    assert mgr.can_owner_resume(lid, epoch="b1-0009") == (False, "PAUSED_HUMAN_NO_AUTO_RESUME")
+
+    # Dashboard operator preempts; AI voice pause must NOT pause dashboard_operator's trip
+    ok2, _, lease2 = mgr.acquire(OWNER_DASHBOARD, "g2", "P302")
+    assert ok2 and lease2 is not None
+    resp_block = mgr.handle_request({"req_id": "vp-2", "action": "pause_voice", "owner": OWNER_AI})
+    assert resp_block["ok"] is False and resp_block["code"] == "NO_MATCHING_LEASE"
+    assert mgr.snapshot()["state"] == "ACTIVE"
+

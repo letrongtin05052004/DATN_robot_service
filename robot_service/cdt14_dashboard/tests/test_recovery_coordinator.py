@@ -170,10 +170,17 @@ def test_pi_power_loss_escalates_hardware_suspect_without_retry():
 
 
 def test_link_restore_suppresses_nav2_abort_in_hold_window():
-    coord, _clk, _lease, port, _tts = _make_coord()
+    coord, clk, _lease, port, _tts = _make_coord()
+    out0 = coord.step(
+        mode="AUTO",
+        heal={"heal_state": "HOLD_NO_SUPERVISOR", "link": {"laptop": "OK"}, "esp": {"fault": 0}},
+        nav={"state": "MOVING", "stack_state": "active"},
+    )
+    assert out0.action == "wait_link_stable_2s"
+    clk.advance(2.1)
     out1 = coord.step(
         mode="AUTO",
-        heal={"heal_state": "HOLD_NO_SUPERVISOR", "esp": {"fault": 0}},
+        heal={"heal_state": "HOLD_NO_SUPERVISOR", "link": {"laptop": "OK"}, "esp": {"fault": 0}},
         nav={"state": "MOVING", "stack_state": "active"},
     )
     assert out1.action == "link_restored"
@@ -186,3 +193,57 @@ def test_link_restore_suppresses_nav2_abort_in_hold_window():
         reroute_exhausted=True,
     )
     assert out2.action == "nav_abort_suppressed_link_hold"
+
+
+def test_link_restore_reject_never_emits_fake_ready_or_burns_lease_attempt():
+    coord, clk, lease, port, _tts = _make_coord()
+    ok_a, _, snap = lease.acquire("ai_nav_bridge", "g1", "P301")
+    assert ok_a and snap is not None
+    lease.pause_recovery("b1-0001")
+    assert lease.snapshot()["attempt"] == 0
+
+    # 1) First tick at 0s -> waits >= 2s before RECOVER_BEGIN (no READY emitted)
+    out0 = coord.step(
+        mode="AUTO",
+        heal={"heal_state": "HOLD_NO_SUPERVISOR", "link": {"laptop": "OK"}, "esp": {"fault": 0}},
+        nav={},
+    )
+    assert out0.action == "wait_link_stable_2s"
+    assert lease.snapshot().get("ready_epoch") is None
+    assert lease.snapshot()["attempt"] == 0
+
+    # 2) At +2.1s, Pi rejects 1st RECOVER_END with LINK_NOT_STABLE_2S -> NO READY, same epoch kept!
+    orig_send = port.send_heal_cmd
+    end_calls: list[dict] = []
+
+    def _reject_first_end(cmd_obj):
+        if cmd_obj.get("cmd") == "RECOVER_END":
+            end_calls.append(dict(cmd_obj))
+            if len(end_calls) == 1:
+                return {"ok": False, "code": "LINK_NOT_STABLE_2S", "epoch": cmd_obj.get("epoch", "")}
+        return orig_send(cmd_obj)
+
+    port.send_heal_cmd = _reject_first_end
+    clk.advance(2.1)
+    out1 = coord.step(
+        mode="AUTO",
+        heal={"heal_state": "HOLD_NO_SUPERVISOR", "link": {"laptop": "OK"}, "esp": {"fault": 0}},
+        nav={},
+    )
+    assert out1.action != "link_restored"
+    assert lease.snapshot().get("ready_epoch") is None
+    assert lease.snapshot()["attempt"] == 0
+
+    # 3) Retry after 1.1s uses fresh cmd_id on the SAME epoch -> succeeds and emits READY
+    clk.advance(1.1)
+    out2 = coord.step(
+        mode="AUTO",
+        heal={"heal_state": "HOLD_NO_SUPERVISOR", "link": {"laptop": "OK"}, "esp": {"fault": 0}},
+        nav={},
+    )
+    assert out2.action == "link_restored"
+    assert len(end_calls) == 2
+    assert end_calls[0]["epoch"] == end_calls[1]["epoch"]
+    assert end_calls[0]["cmd_id"] != end_calls[1]["cmd_id"]
+    assert lease.snapshot().get("ready_epoch") == out2.epoch
+    assert lease.snapshot()["attempt"] == 0

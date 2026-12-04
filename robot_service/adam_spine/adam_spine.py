@@ -951,6 +951,8 @@ class AdamSpineDaemon:
         heal_publish_override: Callable[[dict[str, Any]], None] | None = None,
         heal_flags: PiHealFlags | None = None,
         heal_state_path: str | os.PathLike[str] | None = None,
+        offline_wav_path: str | os.PathLike[str] | None = None,
+        offline_wav_sender: Any = None,
     ) -> None:
         if wheel_map not in ("m1_left", "m1_right"):
             raise ValueError(f"Unsupported wheel_map: {wheel_map}")
@@ -1123,10 +1125,21 @@ class AdamSpineDaemon:
             else None
         )
         self._tcp_client_connected: bool = False
+        self._tcp_ever_connected: bool = False
         self._tcp_disconnected_since: float | None = time.monotonic()
         self._standstill_since: float | None = time.monotonic()
         self._lidar_reopen_requested = threading.Event()
         self._lidar_fresh_since: float | None = None
+        self._offline_wav_path: str = (
+            str(offline_wav_path)
+            if offline_wav_path is not None
+            else os.getenv("ADAM_HEAL_OFFLINE_WAV_PATH", "").strip()
+        )
+        self._offline_wav_sender: Any = offline_wav_sender
+        self._offline_wav_inflight = threading.Lock()
+        self._offline_wav_sent_count: int = 0
+        self._offline_wav_active_work_at_drop: bool = False
+        self._was_tcp_connected_prev: bool = False
         if self.heal_pi_enable:
             eff_flags = heal_flags if heal_flags is not None else PiHealFlags(
                 pi_enable=True,
@@ -1137,6 +1150,8 @@ class AdamSpineDaemon:
                 allow_ambiguous=_env_bool("ADAM_HEAL_AMBIGUOUS"),
                 power_hard=_env_bool("ADAM_HEAL_POWER_HARD"),
                 lidar_recover=_env_bool("ADAM_HEAL_LIDAR_RECOVER"),
+                linkloss_hold=_env_bool("ADAM_HEAL_LINKLOSS_HOLD"),
+                final_linkloss_abort=_env_bool("ADAM_HEAL_FINAL_LINKLOSS_ABORT"),
             )
             state_path = heal_state_path or os.getenv("ADAM_HEAL_STATE_PATH", "/var/lib/adam/heal_state.json")
             self._heal_fsm: PiHealFSM | None = PiHealFSM(
@@ -1730,6 +1745,8 @@ class AdamSpineDaemon:
                 f.allow_ambiguous,
                 f.power_hard,
                 f.lidar_recover,
+                f.linkloss_hold,
+                f.final_linkloss_abort,
             ]
         )
 
@@ -1761,6 +1778,53 @@ class AdamSpineDaemon:
                 d_yaw_rad=abs(w_ang * max(0.0, dt)),
                 standstill_s=standstill_s,
             )
+
+            # Phase P3 link-loss handling (FINAL/FACE abort > 1.0s, HOLD_NO_SUPERVISOR > 3.0s)
+            if self._tcp_client_connected:
+                self._tcp_ever_connected = True
+                self._was_tcp_connected_prev = True
+                self._offline_wav_sent_count = 0
+                self._offline_wav_active_work_at_drop = False
+            elif self._was_tcp_connected_prev:
+                self._was_tcp_connected_prev = False
+                wall_now = float(self._heal_fsm._wall_clock())
+                recent_motion = (
+                    self._heal_fsm.had_motion_ts > 0.0
+                    and (wall_now - self._heal_fsm.had_motion_ts) <= 60.0
+                )
+                self._offline_wav_active_work_at_drop = bool(
+                    self._heal_fsm.lease_active
+                    or recent_motion
+                    or self.final_ctrl.active
+                    or self.face_ctrl.active
+                )
+
+            lost_s = (
+                max(0.0, now_mono - self._tcp_disconnected_since)
+                if (not self._tcp_client_connected and self._tcp_disconnected_since is not None)
+                else 0.0
+            )
+            link_ev = self._heal_fsm.step_link_health(
+                laptop_connected=self._tcp_client_connected,
+                laptop_lost_s=lost_s,
+                final_or_face_active=self.final_ctrl.active or self.face_ctrl.active,
+                now=now_mono,
+            )
+            trigger_offline_wav = (
+                bool(link_ev.get("trigger_offline_wav"))
+                and self._tcp_ever_connected
+                and self._offline_wav_active_work_at_drop
+            )
+            abort_final_linkloss = bool(link_ev.get("abort_final_and_face"))
+            if abort_final_linkloss:
+                if self.final_ctrl.active:
+                    dist, yaw_err_deg = self.final_ctrl.current_error(self.odom.x, self.odom.y, self.odom.yaw)
+                    seq = self.final_ctrl.cancel()
+                    if seq is not None:
+                        self._event_queue.append(format_final_fail_line(seq, "link_loss", dist, yaw_err_deg))
+                self._cancel_face_ctrl_locked("link_loss")
+                self.target_w_l = 0.0
+                self.target_w_r = 0.0
 
             # Local SOFT auto-clear: immediate in standalone_release, else after 3.0s supervisor wait
             f = self._heal_fsm.flags
@@ -1803,6 +1867,10 @@ class AdamSpineDaemon:
                     )
                     if ok_c and code_c == "OK":
                         send_clear = True
+        if abort_final_linkloss:
+            self._write_serial(b"!")
+        if trigger_offline_wav:
+            self._trigger_offline_wav_async(now_mono)
         if lidar_action == "reopen":
             self._lidar_reopen_requested.set()
         elif lidar_action == "usb_reset":
@@ -1810,6 +1878,56 @@ class AdamSpineDaemon:
         if send_clear:
             self._send_raw_cmd("CLEAR")
         return send_clear
+
+    def _trigger_offline_wav_async(self, now_mono: float | None = None) -> None:
+        """Send pre-recorded Vietnamese link-loss WAV to local Audio_service via Mosquitto (non-blocking)."""
+        if not self._offline_wav_path:
+            return
+        if not self._offline_wav_inflight.acquire(blocking=False):
+            return
+
+        def _worker() -> None:
+            try:
+                if self._offline_wav_sender is not None:
+                    self._offline_wav_sender.send_wav_file(self._offline_wav_path)
+                    return
+                try:
+                    import paho.mqtt.client as mqtt  # type: ignore
+                except Exception as exc:
+                    print(f"[adam_spine] offline wav paho-mqtt unavailable: {exc}", file=sys.stderr)
+                    return
+                try:
+                    from offline_wav_alert import AUDIO_ACK_TOPIC, OfflineWavAlertSender
+                except ImportError:
+                    from .offline_wav_alert import AUDIO_ACK_TOPIC, OfflineWavAlertSender
+
+                if hasattr(mqtt, "CallbackAPIVersion"):
+                    client = mqtt.Client(
+                        mqtt.CallbackAPIVersion.VERSION2,
+                        client_id="adam_spine_offline_wav",
+                    )
+                else:
+                    client = mqtt.Client(client_id="adam_spine_offline_wav")
+                sender = OfflineWavAlertSender(
+                    lambda topic, payload: getattr(client.publish(topic, payload=payload, qos=1), "rc", 1) == 0
+                )
+                client.on_message = lambda _c, _u, msg: sender.on_ack_message(msg.payload)
+                client.connect("127.0.0.1", int(self.mqtt_port), keepalive=15)
+                client.subscribe(AUDIO_ACK_TOPIC, qos=1)
+                client.loop_start()
+                try:
+                    ok_s, code_s, _ = sender.send_wav_file(self._offline_wav_path)
+                    if not ok_s:
+                        print(f"[adam_spine] offline wav alert not queued: {code_s}", file=sys.stderr)
+                finally:
+                    client.loop_stop()
+                    client.disconnect()
+            except Exception as exc:
+                print(f"[adam_spine] offline wav alert failed: {exc}", file=sys.stderr)
+            finally:
+                self._offline_wav_inflight.release()
+
+        threading.Thread(target=_worker, name="adam-offline-wav", daemon=True).start()
 
     def _trigger_lidar_usb_reset_async(self) -> None:
         """Run restricted sudoers USB unbind/bind outside real-time lock; fail-soft if unavailable."""

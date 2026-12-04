@@ -195,7 +195,28 @@ class GoalLeaseGate:
     def notify_human_pause(self) -> None:
         if self.mode == "off" or self._request_fn is None:
             return
-        self._request_fn({"req_id": f"gl-{uuid.uuid4().hex[:8]}", "action": "pause_human", "owner": self.owner})
+        resp = self._request_fn({"req_id": f"gl-{uuid.uuid4().hex[:8]}", "action": "pause_human", "owner": self.owner})
+        if isinstance(resp, dict) and isinstance(resp.get("lease"), dict):
+            self.last_state = resp["lease"]
+
+    def notify_voice_pause(self, reason: str = "voice_stop") -> tuple[bool, str]:
+        """Pause active lease via voice command ('dừng lại') without latching manual_estop (Spec B6)."""
+        if self.mode == "off" or self._request_fn is None:
+            return True, "LEASE_OFF"
+        resp = self._request_fn(
+            {
+                "req_id": f"gl-{uuid.uuid4().hex[:8]}",
+                "action": "pause_voice",
+                "owner": self.owner,
+                "reason": str(reason),
+            }
+        )
+        if resp is None:
+            return False, "SUPERVISOR_NO_REPLY"
+        self.mark_supervisor_alive()
+        if isinstance(resp.get("lease"), dict):
+            self.last_state = resp["lease"]
+        return bool(resp.get("ok")), str(resp.get("code", "ERR"))
 
     def notify_complete(self, final_state: str = "DONE") -> None:
         if self.mode == "off" or self._request_fn is None or not self.active_lease_id:

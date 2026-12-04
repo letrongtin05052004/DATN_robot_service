@@ -631,6 +631,8 @@ class PiHealFlags:
     allow_ambiguous: bool = False
     power_hard: bool = False
     lidar_recover: bool = False
+    linkloss_hold: bool = False
+    final_linkloss_abort: bool = False
 
     def to_dict(self) -> dict[str, bool]:
         return {
@@ -642,6 +644,8 @@ class PiHealFlags:
             "allow_ambiguous": self.allow_ambiguous,
             "power_hard": self.power_hard,
             "lidar_recover": self.lidar_recover,
+            "linkloss_hold": self.linkloss_hold,
+            "final_linkloss_abort": self.final_linkloss_abort,
         }
 
 
@@ -688,6 +692,15 @@ class PiHealFSM:
 
         self.lease_active: bool = False
         self.had_motion_ts: float = 0.0
+        self.alive_ts: float = float(self._wall_clock())
+        self._was_moving_cmd: bool = False
+        self._last_motion_mark_mono: float = -1e9
+        self._last_alive_mark_mono: float = float(self._clock())
+        self.final_status_label: str = "IDLE"
+        self._laptop_healthy_since: float | None = None
+        self._laptop_ever_connected: bool = False
+        self._offline_wav_sent_count: int = 0
+        self._offline_wav_schedule_s: tuple[float, ...] = (30.0, 330.0, 1830.0)
         self.last_power: dict[str, Any] = {
             "undervoltage_now": False,
             "undervoltage_s": 0.0,
@@ -717,8 +730,15 @@ class PiHealFSM:
         prev_boot = str(data.get("boot_id", ""))
         clean_shutdown = bool(data.get("clean_shutdown", True))
         prev_lease = bool(data.get("lease_active", False))
-        if prev_boot and prev_boot != self.boot_id and not clean_shutdown and prev_lease:
-            self.breakers.record_fault("pi:unexpected_reboot", "HARD", why="unexpected_reboot_during_lease")
+        prev_saved_ts = float(data.get("alive_ts") or data.get("saved_ts") or 0.0)
+        prev_motion_ts = float(data.get("had_motion_ts", 0.0) or 0.0)
+        had_recent_motion = (
+            prev_motion_ts > 0.0
+            and prev_saved_ts >= prev_motion_ts
+            and (prev_saved_ts - prev_motion_ts) <= 60.0
+        )
+        if prev_boot and prev_boot != self.boot_id and not clean_shutdown and (prev_lease or had_recent_motion):
+            self.breakers.record_fault("pi:unexpected_reboot", "HARD", why="unexpected_reboot_during_activity")
             self.heal_state = "HARD_STOP"
 
     def mark_dirty(self, *, clean_shutdown: bool = False) -> None:
@@ -735,12 +755,16 @@ class PiHealFSM:
         is_clean = bool(clean_shutdown or self._clean_shutdown_pending)
         self._dirty = False
         self._clean_shutdown_pending = False
+        wall_now = float(self._wall_clock())
+        self.alive_ts = wall_now
         return {
             "boot_id": self.boot_id,
             "epoch_counter": self.epoch_counter,
             "clean_shutdown": is_clean,
             "lease_active": bool(self.lease_active),
             "had_motion_ts": float(self.had_motion_ts),
+            "alive_ts": wall_now,
+            "saved_ts": wall_now,
             "breakers": self.breakers.to_persist_dict(),
         }
 
@@ -970,7 +994,8 @@ class PiHealFSM:
             ep = epoch_arg
         self.recovering_interlock = True
         self._recovering_last_extend = float(self._clock())
-        self.heal_state = "HOLD"
+        if self.heal_state != "HOLD_NO_SUPERVISOR":
+            self.heal_state = "HOLD"
         ack = (True, "OK", ep)
         self.cmd_cache.put(cmd_id, ack)
         return ack
@@ -992,7 +1017,14 @@ class PiHealFSM:
         self.cmd_cache.put(cmd_id, ack)
         return ack
 
-    def handle_recover_end(self, cmd_id: str, epoch: str, outcome: str) -> tuple[bool, str, str]:
+    def handle_recover_end(
+        self,
+        cmd_id: str,
+        epoch: str,
+        outcome: str,
+        *,
+        now: float | None = None,
+    ) -> tuple[bool, str, str]:
         cached = self.cmd_cache.get(cmd_id)
         if cached is not None:
             return cached
@@ -1004,15 +1036,30 @@ class PiHealFSM:
             ack = (False, "EPOCH_MISMATCH", self.recovery_epoch)
             self.cmd_cache.put(cmd_id, ack)
             return ack
-        self.recovering_interlock = False
-        self._recovering_last_extend = None
+        t_now = float(self._clock()) if now is None else float(now)
         if outcome == "ok":
+            # HOLD_NO_SUPERVISOR requires continuous healthy link >= 2.0s before releasing (B5)
+            if self.heal_state == "HOLD_NO_SUPERVISOR":
+                healthy_s = (
+                    max(0.0, t_now - self._laptop_healthy_since)
+                    if self._laptop_healthy_since is not None
+                    else 0.0
+                )
+                if healthy_s < 2.0:
+                    # Transient condition: MUST NOT cache in cmd_cache so retries/re-checks succeed after 2s
+                    return (False, "LINK_NOT_STABLE_2S", epoch)
+            self.recovering_interlock = False
+            self._recovering_last_extend = None
+            if self.final_status_label == "ABORTED_LINK_LOSS":
+                self.final_status_label = "IDLE"
             if self._cleared_for_epoch == epoch and self.active_fault_key:
                 self.probation.start(self.active_fault_key, self.active_fault_class)
                 self.heal_state = "PROBATION"
             else:
                 self.heal_state = "NORMAL"
         else:
+            self.recovering_interlock = False
+            self._recovering_last_extend = None
             self.heal_state = "NEEDS_HUMAN"
         ack = (True, "OK", epoch)
         self.cmd_cache.put(cmd_id, ack)
@@ -1067,10 +1114,64 @@ class PiHealFSM:
         self.cmd_cache.put(cmd_id, ack)
         return True, "OK", self.recovery_epoch, should_clear
 
+    def step_link_health(
+        self,
+        *,
+        laptop_connected: bool,
+        laptop_lost_s: float,
+        final_or_face_active: bool,
+        now: float | None = None,
+    ) -> dict[str, bool]:
+        """Phase P3 link-loss handling (B5): FINAL/FACE abort > 1.0s & HOLD_NO_SUPERVISOR > 3.0s."""
+        t_now = float(self._clock()) if now is None else float(now)
+        out = {"abort_final_and_face": False, "trigger_offline_wav": False}
+        if laptop_connected:
+            self._laptop_ever_connected = True
+            self._offline_wav_sent_count = 0
+            if self._laptop_healthy_since is None:
+                self._laptop_healthy_since = t_now
+            if final_or_face_active:
+                self.final_status_label = "ACTIVE"
+            elif self.final_status_label == "ACTIVE":
+                self.final_status_label = "IDLE"
+            return out
+
+        self._laptop_healthy_since = None
+        if self.flags.final_linkloss_abort and final_or_face_active and laptop_lost_s > 1.0:
+            self.final_status_label = "ABORTED_LINK_LOSS"
+            out["abort_final_and_face"] = True
+        if self.flags.linkloss_hold and laptop_lost_s > 3.0:
+            if self.heal_state not in ("HARD_STOP", "NEEDS_HUMAN"):
+                self.heal_state = "HOLD_NO_SUPERVISOR"
+        if (
+            self._laptop_ever_connected
+            and (self.flags.linkloss_hold or self.flags.final_linkloss_abort)
+            and self._offline_wav_sent_count < len(self._offline_wav_schedule_s)
+            and laptop_lost_s >= self._offline_wav_schedule_s[self._offline_wav_sent_count]
+        ):
+            self._offline_wav_sent_count += 1
+            out["trigger_offline_wav"] = True
+        return out
+
     def step_timers(self, *, moving_cmd: bool, d_dist_m: float, d_yaw_rad: float, standstill_s: float) -> None:
         now = float(self._clock())
+        wall_now = float(self._wall_clock())
         if moving_cmd:
-            self.had_motion_ts = float(self._wall_clock())
+            self.had_motion_ts = wall_now
+            if (not self._was_moving_cmd) or (now - self._last_motion_mark_mono) >= 10.0:
+                self._last_motion_mark_mono = now
+                self.mark_dirty()
+        elif self._was_moving_cmd:
+            self.had_motion_ts = wall_now
+            self._last_motion_mark_mono = now
+            self.mark_dirty()
+        self._was_moving_cmd = bool(moving_cmd)
+
+        # Periodic alive_ts heartbeat every 15s (flushed outside lock) so idle unplug never false-trips HARD
+        if (now - self._last_alive_mark_mono) >= 15.0:
+            self._last_alive_mark_mono = now
+            self.alive_ts = wall_now
+            self.mark_dirty()
 
         # 30s timeout on recovering interlock -> HOLD_NO_SUPERVISOR
         if self.recovering_interlock and self._recovering_last_extend is not None:
@@ -1168,6 +1269,8 @@ def build_p0_heal_payload(
             fsm.flags.allow_ambiguous,
             fsm.flags.power_hard,
             fsm.flags.lidar_recover,
+            fsm.flags.linkloss_hold,
+            fsm.flags.final_linkloss_abort,
         ]
     ):
         mode = "p1_active"
@@ -1190,6 +1293,11 @@ def build_p0_heal_payload(
             "state": str(esp_state),
             "fault": int(esp_fault),
             "class": ESP_FAULT_CLASS_MAP.get(int(esp_fault), "HARD"),
+            "fault_age_s": (
+                round(max(0.0, float(fsm._clock()) - fsm._fault_since_mono), 3)
+                if (fsm is not None and int(esp_fault) != 0 and fsm._fault_since_mono is not None)
+                else 0.0
+            ),
         },
         "breakers": fsm.breakers.snapshot() if fsm is not None else {"global": {"st": "CLOSED", "n": 0}},
         "probation": fsm.probation.snapshot() if fsm is not None else None,
@@ -1202,7 +1310,11 @@ def build_p0_heal_payload(
             "laptop": "OK" if laptop_link_ok else "LOST",
             "lost_s": round(max(0.0, float(laptop_lost_s)), 2),
         },
-        "final": "ACTIVE" if final_active else "IDLE",
+        "final": (
+            fsm.final_status_label
+            if (fsm is not None and fsm.final_status_label == "ABORTED_LINK_LOSS")
+            else ("ACTIVE" if final_active else "IDLE")
+        ),
     }
 
 
