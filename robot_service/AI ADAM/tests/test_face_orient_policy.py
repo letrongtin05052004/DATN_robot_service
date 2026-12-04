@@ -29,6 +29,7 @@ def _mk_policy(**kw) -> FaceOrientPolicy:
         max_frame_age_s=0.30,
         max_step_deg=45.0,
         max_turns_per_min=3,
+        allow_during_tts=False,
         return_home_enabled=True,
         return_home_delay_s=1.5,
     )

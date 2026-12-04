@@ -44,10 +44,13 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
-def face_x_to_delta_yaw_rad(face_x: float, hfov_deg: float = 66.0, sign: float = -1.0) -> float:
+def face_x_to_delta_yaw_rad(face_x: float, hfov_deg: float = 62.0, sign: float = -1.0) -> float:
     """Convert normalized horizontal face offset `face_x` in [-1, 1] to delta yaw (rad).
 
-    Default `sign = -1.0`: face on right half (`face_x > 0`) -> negative yaw (CW right turn).
+    Verified by closed-loop floor rotation on real ADAM IMX500 hardware (2026-12-04):
+      - Turning +7.24 deg CCW shifted `raw_face_x` from +0.3302 to +0.5401 (+0.2099),
+        confirming `sign = -1.0` (positive `face_x` requires CW negative yaw) and
+        real effective `HFOV ≈ 62.4 deg`.
     """
     clamped_x = max(-1.0, min(1.0, float(face_x)))
     half_fov_rad = math.radians(max(10.0, min(150.0, float(hfov_deg))) * 0.5)
@@ -70,16 +73,17 @@ class FaceOrientPolicy:
         self,
         *,
         enabled: bool = False,
-        hfov_deg: float = 66.0,
+        hfov_deg: float = 62.0,
         sign: float = -1.0,
-        deadzone_deg: float = 15.0,
-        hold_s: float = 1.2,
-        cooldown_s: float = 5.5,
+        deadzone_deg: float = 8.0,
+        hold_s: float = 0.15,
+        cooldown_s: float = 0.30,
         vad_quiet_s: float = 0.8,
         vad_interrupt_confirm_s: float = 0.40,
         max_frame_age_s: float = 0.30,
         max_step_deg: float = 45.0,
-        max_turns_per_min: int = 3,
+        max_turns_per_min: int = 30,
+        allow_during_tts: bool = True,
         in_flight_timeout_s: float = 5.0,
         cancel_pending_timeout_s: float = 1.0,
         return_home_enabled: bool = True,
@@ -98,6 +102,7 @@ class FaceOrientPolicy:
         self.max_frame_age_s = float(max_frame_age_s)
         self.max_step_rad = math.radians(float(max_step_deg))
         self.max_turns_per_min = int(max_turns_per_min)
+        self.allow_during_tts = bool(allow_during_tts)
         self.in_flight_timeout_s = float(in_flight_timeout_s)
         self.cancel_pending_timeout_s = float(cancel_pending_timeout_s)
         self.return_home_enabled = bool(return_home_enabled)
@@ -130,16 +135,17 @@ class FaceOrientPolicy:
     def from_env(cls) -> "FaceOrientPolicy":
         return cls(
             enabled=_env_bool("ADAM_FACE_ORIENT_ENABLED", False),
-            hfov_deg=_env_float("ADAM_FACE_ORIENT_HFOV_DEG", 66.0),
+            hfov_deg=_env_float("ADAM_FACE_ORIENT_HFOV_DEG", 62.0),
             sign=_env_float("ADAM_FACE_ORIENT_SIGN", -1.0),
-            deadzone_deg=_env_float("ADAM_FACE_ORIENT_DEADZONE_DEG", 15.0),
-            hold_s=_env_float("ADAM_FACE_ORIENT_HOLD_S", 1.2),
-            cooldown_s=_env_float("ADAM_FACE_ORIENT_COOLDOWN_S", 5.5),
+            deadzone_deg=_env_float("ADAM_FACE_ORIENT_DEADZONE_DEG", 8.0),
+            hold_s=_env_float("ADAM_FACE_ORIENT_HOLD_S", 0.15),
+            cooldown_s=_env_float("ADAM_FACE_ORIENT_COOLDOWN_S", 0.30),
             vad_quiet_s=_env_float("ADAM_FACE_ORIENT_VAD_QUIET_S", 0.8),
             vad_interrupt_confirm_s=_env_float("ADAM_FACE_ORIENT_VAD_INTERRUPT_CONFIRM_S", 0.40),
             max_frame_age_s=_env_float("ADAM_FACE_ORIENT_MAX_FRAME_AGE_S", 0.30),
             max_step_deg=_env_float("ADAM_FACE_ORIENT_MAX_STEP_DEG", 45.0),
-            max_turns_per_min=_env_int("ADAM_FACE_ORIENT_MAX_TURNS_PER_MIN", 3),
+            max_turns_per_min=_env_int("ADAM_FACE_ORIENT_MAX_TURNS_PER_MIN", 30),
+            allow_during_tts=_env_bool("ADAM_FACE_ORIENT_ALLOW_DURING_TTS", True),
             return_home_enabled=_env_bool("ADAM_FACE_ORIENT_RETURN_HOME", True),
             return_home_delay_s=_env_float("ADAM_FACE_ORIENT_RETURN_DELAY_S", 1.5),
             log_path=os.getenv("ADAM_FACE_ORIENT_LOG_PATH") or None,
@@ -486,14 +492,15 @@ class FaceOrientPolicy:
             self._hold_since_mono = None
             self.last_reject_reason = "nav_busy"
             return None
-        if tts_speaking:
+        if tts_speaking and not self.allow_during_tts:
             self._hold_since_mono = None
             self.last_reject_reason = "tts_speaking"
             return None
-        if vad_active or (float(now_mono) - float(last_vad_mono)) < self.vad_quiet_s:
-            self._hold_since_mono = None
-            self.last_reject_reason = "vad_recent"
-            return None
+        if not (tts_speaking and self.allow_during_tts):
+            if vad_active or (float(now_mono) - float(last_vad_mono)) < self.vad_quiet_s:
+                self._hold_since_mono = None
+                self.last_reject_reason = "vad_recent"
+                return None
         if not owner_present:
             self._hold_since_mono = None
             self.last_reject_reason = "owner_absent"

@@ -714,7 +714,8 @@ class RobotBackendService:
                 for st in mqtt_client.drain_face_turn_statuses():
                     policy.on_turn_status(st, now_mono)
 
-            nav_busy = bool(nav_coord.is_navigation_busy()) if nav_coord is not None else False
+            raw_nav_busy = getattr(nav_coord, "is_navigation_busy", False) if nav_coord is not None else False
+            nav_busy = bool(raw_nav_busy() if callable(raw_nav_busy) else raw_nav_busy)
             tts_speaking = bool(self.camera_server.STATE.get("speaking", False))
             if hasattr(self.camera_server, "get_vad_state"):
                 vad_active, last_vad_mono = self.camera_server.get_vad_state(now_mono=now_mono)
@@ -722,15 +723,42 @@ class RobotBackendService:
                 vad_active = bool(self.camera_server.STATE.get("vad_active", False))
                 last_vad_mono = float(self.camera_server.STATE.get("last_vad_mono", 0.0) or 0.0)
 
+            conv_active = bool(session_active) or bool(
+                self.camera_server.STATE.get("conversation_active", False)
+            )
+            face_detected = bool(eff_payload.get("face_detected", False))
+            try:
+                face_count = int(eff_payload.get("face_count", 1 if face_detected else 0))
+            except (TypeError, ValueError):
+                face_count = 1 if face_detected else 0
+            # Strict owner-only gate:
+            # - If >1 face is in frame, `face_x` from Pi 5 picks the largest face (could be an intruder),
+            #   so NEVER rotate when face_count != 1.
+            # - When owner is bound, strictly require session_face_present == True (ignore strangers).
+            # - Only during initial wake_up greeting (before owner binds) allow centering on sole face.
+            owner_bound = bool(presence_info.get("owner_bound", False))
+            cur_state = self.assistant.session_manager.get_state()
+            owner_fid = getattr(cur_state, "owner_face_id", None) if cur_state is not None else None
+            frame_face_ids = eff_payload.get("face_ids") or []
+            in_current_frame = (owner_fid in frame_face_ids) if owner_fid else True
+            if face_count != 1:
+                owner_present = False
+            elif owner_bound:
+                owner_present = bool(presence_info.get("session_face_present", False)) and in_current_frame
+            else:
+                owner_present = bool(presence_info.get("session_face_present", False)) or (
+                    conv_active and (not session_active) and face_detected
+                )
+
             action = policy.step_vision(
                 now_mono=now_mono,
                 now_ms=now_ms,
                 frame_rx_mono=frame_rx_mono,
-                face_detected=bool(eff_payload.get("face_detected", False)),
+                face_detected=face_detected,
                 face_x=float(eff_payload.get("face_x", 0.0) or 0.0),
-                session_active=bool(session_active),
+                session_active=conv_active,
                 session_id=presence_info.get("session_id"),
-                owner_present=bool(presence_info.get("session_face_present", False)),
+                owner_present=owner_present,
                 nav_busy=nav_busy,
                 tts_speaking=tts_speaking,
                 vad_active=vad_active,

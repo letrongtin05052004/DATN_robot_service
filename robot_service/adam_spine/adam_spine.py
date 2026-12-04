@@ -1070,9 +1070,10 @@ class AdamSpineDaemon:
         self.face_ctrl = FinalPoseController(
             wheel_radius_m=wheel_radius_m,
             track_width_m=track_width_m,
-            yaw_tol_rad=math.radians(3.5),
-            min_omega_rad_s=0.28,
-            max_omega_rad_s=0.38,
+            yaw_tol_rad=math.radians(1.5),
+            kp_yaw=2.6,
+            min_omega_rad_s=0.50,
+            max_omega_rad_s=1.00,
             timeout_s=3.0,
             max_done_yaw_rad=math.radians(5.0),
         )
