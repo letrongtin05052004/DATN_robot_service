@@ -217,3 +217,37 @@ def test_power_hard_and_lidar_recover_flags_wired_into_daemon(tmp_path):
     d.step_heal_fsm(now=1072.3, dt=0.02)
     assert d._heal_fsm.lidar_ladder.state == "STALE"
     assert d._heal_fsm.breakers.state("lidar:hw_fail") == "CLOSED"
+
+
+def test_recover_begin_new_sync_flush_slow_store_never_blocks_estop(tmp_path):
+    """Claude P2 note: RECOVER_BEGIN,new flushes epoch_counter outside self._lock so ESTOP stays < 50ms."""
+    import threading
+    import time
+
+    started = threading.Event()
+
+    class SlowStore(BreakerStore):
+        def save(self, data):
+            started.set()
+            time.sleep(0.5)
+            return super().save(data)
+
+    flags = PiHealFlags(pi_enable=True, split_reset=True)
+    d, _fake = _make_p1_daemon(tmp_path, flags)
+    d._heal_fsm._store = SlowStore(tmp_path / "slow_ep.json")
+
+    t_rb = threading.Thread(
+        target=d.handle_tcp_line,
+        args=("RECOVER_BEGIN,c-ep,new,nav_aborted",),
+        kwargs={"now": 1005.0},
+        daemon=True,
+    )
+    t_rb.start()
+    assert started.wait(timeout=1.0)
+
+    t0 = time.monotonic()
+    d.handle_tcp_line("ESTOP", now=1005.1)
+    elapsed_ms = (time.monotonic() - t0) * 1000.0
+    assert d.manual_estop is True
+    assert elapsed_ms < 50.0, f"ESTOP took {elapsed_ms:.1f}ms during RECOVER_BEGIN,new flush!"
+    t_rb.join(timeout=2.0)

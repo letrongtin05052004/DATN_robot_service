@@ -71,6 +71,7 @@ class HybridGotoCoordinator:
         on_nav_result: Callable[[dict[str, Any]], None] | None = None,
         sleep_fn: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
+        lease_gate: Any = None,
     ) -> None:
         self._ros = ros_port
         self.state = state
@@ -78,6 +79,7 @@ class HybridGotoCoordinator:
         self._on_nav_result = on_nav_result
         self._sleep = sleep_fn
         self._clock = clock
+        self._lease_gate = lease_gate
 
         self._lock = threading.Lock()
         self._run_id: int = 0
@@ -85,6 +87,7 @@ class HybridGotoCoordinator:
         self._worker: threading.Thread | None = None
         self._active_goal: dict[str, Any] | None = None
         self._paused_goal: dict[str, Any] | None = None
+        self._recovery_goal: dict[str, Any] | None = None
 
         self._final_ev = threading.Event()
         self._last_final_status: dict[str, Any] | None = None
@@ -107,11 +110,20 @@ class HybridGotoCoordinator:
             self._last_final_status = dict(st)
             self._final_ev.set()
 
-    def start_goto(self, name: str, pose: list[float]) -> dict[str, Any]:
+    def start_goto(self, name: str, pose: list[float], *, _from_recovery: bool = False) -> dict[str, Any]:
         """Start or preempt a Hybrid-B2 goto run. Returns accepted metadata immediately."""
         if len(pose) != 3 or not all(math.isfinite(float(v)) for v in pose):
             raise ValueError("Pose đích phải gồm 3 số hữu hạn [x, y, yaw]")
         tx, ty, tyaw = float(pose[0]), float(pose[1]), float(pose[2])
+
+        if self._lease_gate is not None and not _from_recovery:
+            ok_lease, lease_code = self._lease_gate.acquire_for_goal(
+                goal_id=f"dash-{self._run_id + 1}",
+                waypoint=name,
+                pose=[tx, ty, tyaw],
+            )
+            if not ok_lease:
+                raise RuntimeError(f"GOAL_LEASE_DENIED:{lease_code}")
 
         # Preempt any existing run cleanly before starting new one (Gate G3.5)
         old_worker: threading.Thread | None = None
@@ -125,6 +137,7 @@ class HybridGotoCoordinator:
             cancel_ev = threading.Event()
             self._cancel_ev = cancel_ev
             self._active_goal = {"name": name, "pose": [tx, ty, tyaw]}
+            self._recovery_goal = {"name": name, "pose": [tx, ty, tyaw]}
             self._paused_goal = None
 
         if old_worker is not None:
@@ -170,6 +183,11 @@ class HybridGotoCoordinator:
         self._ros.cancel_nav2_goal()
         if call_cancel_final:
             self._ros.cancel_final_sync()
+        if self._lease_gate is not None:
+            if reason == "estop":
+                self._lease_gate.notify_human_pause()
+            elif reason != "recovery":
+                self._lease_gate.notify_complete("CANCELED")
 
         new_state = "PAUSED_ESTOP" if (reason == "estop" and had_active) else ("CANCELED" if had_active else self.state.nav.get("state", "IDLE"))
         if had_active:
@@ -186,6 +204,23 @@ class HybridGotoCoordinator:
         if pg is None:
             raise ValueError("Không có hành trình đang tạm dừng sau E-STOP")
         return self.start_goto(str(pg["name"]), list(pg["pose"]))
+
+    def on_recovery_ready(self, epoch: str) -> dict[str, Any] | None:
+        """Owner-side READY(epoch) -> resume handler. NEVER auto-resumes PAUSED_HUMAN!"""
+        if self._lease_gate is None:
+            return None
+        ok, code, lease_snap = self._lease_gate.check_ready_resume(epoch)
+        if not ok or lease_snap is None:
+            self._log("INFO", f"Hybrid-B2 skip auto-resume ({epoch}): {code}")
+            return None
+        with self._lock:
+            rg = dict(self._recovery_goal) if self._recovery_goal is not None else None
+        pose = lease_snap.get("pose") or (rg["pose"] if rg else None)
+        name = str(lease_snap.get("waypoint") or (rg["name"] if rg else "custom"))
+        if not isinstance(pose, list) or len(pose) != 3:
+            return None
+        self._log("INFO", f"Hybrid-B2 auto-resuming {name} after recovery READY({epoch})")
+        return self.start_goto(name, pose, _from_recovery=True)
 
     def _is_current(self, run_id: int, cancel_ev: threading.Event) -> bool:
         with self._lock:

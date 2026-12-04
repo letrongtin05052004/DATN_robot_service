@@ -104,6 +104,7 @@ STATE = {
     "voice_query_envelope": None,
     "active_page": "settings",
     "conversation_active": False,
+    "last_activity_ts": 0.0,
     "speaking_start_time": 0.0,
     "detected_name": "",
     "face_detected": False,
@@ -116,6 +117,20 @@ STATE = {
     "navigation_active": False,
     "homing_active": False,
 }
+
+
+def set_conversation_active(active: bool, now: float | None = None) -> None:
+    """Update STATE['conversation_active'] and stamp STATE['last_activity_ts']."""
+    STATE["conversation_active"] = bool(active)
+    STATE["last_activity_ts"] = float(time.time() if now is None else now)
+
+
+def get_conversation_status() -> dict:
+    """Read-only snapshot for GET /internal/ai/conversation."""
+    return {
+        "active": bool(STATE.get("conversation_active", False)),
+        "last_activity_ts": float(STATE.get("last_activity_ts", 0.0) or 0.0),
+    }
 
 _NAV_UTTERANCE_QUEUE = []
 _NAV_UTTERANCE_QUEUE_MAX = 16
@@ -964,7 +979,7 @@ class AvatarHTTPRequestHandler(BaseHTTPRequestHandler):
                 affect = query.get("affect", [None])[0] or query.get("emotion", [None])[0]
                 if q_text:
                     with STATE_LOCK:
-                        STATE["conversation_active"] = True
+                        set_conversation_active(True)
                         if affect:
                             STATE["user_emotion"] = affect
                             STATE["face_detected"] = True
@@ -1079,6 +1094,8 @@ class AvatarHTTPRequestHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "mode": mode, "locked": ledger.is_cloud_locked()})
         elif path == "/internal/ai/cost":
             self._send_json(200, {"ok": True, **ledger.summary()})
+        elif path == "/internal/ai/conversation":
+            self._send_json(200, {"ok": True, **get_conversation_status()})
         elif path == "/internal/ai/cost/ledger.csv":
             csv_bytes = ledger.export_csv().encode("utf-8")
             self.send_response(200)
@@ -1117,7 +1134,7 @@ class AvatarHTTPRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(400, {"ok": False, "error": "invalid_text"})
                 return
             with STATE_LOCK:
-                STATE["conversation_active"] = True
+                set_conversation_active(True)
             ok = publish_voice_query(text, metadata={"source": "dashboard_inject"})
             if not ok:
                 self._send_json(409, {"ok": False, "error": "PIPELINE_BUSY"})
@@ -1236,7 +1253,7 @@ def run_camera():
             if msg.topic == "robot/session/reset":
                 flush_audio_input()
                 with STATE_LOCK:
-                    STATE["conversation_active"] = False
+                    set_conversation_active(False)
                     STATE["thinking"] = False
                     STATE["speaking"] = False
                     STATE["pending_clarification"] = False
@@ -1495,7 +1512,7 @@ def start(port=8008):
         STATE["user_emotion"] = "neutral"
         STATE["face_x"] = 0.0
         STATE["face_y"] = 0.0
-        STATE["conversation_active"] = False
+        set_conversation_active(False)
         STATE["voice_query"] = ""
         STATE["navigation_active"] = False
         STATE["homing_active"] = False

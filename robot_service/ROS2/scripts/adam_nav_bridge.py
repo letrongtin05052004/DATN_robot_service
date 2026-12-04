@@ -52,6 +52,12 @@ from adam_nav_bridge_core import (  # noqa: E402
     match_final_status_for_seq,
     yaw_to_quaternion_zw,
 )
+try:
+    from goal_lease_gate import GoalLeaseGate, RosLeaseRequester, read_lease_mode_env  # noqa: E402
+except ImportError:
+    GoalLeaseGate = None  # type: ignore
+    RosLeaseRequester = None  # type: ignore
+    read_lease_mode_env = lambda _v="ADAM_GOAL_LEASE_MODE": "off"  # noqa: E731
 
 
 MQTT_GOAL_TOPIC = os.getenv("MQTT_NAV_GOAL_TOPIC", "robot/navigation/goal")
@@ -190,6 +196,42 @@ class AdamNavBridgeRuntime:
         self._cancel_face_cli = self.node.create_client(
             Trigger, "/adam/cancel_face_turn", callback_group=self._cb_group
         )
+        # Phase P2 Single Goal Lease gate (default mode='off' -> 100% baseline dae927d)
+        self._lease_mode = read_lease_mode_env("ADAM_GOAL_LEASE_MODE")
+        self._pub_lease_req = None
+        self._sub_lease_state = None
+        self._lease_requester = None
+        self._lease_renew_timer = None
+        self._last_accepted_goal = None
+        self._lease_gate = None
+        if self._lease_mode != "off" and GoalLeaseGate is not None and RosLeaseRequester is not None:
+            from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+
+            lease_qos = QoSProfile(
+                depth=1,
+                reliability=ReliabilityPolicy.RELIABLE,
+                durability=DurabilityPolicy.TRANSIENT_LOCAL,
+            )
+            self._pub_lease_req = self.node.create_publisher(String, "/adam/goal_lease/req", 10)
+            self._lease_requester = RosLeaseRequester(
+                lambda payload: self._pub_lease_req.publish(String(data=payload)),
+                timeout_s=1.0,
+            )
+            self._lease_gate = GoalLeaseGate(
+                "ai_nav_bridge",
+                mode=self._lease_mode,
+                request_fn=self._lease_requester.request,
+            )
+            self._sub_lease_state = self.node.create_subscription(
+                String,
+                "/adam/goal_lease/state",
+                self._on_lease_state_msg,
+                lease_qos,
+                callback_group=self._cb_group,
+            )
+            self._lease_renew_timer = self.node.create_timer(
+                2.0, self._on_lease_renew_timer, callback_group=self._cb_group
+            )
         self._String = String
         self._Trigger = Trigger
 
@@ -271,6 +313,24 @@ class AdamNavBridgeRuntime:
                 if decision.status_payload is not None:
                     self._publish_status(decision.status_payload)
                 if decision.action == "ACCEPT" and decision.goal is not None:
+                    if self._lease_gate is not None and self._lease_mode != "off":
+                        ok_l, code_l = self._lease_gate.acquire_for_goal(
+                            goal_id=str(getattr(decision.goal, "goal_id", "")),
+                            waypoint=str(getattr(decision.goal, "target_name", "")),
+                        )
+                        if not ok_l:
+                            self.node.get_logger().warning(
+                                f"[NavBridge] Goal rejected by GoalLeaseGate({self._lease_mode}): {code_l}"
+                            )
+                            self._publish_status(
+                                {
+                                    "goal_id": str(getattr(decision.goal, "goal_id", "")),
+                                    "status": "REJECTED",
+                                    "reason": f"lease_{code_l.lower()}",
+                                }
+                            )
+                            return
+                    self._last_accepted_goal = decision.goal
                     self._cancel_pi5_face_turn()
                     self._goal_queue.put(decision.goal)
             elif msg.topic == MQTT_CANCEL_TOPIC:
@@ -421,6 +481,56 @@ class AdamNavBridgeRuntime:
             return
         if isinstance(st, dict):
             self._publish_face_status(st)
+
+    def _on_lease_renew_timer(self) -> None:
+        if self._lease_gate is not None and self._lease_gate.active_lease_id:
+            self._lease_gate.renew_active()
+
+    def _on_lease_state_msg(self, msg) -> None:
+        if self._lease_gate is None:
+            return
+        try:
+            st = json.loads(str(msg.data))
+        except Exception:
+            return
+        if not isinstance(st, dict):
+            return
+        if self._lease_requester is not None:
+            self._lease_requester.on_state_msg(st)
+        self._lease_gate.on_lease_state(st)
+        ready_ep = st.get("ready_epoch")
+        if ready_ep and st.get("owner") == "ai_nav_bridge" and self._last_accepted_goal is not None:
+            conv_ok, vis_persons, vis_age = self._query_ai_resume_context()
+            ok_r, code_r, _ = self._lease_gate.check_ready_resume(
+                str(ready_ep),
+                conv_active=conv_ok,
+                vision_persons=vis_persons,
+                vision_age_s=vis_age,
+            )
+            if ok_r:
+                self.node.get_logger().info(f"[NavBridge] Auto-resuming goal after READY({ready_ep})")
+                self._goal_queue.put(self._last_accepted_goal)
+            else:
+                self.node.get_logger().info(f"[NavBridge] Skip auto-resume ({ready_ep}): {code_r}")
+
+    def _query_ai_resume_context(self) -> tuple[bool, int, float | None]:
+        """Fail-closed query of AI ADAM `/internal/ai/conversation` (defaults False/0/None on error)."""
+        try:
+            import urllib.request
+
+            token = os.getenv("CDT14_INTERNAL_TOKEN", "").strip()
+            ai_url = os.getenv("CDT14_AI_URL", "http://127.0.0.1:8008").rstrip("/")
+            req = urllib.request.Request(
+                f"{ai_url}/internal/ai/conversation",
+                headers={"X-CDT14-Token": token} if token else {},
+            )
+            with urllib.request.urlopen(req, timeout=1.0) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+            conv_ok = bool(body.get("active", False))
+            # Vision freshness is checked fail-closed unless live detections are tracked
+            return conv_ok, int(getattr(self, "_vision_persons", 0)), getattr(self, "_vision_age_s", None)
+        except Exception:
+            return False, 0, None
 
     def _cancel_pi5_face_turn(self) -> None:
         try:

@@ -6,6 +6,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime
 import json
+import os
 from pathlib import Path
 import threading
 from typing import Any, Literal
@@ -192,12 +193,37 @@ def create_app(
         else:
             ros_bridge = RosBridge(state, read_only=is_read_only, on_log=push_log)
         if not is_read_only:
+            dash_lease_gate = None
+            lease_mode = os.getenv("ADAM_GOAL_LEASE_MODE", "off").strip().lower()
+            if lease_mode in ("advisory", "enforce"):
+                import sys as _sys
+
+                ros_scripts = str(PACKAGE_DIR.parent / "ROS2" / "scripts")
+                if ros_scripts not in _sys.path:
+                    _sys.path.insert(0, ros_scripts)
+                from goal_lease_gate import GoalLeaseGate  # type: ignore
+
+                dash_lease_gate = GoalLeaseGate(
+                    "dashboard_hybrid",
+                    mode=lease_mode,
+                    request_fn=getattr(ros_bridge, "send_lease_request_sync", None),
+                    on_log=lambda lv, m: push_log("LEASE", lv, m),
+                )
             hybrid_goto = HybridGotoCoordinator(
                 ros_bridge,
                 state,
                 on_log=push_log,
                 on_nav_result=_on_nav_result,
+                lease_gate=dash_lease_gate,
             )
+            if dash_lease_gate is not None:
+                def _on_dash_lease_state(st_obj: dict[str, Any]) -> None:
+                    dash_lease_gate.on_lease_state(st_obj)
+                    ready_ep = st_obj.get("ready_epoch")
+                    if ready_ep and st_obj.get("owner") == "dashboard_hybrid":
+                        hybrid_goto.on_recovery_ready(str(ready_ep))
+
+                ros_bridge._on_lease_state_cb = _on_dash_lease_state
             if hasattr(ros_bridge, "set_final_status_callback"):
                 ros_bridge.set_final_status_callback(hybrid_goto.on_final_status)
         if ros_bridge_override is None:
@@ -576,7 +602,12 @@ def create_app(
         if backend is None and not is_read_only and ros_bridge is not None:
             if hybrid_goto is not None:
                 await asyncio.to_thread(hybrid_goto.cancel, "full_recovery", call_cancel_final=False)
-            recovery = await asyncio.to_thread(ros_bridge.full_recovery_sync)
+            sup_act = os.getenv("ADAM_SUPERVISOR_ACT", "false").strip().lower() in ("1", "true", "yes")
+            if sup_act:
+                # Spec §6.2: when ADAM_SUPERVISOR_ACT=true, MUST delegate and NEVER silently fall back to parallel full_recovery_sync
+                recovery = await asyncio.to_thread(ros_bridge.send_supervisor_request_sync, "full_recovery", sess.user)
+            else:
+                recovery = await asyncio.to_thread(ros_bridge.full_recovery_sync)
         payload = {"ok": True, **res}
         if recovery is not None:
             payload["recovery_msg"] = recovery.get("msg", "")

@@ -367,7 +367,13 @@ class RosBridge:
         self._pub_initialpose: Any = None
         self._pub_final: Any = None
         self._pub_heal_cmd: Any = None
+        self._pub_sup_req: Any = None
+        self._pub_lease_req: Any = None
         self._heal_waiter = HealAckWaiter()
+        self._sup_ack_waiter = HealAckWaiter()
+        self._on_lease_state_cb: Callable[[dict[str, Any]], None] | None = None
+        self._lease_pending_lock = threading.Lock()
+        self._lease_pending: dict[str, tuple[threading.Event, dict[str, Any]]] = {}
         self._estop_cli: Any = None
         self._reset_estop_cli: Any = None
         self._cancel_final_cli: Any = None
@@ -934,6 +940,59 @@ class RosBridge:
         except Exception as exc:
             self._log("ROS2", "ERR", f"publish_twist failed: {exc}")
 
+    def send_supervisor_request_sync(
+        self,
+        action: str,
+        operator: str,
+        *,
+        timeout_s: float = 10.0,
+    ) -> dict[str, Any]:
+        """Delegate recovery request to `/adam/supervisor/request` when ADAM_SUPERVISOR_ACT=true."""
+        import uuid as _uuid
+
+        req_id = f"sup-{_uuid.uuid4().hex[:8]}"
+        if self.read_only or self._pub_sup_req is None or self._node is None:
+            return {"ok": False, "warn": True, "msg": "Supervisor chưa sẵn sàng (/adam/supervisor/request unavailable)"}
+        from std_msgs.msg import String
+
+        payload = json.dumps({"req_id": req_id, "action": action, "operator": operator}, separators=(",", ":"))
+
+        def _send() -> bool:
+            pub = self._pub_sup_req
+            if pub is None:
+                return False
+            msg = String()
+            msg.data = payload
+            pub.publish(msg)
+            return True
+
+        res = self._sup_ack_waiter.send_and_wait(req_id, _send, retries=1, retry_interval_s=timeout_s)
+        if not res.get("ok"):
+            return {"ok": False, "warn": True, "msg": f"Supervisor không phản hồi ({res.get('code', 'TIMEOUT')})"}
+        return res
+
+    def send_lease_request_sync(self, req: dict[str, Any], *, timeout_s: float = 1.0) -> dict[str, Any] | None:
+        """Publish `/adam/goal_lease/req` and await correlated `/adam/goal_lease/state`."""
+        if self.read_only or self._pub_lease_req is None or self._node is None:
+            return None
+        from std_msgs.msg import String
+
+        req_id = str(req.get("req_id", ""))
+        ev = threading.Event()
+        box: dict[str, Any] = {}
+        with self._lease_pending_lock:
+            self._lease_pending[req_id] = (ev, box)
+        try:
+            msg = String()
+            msg.data = json.dumps(req, separators=(",", ":"))
+            self._pub_lease_req.publish(msg)
+            if ev.wait(timeout=timeout_s):
+                return dict(box)
+            return None
+        finally:
+            with self._lease_pending_lock:
+                self._lease_pending.pop(req_id, None)
+
     def send_heal_ack_sync(
         self,
         cmd_id: str,
@@ -1231,6 +1290,8 @@ class RosBridge:
                 self.create_subscription(String, "/adam/final_status", self._on_final_status, 10)
                 self.create_subscription(String, "/adam/heal/status", self._on_heal_status, 10)
                 self.create_subscription(String, "/adam/heal/ack", self._on_heal_ack, 10)
+                self.create_subscription(String, "/adam/supervisor/ack", self._on_sup_ack, 10)
+                self.create_subscription(String, "/adam/goal_lease/state", self._on_lease_state, 10)
                 self.create_subscription(NavPath, "/plan", self._on_plan, 5)
                 self.create_subscription(RosLog, "/rosout", self._on_rosout, 20)
 
@@ -1249,6 +1310,8 @@ class RosBridge:
                     bridge._pub_initialpose = self.create_publisher(PoseWithCovarianceStamped, "/initialpose", 10)
                     bridge._pub_final = self.create_publisher(PoseStamped, "/adam/final_goal", 10)
                     bridge._pub_heal_cmd = self.create_publisher(String, "/adam/heal/cmd", 10)
+                    bridge._pub_sup_req = self.create_publisher(String, "/adam/supervisor/request", 10)
+                    bridge._pub_lease_req = self.create_publisher(String, "/adam/goal_lease/req", 10)
                     bridge._estop_cli = self.create_client(Trigger, "/adam/estop")
                     bridge._reset_estop_cli = self.create_client(Trigger, "/adam/reset_estop")
                     bridge._cancel_final_cli = self.create_client(Trigger, "/adam/cancel_final")
@@ -1428,6 +1491,35 @@ class RosBridge:
                         bridge._heal_waiter.on_ack(parsed)
                 except Exception:
                     pass
+
+            def _on_sup_ack(self, msg: String) -> None:
+                try:
+                    parsed = json.loads(msg.data)
+                    if isinstance(parsed, dict):
+                        bridge._sup_ack_waiter.on_ack(parsed)
+                except Exception:
+                    pass
+
+            def _on_lease_state(self, msg: String) -> None:
+                try:
+                    parsed = json.loads(msg.data)
+                    if not isinstance(parsed, dict):
+                        return
+                except Exception:
+                    return
+                req_id = str(parsed.get("req_id", "")).strip()
+                if req_id:
+                    with bridge._lease_pending_lock:
+                        entry = bridge._lease_pending.get(req_id)
+                        if entry is not None:
+                            ev, box = entry
+                            box.update(parsed)
+                            ev.set()
+                if bridge._on_lease_state_cb is not None:
+                    try:
+                        bridge._on_lease_state_cb(parsed)
+                    except Exception:
+                        pass
 
             def _on_plan(self, msg: NavPath) -> None:
                 poses = msg.poses

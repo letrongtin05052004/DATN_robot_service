@@ -2356,6 +2356,9 @@ class AdamSpineDaemon:
             reason = parts[3].strip() if len(parts) > 3 else ""
             with self._lock:
                 ok_r, code_r, ep_r = self._heal_fsm.handle_recover_begin(cmd_id, ep_arg, reason)
+            if ok_r and ep_arg == "new":
+                # Persist newly minted epoch_counter synchronously OUTSIDE self._lock before ACK
+                self.flush_heal_store(force=True)
             self._enqueue_heal_ack(cmd_id, ok_r, code_r, ep_r)
             return
         if s.startswith("RECOVER_EXTEND,") and self._heal_fsm is not None:
