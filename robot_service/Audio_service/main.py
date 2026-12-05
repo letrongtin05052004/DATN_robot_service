@@ -524,6 +524,8 @@ def _speaker_max_boost() -> float:
 
 
 _USER_VAD_BASE_RMS: float | None = None
+_LIVE_LEVEL_LOCK = threading.Lock()
+_LAST_LEVEL_PUB_MONO = 0.0
 _AUDIO_CTRL_STATE = {
     "mic": True,
     "speaker": True,
@@ -538,7 +540,62 @@ _AUDIO_CTRL_STATE = {
     "vad_state": "listening",
     "mic_level": 0.0,
     "spk_level": 0.0,
+    "mic_dbfs": None,
+    "floor_dbfs": None,
 }
+
+
+def _rms_to_vu(rms: float) -> tuple[float, float | None]:
+    """Convert 16-bit PCM RMS to (normalized VU 0..1, dBFS or None)."""
+    import math
+    val = float(rms or 0.0)
+    if val <= 1.0:
+        return 0.0, None
+    dbfs = round(20.0 * math.log10(val / 32768.0), 1)
+    # Map -60 dBFS.. -6 dBFS linearly onto 0.0..1.0 for 24-segment dashboard meter
+    vu = max(0.0, min(1.0, (dbfs + 60.0) / 54.0))
+    return round(vu, 3), dbfs
+
+
+def _emit_live_audio_levels(
+    *,
+    mic_rms: float | None = None,
+    floor_rms: float | None = None,
+    spk_rms: float | None = None,
+    vad_speaking: bool | None = None,
+    force: bool = False,
+) -> None:
+    """Rate-limited (~8 Hz) QoS-0 telemetry publisher for real-time mic & speaker VU meters."""
+    global _LAST_LEVEL_PUB_MONO
+    now = time.monotonic()
+    with _AUDIO_CTRL_LOCK:
+        if mic_rms is not None:
+            mic_vu, mic_db = _rms_to_vu(mic_rms)
+            _AUDIO_CTRL_STATE["mic_level"] = mic_vu if _AUDIO_CTRL_STATE.get("mic", True) else 0.0
+            _AUDIO_CTRL_STATE["mic_dbfs"] = mic_db if _AUDIO_CTRL_STATE.get("mic", True) else None
+        if floor_rms is not None and floor_rms > 1.0:
+            _, fl_db = _rms_to_vu(floor_rms)
+            _AUDIO_CTRL_STATE["floor_dbfs"] = fl_db
+        if spk_rms is not None:
+            spk_vu, _ = _rms_to_vu(spk_rms)
+            _AUDIO_CTRL_STATE["spk_level"] = spk_vu if _AUDIO_CTRL_STATE.get("speaker", True) else 0.0
+        if vad_speaking is not None and _AUDIO_CTRL_STATE.get("mic", True):
+            _AUDIO_CTRL_STATE["vad_state"] = "speaking" if vad_speaking else "listening"
+        snap = dict(_AUDIO_CTRL_STATE)
+
+    with _LIVE_LEVEL_LOCK:
+        if not force and (now - _LAST_LEVEL_PUB_MONO) < 0.12:
+            return
+        _LAST_LEVEL_PUB_MONO = now
+
+    c = _MQTT_CLIENT
+    if c is None:
+        return
+    topic = getattr(config, "MQTT_AUDIO_CONTROL_STATE_TOPIC", "robot/audio/control/state")
+    try:
+        c.publish(topic, json.dumps(snap), qos=0, retain=False)
+    except Exception:
+        pass
 
 
 def _apply_runtime_vad_threshold(rms_thresh: float, *, nav_active: bool = False) -> None:
@@ -1018,6 +1075,9 @@ def microphone_worker(client):
     print("[Audio Service] Microphone worker thread started. Listening on INMP441 (I2S)...")
     
     mic_recorder = I2SMicrophoneRecorder()
+    mic_recorder.on_level_sample = lambda rms, floor, speaking: _emit_live_audio_levels(
+        mic_rms=rms, floor_rms=floor, vad_speaking=speaking
+    )
     while running and not mic_recorder.open_stream():
         print("[Audio Service] Microphone initialization failed; retrying in 3 seconds...")
         time.sleep(3.0)
@@ -1116,6 +1176,8 @@ def microphone_worker(client):
     while running:
         try:
             if not microphone_enabled.is_set():
+                if not was_paused:
+                    _emit_live_audio_levels(mic_rms=0.0, force=True)
                 was_paused = True
                 microphone_enabled.wait(timeout=0.1)
                 continue
@@ -1233,6 +1295,9 @@ def main():
         return
 
     speaker_player = I2SSpeakerPlayer()
+    speaker_player.on_playback_level = lambda rms: _emit_live_audio_levels(
+        spk_rms=rms, force=(rms <= 1.0)
+    )
     setup_barge_in_from_config()
 
     # Initialize the MQTT client.

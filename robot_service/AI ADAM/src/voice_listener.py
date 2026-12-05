@@ -1026,7 +1026,7 @@ _TECH_CANON = [
     (re.compile(r"(?<![\wÀ-ỹ])(?:stm\s*32|s\s*t\s*m\s*32)(?![\wÀ-ỹ])", re.IGNORECASE | re.UNICODE), "STM32"),
     (re.compile(r"(?<![\wÀ-ỹ])(?:gpio|g\s*p\s*i\s*o|gi\s*pi\s*ai\s*ô)(?![\wÀ-ỹ])", re.IGNORECASE | re.UNICODE), "GPIO"),
     (re.compile(r"(?<![\wÀ-ỹ])(?:pwm|p\s*w\s*m)(?![\wÀ-ỹ])", re.IGNORECASE | re.UNICODE), "PWM"),
-    (re.compile(r"(?<![\wÀ-ỹ])(?:pid|p\s*i\s*d)(?![\wÀ-ỹ])", re.IGNORECASE | re.UNICODE), "PID"),
+    (re.compile(r"(?<![\wÀ-ỹ])(?:pid|p\s*i\s*d|pi\s*ai\s*đi|pê\s*i\s*đê)(?![\wÀ-ỹ])", re.IGNORECASE | re.UNICODE), "PID"),
     (re.compile(r"(?<![\wÀ-ỹ])(?:scada|sờ\s*ca\s*đa|s\s*ca\s*đa|sca\s*đa|scan\s*đa)(?![\wÀ-ỹ])", re.IGNORECASE | re.UNICODE), "SCADA"),
     # PLC spoken Vietnamese/English aliases: "pê lờ xê", "pi eo xi", "pi el si".
     (re.compile(r"(?<![\wÀ-ỹ])(?:pê\s*lờ\s*xê|pi\s*eo\s*xi|pi\s*el\s*si|plc)(?![\wÀ-ỹ])", re.IGNORECASE | re.UNICODE), "PLC"),
@@ -1070,6 +1070,66 @@ _TECH_CANON = [
     (re.compile(r"(?<![\wÀ-ỹ])(?:phó\s+quang\s+)?nguyễn\s+tiến\s+quốc(?![\wÀ-ỹ])", re.IGNORECASE | re.UNICODE), "Nguyễn Viễn Quốc"),
 ]
 _URL_EMAIL_RE = re.compile(r"(?:[\w.+-]+@[\w-]+\.[\w.-]+|https?://[^\s]+|www\.[^\s]+)", re.IGNORECASE | re.UNICODE)
+
+_PID_MISHEAR_RE = re.compile(
+    r"(?<![\wÀ-ỹ])(?:bidv|bid|bi\s*ai\s*đi|bê\s*i\s*đê)(?![\wÀ-ỹ])",
+    re.IGNORECASE | re.UNICODE,
+)
+_PID_CONTROL_CTX_RE = re.compile(
+    r"(?<![\wÀ-ỹ])(?:"
+    r"thuật\s*toán|điều\s*khiển|vòng\s*kín|vòng\s*hở|hồi\s*tiếp|phản\s*hồi|"
+    r"robot|động\s*cơ|tốc\s*độ|nhiệt\s*độ|ổn\s*định|sai\s*số|hệ\s*số|"
+    r"kp|ki|kd|tỉ\s*lệ|tỷ\s*lệ|tích\s*phân|vi\s*phân|dò\s*line|dò\s*lai|"
+    r"tự\s*động\s*hóa|cơ\s*điện\s*tử|plc|esp\s*32|arduino|stm\s*32|servo|"
+    r"encoder|pwm|cảm\s*biến|l298n|chỉnh\s*định|quá\s*điều\s*chỉnh|đáp\s*ứng|"
+    r"bộ\s*lọc|nhiễu|tuyến\s*tính"
+    r")(?![\wÀ-ỹ])",
+    re.IGNORECASE | re.UNICODE,
+)
+_PID_BANKING_CTX_RE = re.compile(
+    r"(?<![\wÀ-ỹ])(?:"
+    r"ngân\s*hàng|tài\s*khoản|tín\s*dụng|chuyển\s*khoản|lãi\s*suất|"
+    r"gửi\s*tiết\s*kiệm|vay\s*vốn|atm|thẻ\s*ngân\s*hàng|báo\s*cáo\s*tài\s*chính"
+    r")(?![\wÀ-ỹ])",
+    re.IGNORECASE | re.UNICODE,
+)
+_PID_SHORT_CLARIFY_RE = re.compile(
+    r"^\s*(?:(?:ý\s+)?(?:tôi|mình|em|anh|chị)\s+(?:nói\s+)?là\s+|không\s+phải[,\s]+(?:tôi|mình)?\s*(?:nói\s+)?(?:là\s+)?)?"
+    r"(?:bidv|bid|bi\s*ai\s*đi|bê\s*i\s*đê)\s*[.?!]*\s*$",
+    re.IGNORECASE | re.UNICODE,
+)
+
+
+def _repair_contextual_pid(text: str, session_context: dict = None) -> str:
+    """Sửa lỗi STT nghe nhầm 'PID' thành 'bid'/'BIDV'/'bi ai đi' trong ngữ cảnh điều khiển."""
+    if not text or not _PID_MISHEAR_RE.search(text):
+        return text
+    if _PID_BANKING_CTX_RE.search(text):
+        return text
+    has_control_ctx = bool(_PID_CONTROL_CTX_RE.search(text))
+    if not has_control_ctx and isinstance(session_context, dict) and _PID_SHORT_CLARIFY_RE.match(text):
+        ctx_parts = [
+            str(session_context.get("active_topic") or ""),
+            str(session_context.get("last_query") or ""),
+            str(session_context.get("last_assistant_answer") or ""),
+        ]
+        domain_hist = session_context.get("domain_history") or []
+        if isinstance(domain_hist, (list, tuple)):
+            for item in domain_hist[-4:]:
+                ctx_parts.append(str(item))
+        ctx_blob = " ".join(ctx_parts)
+        if _PID_CONTROL_CTX_RE.search(ctx_blob) or "thuật ngữ" in ctx_blob.lower() or "đánh vần" in ctx_blob.lower():
+            has_control_ctx = True
+    if not has_control_ctx:
+        return text
+    parts = _URL_EMAIL_RE.split(text)
+    protected = _URL_EMAIL_RE.findall(text)
+    out = []
+    for i, part in enumerate(parts):
+        out.append(_PID_MISHEAR_RE.sub("PID", part))
+        if i < len(protected):
+            out.append(protected[i])
+    return "".join(out)
 
 
 def _canonicalize_technical_terms(text: str) -> str:
@@ -1325,6 +1385,7 @@ def repair_stt_semantic(
 
     # Canonical hóa bounded tên kỹ thuật ngay sau empty-guard; cập nhật raw_text local.
     _canon = _canonicalize_technical_terms(raw_text)
+    _canon = _repair_contextual_pid(_canon, session_context=ctx)
     if _canon != raw_text:
         raw_text = _canon
         result["normalized_query"] = raw_text
@@ -2063,13 +2124,13 @@ class WakeWordListener:
                     self._was_busy = False
 
                 if is_busy:
-                    time.sleep(0.2)
+                    time.sleep(0.05)
                     continue
                     
                 # Đọc gói âm thanh WAV nhận được từ Pi 5 qua MQTT
                 wav_bytes = camera_server.pop_audio_input()
                 if not wav_bytes:
-                    time.sleep(0.1)
+                    time.sleep(0.05)
                     continue
 
                 raw_wav_bytes = wav_bytes

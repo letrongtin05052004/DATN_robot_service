@@ -76,7 +76,7 @@ if "session_initialized" not in st.session_state:
     st.session_state.session_initialized = True
     st.session_state.page = "interaction"
     st.session_state.messages = [
-        {"role": "assistant", "content": "Dạ xin chào! Em là Adam, Trợ lý ảo của Khoa Công nghệ Cơ khí IUH. Em có thể giúp gì cho anh/chị hôm nay ạ?"}
+        {"role": "assistant", "content": "Dạ xin chào! Em là Adam, Robot dịch vụ của Khoa Công nghệ Cơ khí IUH. Em có thể giúp gì cho anh/chị hôm nay ạ?"}
     ]
     if avatar_server is not None:
         avatar_server.clear_audio_queue()
@@ -394,9 +394,9 @@ if st.session_state.page == "interaction":
             
             # Tạo câu chào chỉ chào và giới thiệu bản thân, không đề cập đến cảm xúc
             if user_name and user_name not in ["quý phụ huynh và các bạn học sinh", "Khách", "khách", "anh/chị"]:
-                greeting_msg = f"Dạ, em chào {user_name}! Em là Adam, Trợ lý ảo của Khoa Công nghệ Cơ khí IUH. Em có thể giúp gì cho {user_name} hôm nay ạ?"
+                greeting_msg = f"Dạ, em chào {user_name}! Em là Adam, Robot dịch vụ của Khoa Công nghệ Cơ khí IUH. Em có thể giúp gì cho {user_name} hôm nay ạ?"
             else:
-                greeting_msg = "Dạ, em chào anh/chị! Em là Adam, Trợ lý ảo của Khoa Công nghệ Cơ khí IUH. Em có thể giúp gì cho anh/chị hôm nay ạ?"
+                greeting_msg = "Dạ, em chào anh/chị! Em là Adam, Robot dịch vụ của Khoa Công nghệ Cơ khí IUH. Em có thể giúp gì cho anh/chị hôm nay ạ?"
             
             subtitle_placeholder.markdown(
                 f'<div style="text-align: center; padding: 5px 40px; margin-top: -25px; min-height: 80px;">'
@@ -707,7 +707,7 @@ if st.session_state.page == "interaction":
                 # Reset về trang tương tác ở chế độ chờ (Waiting Mode) giống lúc mới vào ứng dụng
                 st.session_state.page = "interaction"
                 st.session_state.messages = [
-                    {"role": "assistant", "content": "Dạ xin chào! Em là Adam, Trợ lý ảo tư vấn tuyển sinh của Khoa Công nghệ Cơ khí IUH. Em có thể giúp gì cho quý phụ huynh và các bạn học sinh hôm nay ạ?"}
+                    {"role": "assistant", "content": "Dạ xin chào! Em là Adam, Robot dịch vụ tư vấn tuyển sinh của Khoa Công nghệ Cơ khí IUH. Em có thể giúp gì cho quý phụ huynh và các bạn học sinh hôm nay ạ?"}
                 ]
                 st.rerun()
                 

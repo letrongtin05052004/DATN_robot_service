@@ -911,13 +911,13 @@ def publish_audio_to_pi(
 
 
 
-def publish_audio_status(status: str):
+def publish_audio_status(status: str, force: bool = False):
     """Gửi trạng thái phát âm thanh (speaking/idle) xuống Pi 5."""
     global _MQTT_CLIENT, _LAST_AUDIO_STATUS
     if _MQTT_CLIENT is not None:
         try:
             with _AUDIO_STATUS_LOCK:
-                if status == _LAST_AUDIO_STATUS:
+                if not force and status == _LAST_AUDIO_STATUS:
                     return
                 _MQTT_CLIENT.publish(
                     config.MQTT_AUDIO_STATUS_TOPIC,

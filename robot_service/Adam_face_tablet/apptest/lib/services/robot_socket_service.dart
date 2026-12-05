@@ -168,7 +168,7 @@ class RobotSocketService {
   static const Duration idleTimeoutDuration = Duration(seconds: 15);
   static const Duration batteryStaleTimeout = Duration(seconds: 5);
   static const String defaultWaitingText =
-      "Dạ xin chào! Em là Adam, Trợ lý ảo Khoa Công nghệ Cơ khí IUH.";
+      'Xin chào! Em là Adam — Robot dịch vụ Khoa Công nghệ Cơ khí IUH. Chạm màn hình hoặc nói "Xin chào" để bắt đầu trò chuyện nhé!';
   static const Color defaultWaitingColor = Color(0xFFFFA500);
 
   // Hằng số nhắc nhở lắng nghe trong phiên (In-session Listening Reminder)

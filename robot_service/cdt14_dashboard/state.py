@@ -82,8 +82,8 @@ class StateStore:
                 "ai": {"qwen_p50_ms": None, "deepseek_p50_ms": None},
                 "tablet": {"clients": None},
             }
-            self.vision: dict[str, Any] = {"persons": [], "faces": [], "fps": None, "frame_ts": ""}
-            self.audio: dict[str, Any] = {"mic": None, "speaker": None, "volume": None, "vad_threshold_dbfs": None, "vad_state": "unknown", "mic_level": None, "spk_level": None}
+            self.vision: dict[str, Any] = {"persons": [], "faces": [], "fps": None, "frame_ts": "", "face_orient_enabled": False}
+            self.audio: dict[str, Any] = {"mic": None, "speaker": None, "volume": None, "vad_threshold_dbfs": None, "vad_state": "unknown", "mic_level": None, "spk_level": None, "mic_dbfs": None, "floor_dbfs": None}
             self.cost: dict[str, Any] = {"today_usd": None, "cap_usd": None, "pct": None, "locked": None, "mode": "unknown"}
         else:
             self.pose = {"x": 0.80, "y": 2.50, "yaw": 0.0, "frame": "map", "cov_xy": 0.028, "src": "amcl"}
@@ -100,7 +100,7 @@ class StateStore:
                 "ai": {"qwen_p50_ms": 890, "deepseek_p50_ms": 1310},
                 "tablet": {"clients": 1},
             }
-            self.vision = {"persons": [], "faces": [], "fps": 14.8, "frame_ts": ""}
+            self.vision = {"persons": [], "faces": [], "fps": 14.8, "frame_ts": "", "face_orient_enabled": False}
             self.audio = {"mic": True, "speaker": True, "volume": 70, "vad_threshold_dbfs": -38, "vad_state": "listening", "mic_level": 0.08, "spk_level": 0.0}
             self.cost = {"today_usd": 0.0421, "cap_usd": 0.045, "pct": 0.94, "locked": False, "mode": "local_first"}
         self._last_sent_path_key: tuple | None = None
@@ -291,6 +291,7 @@ class StateStore:
                     "faces": self.vision.get("faces", []),
                     "fps": _opt_round(self.vision.get("fps"), 1),
                     "frame_ts": self.vision.get("frame_ts", ""),
+                    "face_orient_enabled": bool(self.vision.get("face_orient_enabled", False)),
                     "age_ms": vis_age,
                 },
                 "audio": {

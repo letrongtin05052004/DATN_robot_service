@@ -16,6 +16,7 @@ SUBSCRIBED_TOPICS = (
     ("robot/audio/status", 0),
     ("robot/audio/ack", 0),
     ("robot/audio/control/state", 0),
+    ("robot/navigation/status", 0),
 )
 
 
@@ -25,6 +26,7 @@ def handle_mqtt_message(
     state: StateStore,
     on_log: Callable[[str, str, str], None] | None = None,
     retain: bool = False,
+    on_external_nav_status: Callable[[dict[str, Any]], None] | None = None,
 ) -> None:
     """Pure parser for robot telemetry MQTT messages -> atomic StateStore updates."""
     # Never decode heavy audio WAV payloads
@@ -163,7 +165,7 @@ def handle_mqtt_message(
         state.mark_rx("audio")
         aud_upd = {
             k: data[k]
-            for k in ("mic", "speaker", "volume", "vad_threshold_dbfs", "vad_state", "mic_level", "spk_level")
+            for k in ("mic", "speaker", "volume", "vad_threshold_dbfs", "vad_state", "mic_level", "spk_level", "mic_dbfs", "floor_dbfs")
             if k in data
         }
         if aud_upd:
@@ -173,6 +175,13 @@ def handle_mqtt_message(
         state.mark_rx("audio")
         if topic == "robot/audio/ack" and on_log:
             on_log("AUDIO", "INFO", f"audio/ack: {data.get('status')} id={data.get('message_id', '-')}")
+
+    elif topic == "robot/navigation/status":
+        if not retain and on_external_nav_status is not None:
+            try:
+                on_external_nav_status(data)
+            except Exception:
+                pass
 
 
 class MqttTelemetryClient:
@@ -186,15 +195,33 @@ class MqttTelemetryClient:
         on_log: Callable[[str, str, str], None] | None = None,
         *,
         read_only: bool = False,
+        on_external_nav_status: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
         self.host = host
         self.port = port
         self.state = state
         self._on_log = on_log
         self.read_only = read_only
+        self._on_external_nav_status = on_external_nav_status
         self._client: Any = None
         self._msg_times: list[float] = []
         self._lock = threading.Lock()
+        self._last_control_mode: str | None = None
+
+    def publish_control_mode(self, mode: str) -> bool:
+        """Publish retained robot control mode ('MANUAL' | 'AUTO') to robot/system/control_mode."""
+        norm = str(mode or "").strip().upper()
+        if norm not in ("MANUAL", "AUTO"):
+            return False
+        self._last_control_mode = norm
+        if self.read_only or self._client is None:
+            return False
+        payload = json.dumps({"mode": norm, "ts_ms": int(time.time() * 1000)}, separators=(",", ":"))
+        try:
+            info = self._client.publish("robot/system/control_mode", payload, qos=1, retain=True)
+            return getattr(info, "rc", 1) == 0
+        except Exception:
+            return False
 
     def publish_audio_control(self, cmd: str, value: Any, req_id: str = "") -> bool:
         """Publish Spec §6.2 command to robot/audio/control (QoS 1). Blocked in read_only mode."""
@@ -242,6 +269,8 @@ class MqttTelemetryClient:
         self.state.update_section("health", {"connected": ok}, subsection="mqtt")
         if ok:
             client.subscribe(list(SUBSCRIBED_TOPICS))
+            if self._last_control_mode is not None:
+                self.publish_control_mode(self._last_control_mode)
             if self._on_log:
                 self._on_log("SYS", "INFO", f"MQTT connected to {self.host}:{self.port}")
 
@@ -263,4 +292,5 @@ class MqttTelemetryClient:
             self.state,
             on_log=self._on_log,
             retain=bool(getattr(msg, "retain", False)),
+            on_external_nav_status=self._on_external_nav_status,
         )

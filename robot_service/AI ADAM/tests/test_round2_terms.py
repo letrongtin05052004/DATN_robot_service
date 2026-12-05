@@ -136,3 +136,34 @@ def test_ai_pronoun_not_mapped_to_ai():
     # lowercase ai pronoun must survive; no AI lift without explicit context
     assert "AI" not in res["normalized_query"]
     assert res["raw_stt"] == "ai làm robot"
+
+
+@pytest.mark.parametrize("spoken", [
+    "Trời ơi không phải tôi nói là thuật toán điều khiển vòng kín bid",
+    "mình nói là thuật toán BIDV",
+    "bộ điều khiển bi ai đi cho robot dò line",
+    "điều khiển tốc độ động cơ bằng bid",
+])
+def test_contextual_bid_mishear_repaired_to_pid(spoken):
+    res = repair_stt_semantic(spoken)
+    assert "PID" in res["normalized_query"]
+    assert not res["needs_clarification"]
+    assert res["raw_stt"] == spoken
+
+
+def test_bare_bid_repaired_to_pid_with_control_session_context():
+    res = repair_stt_semantic(
+        "BIDV",
+        session_context={
+            "last_query": "thuật toán điều khiển vòng kín",
+            "last_assistant_answer": "Bạn đọc chậm lại hoặc đánh vần từng chữ giúp Adam nhé.",
+        },
+    )
+    assert res["normalized_query"] == "PID"
+    assert not res["needs_clarification"]
+
+
+def test_banking_bidv_not_mapped_to_pid():
+    res = repair_stt_semantic("ngân hàng BIDV có lãi suất bao nhiêu")
+    assert "BIDV" in res["normalized_query"]
+    assert "PID" not in res["normalized_query"]

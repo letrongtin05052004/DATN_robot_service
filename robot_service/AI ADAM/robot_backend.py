@@ -237,7 +237,7 @@ def _send_subtitle_compatible(ws_server, text, color=None, typing=False, message
 
 
 from src.ws_server import get_server
-from src.battery_monitor import BatteryMonitor
+from src.battery_monitor import BatteryMonitor, LowBatteryAnnouncer
 from src.gaze_bridge import GazeBridge
 from src.user_affect import (
     get_voice_style,
@@ -284,8 +284,16 @@ class RobotBackendService:
         # 1. Khởi tạo WebSocket Server kết nối Tablet
         self.ws_server = get_server(host="0.0.0.0", port=8765)
         self.ws_server.register_action_callback(self.handle_tablet_action)
+        self.low_battery_announcer = LowBatteryAnnouncer(
+            threshold_percent=20,
+            reset_percent=25,
+            confirm_samples=3,
+            cooldown_s=180.0,
+        )
+        self._low_battery_speak_lock = threading.Lock()
         self.battery_monitor = BatteryMonitor(
             ws_server=self.ws_server,
+            on_battery=self._on_battery_update,
             broker_host=config.MQTT_BROKER_IP,
             broker_port=config.MQTT_PORT,
         )
@@ -758,8 +766,19 @@ class RobotBackendService:
                 for st in mqtt_client.drain_face_turn_statuses():
                     policy.on_turn_status(st, now_mono)
 
-            raw_nav_busy = getattr(nav_coord, "is_navigation_busy", False) if nav_coord is not None else False
-            nav_busy = bool(raw_nav_busy() if callable(raw_nav_busy) else raw_nav_busy)
+            if nav_coord is not None:
+                nav_mode = getattr(nav_coord, "mode", None)
+                nav_mode_val = getattr(nav_mode, "value", str(nav_mode or ""))
+                has_active_goal = getattr(nav_coord, "active_goal", None) is not None
+                # Allow face-orient while stationary during ARRIVED_REACQUIRE announcement;
+                # strictly block during active motion/homing or whenever Nav2 has an active goal.
+                if nav_mode_val == "ARRIVED_REACQUIRE" and not has_active_goal:
+                    nav_busy = False
+                else:
+                    raw_nav_busy = getattr(nav_coord, "is_navigation_busy", False)
+                    nav_busy = bool(raw_nav_busy() if callable(raw_nav_busy) else raw_nav_busy)
+            else:
+                nav_busy = False
             tts_speaking = bool(self.camera_server.STATE.get("speaking", False))
             if hasattr(self.camera_server, "get_vad_state"):
                 vad_active, last_vad_mono = self.camera_server.get_vad_state(now_mono=now_mono)
@@ -794,12 +813,22 @@ class RobotBackendService:
                     conv_active and (not session_active) and face_detected
                 )
 
+            # Prefer unsmoothed `raw_face_x` to eliminate ~300-400ms camera EMA lag
+            raw_fx = eff_payload.get("raw_face_x")
+            if raw_fx is not None:
+                try:
+                    face_x_val = float(raw_fx)
+                except (TypeError, ValueError):
+                    face_x_val = float(eff_payload.get("face_x", 0.0) or 0.0)
+            else:
+                face_x_val = float(eff_payload.get("face_x", 0.0) or 0.0)
+
             action = policy.step_vision(
                 now_mono=now_mono,
                 now_ms=now_ms,
                 frame_rx_mono=frame_rx_mono,
                 face_detected=face_detected,
-                face_x=float(eff_payload.get("face_x", 0.0) or 0.0),
+                face_x=face_x_val,
                 session_active=conv_active,
                 session_id=presence_info.get("session_id"),
                 owner_present=owner_present,
@@ -1018,8 +1047,9 @@ class RobotBackendService:
                 valid_duration = None
                 if isinstance(duration_ms, (int, float)) and not isinstance(duration_ms, bool) and duration_ms > 0:
                     valid_duration = duration_ms
-                self._send_mouth_active_with_duration(True, message_id, valid_duration)
-                self.ws_server.send_speaking(True)
+                if not str(message_id or "").startswith("music_"):
+                    self._send_mouth_active_with_duration(True, message_id, valid_duration)
+                    self.ws_server.send_speaking(True)
                 self.camera_server.set_speaking(True)
             elif status in ("played", "failed", "cancelled"):
                 # ACK terminal cho ID không thuộc turn hiện hành: bỏ qua hoàn toàn
@@ -1059,6 +1089,36 @@ class RobotBackendService:
             self._playing_segments.clear()
         self.ws_server.send_mouth_active(False)
 
+    def _on_battery_update(self, payload: dict) -> None:
+        """Nhận telemetry pin từ BatteryMonitor; phát cảnh báo giọng nói khi pin <= 20%."""
+        announcer = getattr(self, "low_battery_announcer", None)
+        if announcer is None:
+            return
+        with self.camera_server.STATE_LOCK:
+            busy = bool(
+                self.camera_server.STATE.get("thinking", False)
+                or self.camera_server.STATE.get("speaking", False)
+                or getattr(self, "_music_playing", False)
+            )
+        pct = announcer.should_announce(payload, busy=busy)
+        if pct is None:
+            return
+        msg = announcer.format_message(pct)
+
+        def _speak_low_battery():
+            if not self._low_battery_speak_lock.acquire(blocking=False):
+                return
+            try:
+                log(f"🔋 [LOW BATTERY ALERT]: percent={pct}% -> {msg}")
+                safe_print(f"[AI ADAM][Battery] Cảnh báo pin yếu ({pct}%): {msg}")
+                self.speak_text(msg, emotion_before=AdamEmotion.SLEEPY, color="#FFA500")
+            except Exception as err:
+                print(f"[AI ADAM][Battery] Lỗi phát cảnh báo pin yếu: {err}")
+            finally:
+                self._low_battery_speak_lock.release()
+
+        threading.Thread(target=_speak_low_battery, daemon=True).start()
+
     def handle_tablet_action(self, action: str, data: dict):
         """Xử lý các tương tác chạm từ màn hình Tablet."""
         print(f"[AI ADAM] Nhận tương tác Tablet: {action}")
@@ -1066,6 +1126,10 @@ class RobotBackendService:
         if nav_coord is not None and nav_coord.handle_tablet_action(action, data):
             return
         if action == "wake_up":
+            is_speaking_now = bool(self.camera_server.STATE.get("speaking", False))
+            if getattr(self, "_music_playing", False) or is_speaking_now:
+                self.interrupt_current_turn(source="tablet_stop_speaking")
+                return
             self._dispatch_runtime_emotion(
                 AdamEmotion.WELCOMING,
                 source="tablet_touch",
@@ -1263,7 +1327,7 @@ class RobotBackendService:
         )
         self.ws_server.send_speaking(False)
         self.ws_server.send_subtitle(
-            "Dạ xin chào! Em là Adam, Trợ lý ảo Khoa Công nghệ Cơ khí IUH.",
+            'Xin chào! Em là Adam — Robot dịch vụ Khoa Công nghệ Cơ khí IUH. Chạm màn hình hoặc nói "Xin chào" để bắt đầu trò chuyện nhé!',
             color="#FFA500"
         )
         self.ws_server.send_state(listening=True, conversation_active=False)
@@ -1468,6 +1532,121 @@ class RobotBackendService:
         if return_meta:
             return repair_res
         return repair_res["normalized_query"]
+
+    def _handle_music_request(self, music_req, raw_stt: str, current_turn_id: str, current_gen: int) -> None:
+        """Tìm trọn bài nhạc Việt qua yt-dlp (fallback iTunes 30s) và phát từng đoạn MP3 ra loa Pi 5."""
+        from src.music_player import resolve_and_fetch_song
+
+        safe_print(f"[AI ADAM][Music] Đang tìm nhạc Việt: query={music_req.query!r} (random={music_req.is_random})")
+        self.ws_server.send_subtitle("🎵 Đang tìm bài hát cho bạn...", color="#00F3FF", typing=True)
+        resolved = resolve_and_fetch_song(music_req.query, chunk_seconds=25)
+        if resolved is None:
+            not_found_msg = (
+                f"Dạ em chưa tìm thấy bài {music_req.query} lúc này, bạn thử gọi tên bài hát khác nhé ạ."
+                if music_req.query
+                else "Dạ hiện tại em chưa kết nối được kho nhạc, bạn thử lại sau ít phút nhé ạ."
+            )
+            log(f"💬 [ANSWER EVIDENCE] provider=music_player raw_stt={raw_stt!r} status=not_found")
+            self.speak_text(not_found_msg, emotion_before=AdamEmotion.NORMAL)
+            self._reopen_mic_after_turn()
+            return
+
+        track, mp3_chunks = resolved
+        total_bytes = sum(len(c) for c in mp3_chunks)
+        intro = (
+            f"Dạ, em xin gửi tặng bạn bài {track.title} của {track.artist} ạ."
+            if track.artist
+            else f"Dạ, em xin gửi tặng bạn bài {track.title} ạ."
+        )
+        log(
+            f"💬 [ANSWER EVIDENCE] provider={track.source}_music raw_stt={raw_stt!r} "
+            f"title={track.title!r} artist={track.artist!r} chunks={len(mp3_chunks)} bytes={total_bytes}"
+        )
+        self.speak_text(intro, emotion_before=AdamEmotion.HAPPY)
+        if _CURRENT_INTERRUPT.is_set() or not _RUNNING:
+            self._reopen_mic_after_turn()
+            return
+
+        self._music_playing = True
+        _stop_music_banner = threading.Event()
+        _music_banner_text = "🎵 Adam đang hát tặng bạn — chạm màn hình để dừng nhạc nhé!"
+        try:
+            self.camera_server.begin_turn(turn_id=current_turn_id)
+            self._force_close_mouth()
+            self.ws_server.send_speaking(False)
+            self._dispatch_runtime_emotion(
+                AdamEmotion.HAPPY,
+                source="music_playback",
+                reason=f"Đang phát bài hát {track.title}",
+                turn_id=current_turn_id,
+                generation=current_gen,
+            )
+            # Hiện thông báo đang hát & hướng dẫn chạm để dừng; nhắc lại mỗi 3.5s để tablet
+            # không tự chuyển sang dòng "Adam vẫn đang lắng nghe bạn..." sau 5s im miệng.
+            self.ws_server.send_subtitle(_music_banner_text, color="#00F3FF", typing=False)
+            self.camera_server.set_speaking(True)
+
+            def _keep_music_banner_alive():
+                while not _stop_music_banner.wait(3.5):
+                    if _CURRENT_INTERRUPT.is_set() or not _RUNNING or not self._music_playing:
+                        break
+                    try:
+                        self.ws_server.send_subtitle(_music_banner_text, color="#00F3FF", typing=False)
+                    except Exception:
+                        pass
+
+            threading.Thread(target=_keep_music_banner_alive, daemon=True).start()
+
+            any_published = False
+            first_msg_id = f"music_{current_turn_id}_1_{int(time.time() * 1000)}"
+            for idx, chunk_bytes in enumerate(mp3_chunks, start=1):
+                if _CURRENT_INTERRUPT.is_set() or not _RUNNING:
+                    break
+                msg_id = first_msg_id if idx == 1 else f"music_{current_turn_id}_{idx}_{int(time.time() * 1000)}"
+                pub_ok = self.camera_server.publish_audio_to_pi(chunk_bytes, message_id=msg_id)
+                if pub_ok:
+                    any_published = True
+                else:
+                    safe_print(f"[AI ADAM][Music] Gửi đoạn nhạc {idx}/{len(mp3_chunks)} thất bại.")
+                    break
+            if any_published and not _CURRENT_INTERRUPT.is_set():
+                wait_turn_fn = getattr(self.camera_server, "wait_for_turn_audio_playback", None)
+                if callable(wait_turn_fn):
+                    wait_turn_fn(timeout_per_segment=40.0)
+                else:
+                    self.camera_server.wait_for_audio_playback(first_msg_id, timeout=40.0)
+            log(f"🤖 [ROBOT ANSWER]: {intro}")
+        finally:
+            _stop_music_banner.set()
+            self._music_playing = False
+            self.camera_server.set_thinking(False)
+            self.ws_server.send_speaking(False)
+            self.camera_server.set_speaking(False)
+            self._force_close_mouth()
+            self._dispatch_runtime_emotion(
+                AdamEmotion.NORMAL,
+                source="music_end",
+                reason="Hoàn tất phát nhạc",
+                turn_id=current_turn_id,
+                generation=current_gen,
+            )
+            self._reopen_mic_after_turn()
+
+    def _reopen_mic_after_turn(self) -> None:
+        """Mở lại micro Pi 5 và cập nhật trạng thái listening lên tablet ngay sau khi hoàn tất lượt."""
+        with self.camera_server.STATE_LOCK:
+            still_active = self.camera_server.STATE.get("conversation_active", False)
+        if still_active:
+            try:
+                self.camera_server.publish_audio_status("idle", force=True)
+            except TypeError:
+                self.camera_server.publish_audio_status("idle")
+            try:
+                self.ws_server.send_state(listening=True, conversation_active=True)
+            except Exception as state_err:
+                print(f"[AI ADAM] Lỗi gửi state listening sau khi phát nhạc: {state_err}")
+            self._last_turn_completed_mono = time.monotonic()
+            self.assistant.session_manager.touch()
 
     def process_question(self, question):
         """Xử lý câu hỏi của người dùng qua LangChain RAG + Streaming TTS + Đồng bộ Tablet."""
@@ -1951,6 +2130,17 @@ class RobotBackendService:
                     reason="Không phát được fallback tiếng Việt cho input bị chặn",
                     error=speak_err,
                 )
+            return
+
+        # Kiểm tra lệnh yêu cầu ADAM hát / phát nhạc Việt (ưu tiên trước ScopeGuard, giống nhánh dẫn đường)
+        try:
+            from src.music_player import parse_music_request
+            music_req = parse_music_request(cleaned_question)
+        except Exception as music_parse_err:
+            print(f"[AI ADAM][Music] Lỗi phân tích lệnh nhạc: {music_parse_err}")
+            music_req = None
+        if music_req is not None:
+            self._handle_music_request(music_req, raw_stt, current_turn_id, current_gen)
             return
 
         # Kiểm tra yêu cầu trình diễn cảm xúc rõ ràng (demo expression)
@@ -2922,7 +3112,7 @@ class RobotBackendService:
             self.social_policy.reset()
             time.sleep(2.5)
             self.ws_server.send_subtitle(
-                "Dạ xin chào! Em là Adam, Trợ lý ảo Khoa Công nghệ Cơ khí IUH.",
+                'Xin chào! Em là Adam — Robot dịch vụ Khoa Công nghệ Cơ khí IUH. Chạm màn hình hoặc nói "Xin chào" để bắt đầu trò chuyện nhé!',
                 color="#FFA500"
             )
             self.ws_server.send_state(listening=True, conversation_active=False)
@@ -2931,11 +3121,21 @@ class RobotBackendService:
         else:
             # Đồng bộ mốc idle của phiên SAU khi lượt đã hoàn tất (bao gồm TTS dài),
             # để is_expired() không xóa phiên ngay sau khi trả lời xong.
-            # Không gia hạn khi phiên đã đóng hoặc lượt phát thất bại.
+            # Đồng thời mở lại micro trên Pi 5 và báo trạng thái listening lên tablet ngay lập tức.
             with self.camera_server.STATE_LOCK:
                 still_active = self.camera_server.STATE.get("conversation_active", False)
-            if still_active and not delivery_failed:
-                self.assistant.session_manager.touch()
+            if still_active:
+                try:
+                    self.camera_server.publish_audio_status("idle", force=True)
+                except TypeError:
+                    self.camera_server.publish_audio_status("idle")
+                try:
+                    self.ws_server.send_state(listening=True, conversation_active=True)
+                except Exception as state_err:
+                    print(f"[AI ADAM] Lỗi gửi state listening sau khi trả lời: {state_err}")
+                if not delivery_failed:
+                    self._last_turn_completed_mono = time.monotonic()
+                    self.assistant.session_manager.touch()
 
     def _get_listener_session_token(self):
         """Token phiên thật cho gói STT: session_id từ session_manager + cờ phiên.
@@ -3202,8 +3402,12 @@ class RobotBackendService:
         session_expired = self.assistant.session_manager.is_owner_absent_expired(timeout=45.0)
 
         if conversation_active and session_expired:
-            if is_busy or has_pending_query or has_pending_audio:
-                # Defer close while busy, pending query, or audio in flight
+            last_turn_done = float(getattr(self, "_last_turn_completed_mono", 0.0) or 0.0)
+            in_post_answer_listen_grace = bool(
+                last_turn_done > 0.0 and (time.monotonic() - last_turn_done) < 15.0
+            )
+            if is_busy or has_pending_query or has_pending_audio or in_post_answer_listen_grace:
+                # Defer close while busy, pending query, audio in flight, or right after finishing an answer
                 pass
             else:
                 expiry_reason = (
@@ -3279,7 +3483,7 @@ class RobotBackendService:
                 # Lời chào đánh thức Robot khi gọi "Adam ơi" hoặc chạm vào mặt Robot
                 self._clarify_streak = 0
                 self._clarify_unresolved = False
-                greeting_text = "Dạ xin chào! Em là Adam, Trợ lý ảo của Khoa Công nghệ Cơ khí IUH. Em có thể giúp gì cho anh/chị hôm nay ạ?"
+                greeting_text = "Dạ xin chào! Em là Adam, Robot dịch vụ của Khoa Công nghệ Cơ khí IUH. Em có thể giúp gì cho anh/chị hôm nay ạ?"
                 self.speak_text(greeting_text, emotion_before="WELCOMING", color="#00F3FF")
                 self.assistant.session_manager.add_message("assistant", greeting_text)
                 self._dispatch_runtime_emotion(

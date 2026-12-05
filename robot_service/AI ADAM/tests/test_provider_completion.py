@@ -168,6 +168,118 @@ class AssistantFallbackTests(unittest.TestCase):
         self.assertIn(TRUNCATED_HINT, answer)
         self.assertNotIn("secret@gmail.com", answer)
 
+    def test_local_concise_retry_succeeds_for_internal_query_without_calling_cloud(self):
+        """Câu hỏi nội bộ bị cắt ở lần 1 -> thử lại local 1 lần với hậu tố ngắn gọn -> thành công, không gọi DeepSeek."""
+        class RetrySuccessChain:
+            def __init__(self):
+                self.calls = []
+
+            def stream(self, inputs):
+                self.calls.append(dict(inputs))
+                if len(self.calls) == 1:
+                    yield PARTIAL_TEXT
+                    raise LocalAnswerTruncatedError("output bị cắt lần 1")
+                yield "Khoa Công nghệ Cơ khí đào tạo các ngành Cơ khí, Chế tạo máy và Cơ điện tử."
+
+        fake_ds = FakeDeepSeek(response="Cloud không được phép gọi.")
+        assistant = make_assistant(fake_ds)
+        assistant.model_router.mode = "local_first"
+        assistant.entity_memory.update_state = lambda *a, **kw: None
+        chain = RetrySuccessChain()
+        assistant.local_generation_chain = chain
+        assistant.mechanical_generation_chain = chain
+        assistant.get_context_str = (
+            lambda q, structured_only=False, **kw: NO_CONTEXT
+            if structured_only
+            else (
+                "Khoa Công nghệ Cơ khí đào tạo 3 ngành: Công nghệ Kỹ thuật Cơ khí, "
+                "Công nghệ Kỹ thuật Chế tạo máy và Công nghệ Kỹ thuật Cơ điện tử."
+            )
+        )
+        answer = assistant.ask("Khoa cơ khí đào tạo những chuyên ngành gì?")
+        self.assertEqual(len(fake_ds.calls), 0)
+        self.assertEqual(len(chain.calls), 2)
+        self.assertIn("tối đa 2 câu", chain.calls[1]["question"])
+        self.assertIn("Cơ điện tử", answer)
+        self.assertNotIn(TRUNCATED_HINT, answer)
+        self.assertNotIn(PARTIAL_TEXT, answer)
+
+    def test_local_concise_retry_goes_through_output_guard(self):
+        """Câu trả lời từ lần thử lại local vẫn phải qua OutputGuard; nếu bị chặn không được lộ nội dung."""
+        class RetryBadOutputChain:
+            def __init__(self):
+                self.calls = []
+
+            def stream(self, inputs):
+                self.calls.append(dict(inputs))
+                if len(self.calls) == 1:
+                    raise LocalAnswerTruncatedError("output bị cắt lần 1")
+                yield "Thông tin bịa đặt không có trong tài liệu sk-secret-123456."
+
+        fake_ds = FakeDeepSeek(response="Cloud không được phép gọi.")
+        assistant = make_assistant(fake_ds)
+        assistant.model_router.mode = "local_first"
+        assistant.entity_memory.update_state = lambda *a, **kw: None
+        chain = RetryBadOutputChain()
+        assistant.local_generation_chain = chain
+        assistant.mechanical_generation_chain = chain
+        assistant.get_context_str = (
+            lambda q, structured_only=False, **kw: NO_CONTEXT
+            if structured_only
+            else "Khoa Công nghệ Cơ khí đào tạo 3 ngành đại học chính quy."
+        )
+        with mock.patch.object(
+            assistant.output_guard,
+            "validate",
+            return_value=mock.MagicMock(allowed=False, reason="blocked_retry_test"),
+        ):
+            answer = assistant.ask("Khoa cơ khí đào tạo những chuyên ngành gì?")
+        self.assertEqual(len(fake_ds.calls), 0)
+        self.assertEqual(len(chain.calls), 2)
+        self.assertNotIn("sk-secret-123456", answer)
+        self.assertNotIn(TRUNCATED_HINT, answer)
+
+    def test_default_num_predict_is_384(self):
+        """Mặc định LOCAL_LLM_NUM_PREDICT phải là 384 để tránh cắt cụt tiếng Việt trên Qwen 3B."""
+        env = {k: v for k, v in os.environ.items() if k != "LOCAL_LLM_NUM_PREDICT"}
+        out = subprocess.check_output(
+            [
+                sys.executable,
+                "-c",
+                "from src import config; print(config.LOCAL_LLM_NUM_PREDICT)",
+            ],
+            env=env,
+            cwd=str(PROJECT_ROOT),
+        )
+        self.assertEqual(out.decode().strip(), "384")
+
+    def test_stt_correction_rejects_dropping_canonical_major_name(self):
+        """STT semantic correction không được làm mất tên ngành hợp lệ (vd 'cơ điện tử' -> 'cơ khí điện tử')."""
+        class CorruptingMajorLLM:
+            def invoke(self, prompt):
+                return (
+                    '{"corrected": "Tôi học sinh lớp 12 thích cơ khí điện tử và tự động hóa '
+                    'thì nên chọn ngành cơ khí điện tử hay tự động hóa"}'
+                )
+
+        assistant = make_assistant(FakeDeepSeek(response="ok"))
+        assistant.llm = CorruptingMajorLLM()
+        assistant.session_manager.add_message("user", "So sánh ngành cơ điện tử và tự động hóa")
+        state = assistant.session_manager.get_state()
+        assistant._remember_domain_exchange(
+            state,
+            "So sánh ngành cơ điện tử và tự động hóa",
+            "Cơ điện tử tích hợp cơ khí, điện tử và lập trình; tự động hóa tập trung vào điều khiển.",
+        )
+        raw_q = (
+            "Tôi học sinh lớp 12 thích cơ khí điện tử và tự động hóa "
+            "thì nên chọn ngành cơ điện tử hay tự động hóa"
+        )
+        corrected, meta = assistant._correct_stt_candidate(raw_q, state)
+        self.assertFalse(meta.get("accepted"))
+        self.assertEqual(meta.get("reason"), "major_entity_dropped")
+        self.assertEqual(corrected, raw_q)
+
 
 if __name__ == "__main__":
     unittest.main()

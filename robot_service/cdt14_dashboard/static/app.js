@@ -1952,6 +1952,12 @@ function renderActivePage(m) {
     }
     drawMeter('#micM', m.audio.mic ? m.audio.mic_level : 0);
     drawMeter('#spkM', m.audio.speaker ? m.audio.spk_level : 0);
+    if ($('#micDb')) {
+      $('#micDb').textContent = (m.audio.mic && m.audio.mic_dbfs != null) ? `${fmt(m.audio.mic_dbfs, 1)} dBFS` : '−∞ dB';
+    }
+    if ($('#micSub') && m.audio.floor_dbfs != null) {
+      $('#micSub').textContent = `VAD adaptive · floor ${fmt(m.audio.floor_dbfs, 0)} dBFS`;
+    }
     drawCam($('#cam'), false);
     if (!$('#camModal').classList.contains('hidden')) drawCam($('#camBig'), true);
   } else if (p === 'diag') {

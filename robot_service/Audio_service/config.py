@@ -37,7 +37,7 @@ CHUNK_SIZE = 512
 FORMAT_SAMPLE_WIDTH = 2
 
 # Input processing
-POP_TRIM_DURATION = 0.25
+POP_TRIM_DURATION = 0.10
 # SoX noise reduction is opt-in. It is disabled by default so SoX cannot
 # zero out low-level live speech. Set ADAM_AUDIO_NOISE_REDUCTION=1 in the
 # service environment to explicitly enable it for Pi A/B testing.
@@ -47,12 +47,12 @@ ENABLE_NOISE_REDUCTION = os.getenv("ADAM_AUDIO_NOISE_REDUCTION", "0").strip().lo
 # builds a per-instance dynamic profile instead. Do not delete the file.
 NOISE_PROF_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "noise.prof")
 SOX_NOISE_FACTOR = 0.20
-MIC_GAIN = 1.1
+MIC_GAIN = 2.5
 
 # Voice activity detection
-SILENCE_THRESHOLD = 180
-VAD_NOISE_MULTIPLIER = 3.0
-VAD_NOISE_MARGIN = 80
+SILENCE_THRESHOLD = 130
+VAD_NOISE_MULTIPLIER = 1.65
+VAD_NOISE_MARGIN = 40
 VAD_THRESHOLD_CEILING = 1200
 VAD_SPEECH_START_CHUNKS = 3
 VAD_MIN_SPEECH_VARIATION = 0.05
@@ -61,9 +61,9 @@ VAD_ADAPT_ALPHA_UP = 0.02
 VAD_ADAPT_ALPHA_DOWN = 0.05
 VAD_CALIBRATION_CHUNKS = 30
 VAD_CALIBRATION_SETTLE_CHUNKS = 15
-PRE_ROLL_DURATION = 0.3
+PRE_ROLL_DURATION = 0.5
 SILENCE_DURATION = 2.2
-MIN_SPEECH_DURATION = 0.3
+MIN_SPEECH_DURATION = 0.20
 # ponytail: hard 30s ceiling accommodates long speech + tail; upgrade to utterance-aware packetization later.
 MAX_SPEECH_DURATION = 30.0
 
@@ -93,7 +93,7 @@ SPEAKER_VOLUME_BOOST = 1.5
 
 # Keep the microphone muted briefly after the final ALSA playback completes so
 # that speaker reverberation cannot immediately trigger VAD/STT.
-MIC_RESUME_COOLDOWN = 1.0
+MIC_RESUME_COOLDOWN = 0.10
 
 # Speaker playback retry and timeout
 ALSA_PLAYBACK_RETRIES = 2

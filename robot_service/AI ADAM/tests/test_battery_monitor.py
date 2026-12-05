@@ -152,3 +152,59 @@ def test_ws_server_caches_latest_battery_for_replay() -> None:
     assert srv._latest_battery_payload["type"] == "battery"
     assert srv._latest_battery_payload["percent"] == 18
     assert srv._latest_battery_payload["warning"] == 1
+
+
+def test_low_battery_announcer_threshold_debounce_cooldown_and_reset():
+    from src.battery_monitor import LowBatteryAnnouncer
+
+    now = [100.0]
+    ann = LowBatteryAnnouncer(
+        threshold_percent=20,
+        reset_percent=25,
+        confirm_samples=3,
+        cooldown_s=180.0,
+        clock=lambda: now[0],
+    )
+
+    def pkt(pct, *, charging=False, status="ok", p_state="live"):
+        return {
+            "status": status,
+            "percent": pct,
+            "percent_state": p_state,
+            "charging": charging,
+        }
+
+    # Above threshold -> never announces
+    for _ in range(5):
+        assert ann.should_announce(pkt(21)) is None
+
+    # Settling / charging / stale -> ignored
+    assert ann.should_announce(pkt(18, p_state="settling")) is None
+    assert ann.should_announce(pkt(18, charging=True)) is None
+    assert ann.should_announce(pkt(18, status="stale")) is None
+
+    # 2 consecutive <=20% samples -> not yet confirmed
+    assert ann.should_announce(pkt(20)) is None
+    assert ann.should_announce(pkt(19)) is None
+
+    # 3rd sample while busy -> deferred
+    assert ann.should_announce(pkt(19), busy=True) is None
+    # Next sample when free -> announces 19%
+    assert ann.should_announce(pkt(19), busy=False) == 19
+    assert "19 phần trăm" in ann.format_message(19)
+    assert "cắm sạc" in ann.format_message(19)
+
+    # Within 180s cooldown -> suppressed
+    now[0] += 60.0
+    assert ann.should_announce(pkt(18)) is None
+
+    # After cooldown -> repeats
+    now[0] += 121.0
+    assert ann.should_announce(pkt(17)) == 17
+
+    # Charging resets streak & cooldown immediately
+    assert ann.should_announce(pkt(17, charging=True)) is None
+    now[0] += 5.0
+    assert ann.should_announce(pkt(20)) is None
+    assert ann.should_announce(pkt(20)) is None
+    assert ann.should_announce(pkt(20)) == 20

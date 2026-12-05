@@ -1451,12 +1451,12 @@ def route_structured_tool_query(query: str):
     if _explicit_institution_query:
         if _mentions_adam_loc:
             ctx = (
-                "Adam là robot trợ lý thông minh phục vụ tại Khoa Công nghệ Cơ khí, "
+                "Adam là robot dịch vụ thông minh phục vụ tại Khoa Công nghệ Cơ khí, "
                 "Trường Đại học Công nghiệp TP.HCM (IUH), đặt văn phòng tại Lầu 3 Nhà X, "
                 "số 12 đường Nguyễn Văn Bảo, Phường Hạnh Thông, Thành phố Hồ Chí Minh."
             )
             direct = (
-                "Dạ, em là Adam, robot trợ lý thông minh phục vụ tại Khoa Công nghệ Cơ khí, "
+                "Dạ, em là Adam, robot dịch vụ thông minh phục vụ tại Khoa Công nghệ Cơ khí, "
                 "Trường Đại học Công nghiệp TP.HCM, đặt tại Lầu 3 Nhà X, số 12 Nguyễn Văn Bảo, Phường Hạnh Thông, Thành phố Hồ Chí Minh ạ."
             )
         elif _mentions_faculty:

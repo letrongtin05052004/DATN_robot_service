@@ -356,3 +356,74 @@ class BatteryMonitor:
         if self._watchdog_thread is not None:
             self._watchdog_thread.join(timeout=1.5)
             self._watchdog_thread = None
+
+
+class LowBatteryAnnouncer:
+    """State machine phát cảnh báo giọng nói khi pin <= 20%, chống nhiễu sụt áp & chống spam."""
+
+    def __init__(
+        self,
+        *,
+        threshold_percent: int = 20,
+        reset_percent: int = 25,
+        confirm_samples: int = 3,
+        cooldown_s: float = 180.0,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.threshold_percent = int(threshold_percent)
+        self.reset_percent = max(self.threshold_percent + 1, int(reset_percent))
+        self.confirm_samples = max(1, int(confirm_samples))
+        self.cooldown_s = max(1.0, float(cooldown_s))
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._low_streak: int = 0
+        self._last_announced_mono: Optional[float] = None
+
+    @staticmethod
+    def format_message(percent: int) -> str:
+        pct = max(0, min(100, int(percent)))
+        return (
+            f"Dạ, pin của Adam đang yếu, chỉ còn {pct} phần trăm. "
+            "Anh chị vui lòng cắm sạc giúp em nhé ạ!"
+        )
+
+    def should_announce(self, payload: dict[str, Any], *, busy: bool = False) -> Optional[int]:
+        """Trả về phần trăm pin cần phát báo nếu đủ điều kiện, ngược lại trả None."""
+        if not isinstance(payload, dict):
+            return None
+        if payload.get("status") != "ok":
+            return None
+        percent = payload.get("percent")
+        if not isinstance(percent, int) or isinstance(percent, bool):
+            return None
+        p_state = str(payload.get("percent_state") or "unknown").lower()
+        charging = payload.get("charging") is True
+
+        now = self._clock()
+        with self._lock:
+            if charging or percent >= self.reset_percent:
+                self._low_streak = 0
+                self._last_announced_mono = None
+                return None
+
+            if p_state not in ("live", "held"):
+                return None
+
+            if percent <= self.threshold_percent:
+                self._low_streak += 1
+            else:
+                self._low_streak = 0
+                return None
+
+            if self._low_streak < self.confirm_samples:
+                return None
+            if busy:
+                return None
+            if (
+                self._last_announced_mono is not None
+                and (now - self._last_announced_mono) < self.cooldown_s
+            ):
+                return None
+
+            self._last_announced_mono = now
+            return percent

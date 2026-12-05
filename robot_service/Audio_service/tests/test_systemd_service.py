@@ -146,7 +146,7 @@ class TestSyncToPi5Script(unittest.TestCase):
 
     def test_config_preserves_fixed_gain_and_format(self):
         import config
-        self.assertEqual(config.MIC_GAIN, 1.1)
+        self.assertEqual(config.MIC_GAIN, 2.5)
         self.assertEqual(config.HW_SAMPLE_RATE, 16000)
         self.assertEqual(config.HW_CHANNELS, 1)
         self.assertEqual(config.SAMPLE_RATE, 16000)
@@ -155,9 +155,9 @@ class TestSyncToPi5Script(unittest.TestCase):
     def test_config_loopback_defaults_preserve_production(self):
         import config
         self.assertFalse(config.ENABLE_LOOPBACK_TEST)
-        self.assertEqual(config.SILENCE_THRESHOLD, 180)
-        self.assertEqual(config.VAD_NOISE_MULTIPLIER, 3.0)
-        self.assertEqual(config.VAD_NOISE_MARGIN, 80)
+        self.assertEqual(config.SILENCE_THRESHOLD, 130)
+        self.assertEqual(config.VAD_NOISE_MULTIPLIER, 1.65)
+        self.assertEqual(config.VAD_NOISE_MARGIN, 40)
         self.assertEqual(config.VAD_SPEECH_START_CHUNKS, 3)
         self.assertEqual(config.LOOPBACK_SILENCE_THRESHOLD, 40)
         self.assertEqual(config.LOOPBACK_VAD_NOISE_MULTIPLIER, 1.2)

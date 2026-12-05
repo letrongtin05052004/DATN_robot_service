@@ -311,13 +311,13 @@ class TestMicGainScaling(unittest.TestCase):
     """Bounded regression: MIC_GAIN=1.1 scales ordinary PCM without clipping."""
 
     def test_gain_1_1_scales_ordinary_pcm_without_clipping(self):
-        self.assertAlmostEqual(config.MIC_GAIN, 1.1, places=6)
+        self.assertAlmostEqual(config.MIC_GAIN, 2.5, places=6)
 
         # Ordinary speech-level PCM well below full scale.
         samples = _np.array([1000, -2000, 3000, -4000, 5000, -6000], dtype=_np.float64)
         scaled = samples * config.MIC_GAIN
         self.assertLess(float(_np.max(_np.abs(scaled))), 32768.0)
-        _np.testing.assert_allclose(scaled, samples * 1.1, rtol=1e-9)
+        _np.testing.assert_allclose(scaled, samples * 2.5, rtol=1e-9)
 
         # Post-gain saturation guard must still clamp loud input.
         loud = _np.array([30000.0, -30000.0, 32767.0, -32768.0])
@@ -417,8 +417,8 @@ class TestI2SMicrophoneRecorderVAD(unittest.TestCase):
 
         recorder.calibrate_noise()
 
-        self.assertAlmostEqual(recorder.noise_floor, 40.0, delta=10.0)
-        self.assertEqual(recorder.silence_threshold, 180.0)
+        self.assertAlmostEqual(recorder.noise_floor, 40.0 * config.MIC_GAIN, delta=10.0)
+        self.assertEqual(recorder.silence_threshold, compute_vad_threshold(recorder.noise_floor))
 
     @patch("audio_hardware.pyaudio.PyAudio")
     def test_record_phrase_with_speech_and_preroll(self, mock_pyaudio):
@@ -1184,18 +1184,18 @@ class TestAcousticLoopbackTestMode(unittest.TestCase):
     """Validation for ADAM_AUDIO_LOOPBACK_TEST opt-in, negative noise cases, and production invariance."""
 
     def test_production_default_unchanged(self):
-        """Production default (ENABLE_LOOPBACK_TEST=False) keeps threshold 180 and rejects weak loopback audio."""
+        """Production default (ENABLE_LOOPBACK_TEST=False) keeps tuned base threshold 130 and rejects weak loopback audio."""
         tracker = AdaptiveVADTracker(
             initial_noise_floor=40.0,
             loopback_mode=False,
         )
         self.assertFalse(tracker.loopback_mode)
-        self.assertEqual(tracker.base_threshold, 180.0)
-        self.assertEqual(tracker.threshold, 180.0)
+        self.assertEqual(tracker.base_threshold, 130.0)
+        self.assertEqual(tracker.threshold, 130.0)
         self.assertEqual(tracker.speech_start_chunks, 3)
 
-        # In production mode, both measured Pi RMS chunks (40-100) and gTTS chunks (116-173) must NOT trigger speech.
-        weak_loopback_chunks = [48.0, 72.0, 96.0, 120.0, 145.0, 170.0, 160.0, 135.0]
+        # In production mode, weak sub-threshold chunks must NOT trigger speech.
+        weak_loopback_chunks = [48.0, 72.0, 96.0, 110.0, 120.0, 125.0, 115.0, 100.0]
         for rms in weak_loopback_chunks:
             triggered = tracker.feed_idle_chunk(rms)
             self.assertFalse(triggered, f"Weak loopback chunk {rms} falsely triggered speech in production mode")
@@ -1530,10 +1530,10 @@ class TestBoostedMicProductionAndNoiseBurstRejection(unittest.TestCase):
 
         with patch("sys.stdout") as mock_out:
             recorder.calibrate_noise()
-            self.assertAlmostEqual(recorder.noise_floor, 27.0, delta=3.0)
-            self.assertEqual(recorder.silence_threshold, 180.0, "Quiet room must preserve production base 180 RMS")
+            self.assertAlmostEqual(recorder.noise_floor, 27.0 * config.MIC_GAIN, delta=6.0)
+            self.assertEqual(recorder.silence_threshold, compute_vad_threshold(recorder.noise_floor), "Quiet room must preserve production base threshold")
 
-        # Scenario 2: Elevated ambient noise (~100 RMS) -> adaptive threshold (100 * 3.0 = 300 RMS)
+        # Scenario 2: Elevated ambient noise (~100 RMS) -> adaptive threshold
         elevated_chunks = [make_pcm_chunk(100.0) for _ in range(50)]
         elevated_iter = iter(elevated_chunks)
         mock_stream.read.side_effect = lambda size, exception_on_overflow=False: next(
@@ -1541,11 +1541,11 @@ class TestBoostedMicProductionAndNoiseBurstRejection(unittest.TestCase):
         )
 
         recorder.calibrate_noise()
-        self.assertAlmostEqual(recorder.noise_floor, 100.0 * getattr(config, 'MIC_GAIN', 1.1), delta=10.0)
+        self.assertAlmostEqual(recorder.noise_floor, 100.0 * getattr(config, 'MIC_GAIN', 2.0), delta=10.0)
         expected_threshold = compute_vad_threshold(recorder.noise_floor)
         self.assertEqual(recorder.silence_threshold, expected_threshold, "Elevated noise must produce adaptive threshold")
-        self.assertGreater(recorder.silence_threshold, 180.0, "Elevated noise threshold must exceed base threshold")
-        self.assertGreaterEqual(recorder.silence_threshold, recorder.noise_floor + 80.0)
+        self.assertGreater(recorder.silence_threshold, config.SILENCE_THRESHOLD, "Elevated noise threshold must exceed base threshold")
+        self.assertGreaterEqual(recorder.silence_threshold, recorder.noise_floor + config.VAD_NOISE_MARGIN)
 
 
 if __name__ == "__main__":

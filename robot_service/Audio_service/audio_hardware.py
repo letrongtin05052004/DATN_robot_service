@@ -1147,6 +1147,12 @@ class I2SMicrophoneRecorder:
 
             rms = self.get_rms(proc_data)
             db = self.rms_to_db(rms)
+            _lvl_cb = getattr(self, "on_level_sample", None)
+            if callable(_lvl_cb):
+                try:
+                    _lvl_cb(rms, getattr(self, "noise_floor", 0.0), is_speaking)
+                except Exception:
+                    pass
 
             if not is_speaking:
                 pre_roll.append(proc_data)
@@ -1489,6 +1495,31 @@ class I2SSpeakerPlayer:
 
             if cancel_event is not None and cancel_event.is_set():
                 return False
+
+            # Build 100ms RMS envelope of decoded WAV so dashboard speaker VU meter tracks real audio output
+            _spk_level_cb = getattr(self, "on_playback_level", None)
+            _meter_envelope = []
+            if callable(_spk_level_cb):
+                try:
+                    with wave.open(output_file, "rb") as _wf:
+                        _sr = _wf.getframerate() or 48000
+                        _ch = _wf.getnchannels() or 1
+                        _sw = _wf.getsampwidth()
+                        if _sw == 2:
+                            _step_frames = max(1, int(_sr * 0.10))
+                            while True:
+                                _raw = _wf.readframes(_step_frames)
+                                if not _raw:
+                                    break
+                                if hasattr(np, "frombuffer") and not getattr(np, "_is_mock", False):
+                                    _arr = np.frombuffer(_raw, dtype=np.int16).astype(np.float32)
+                                    _val = float(np.sqrt(np.mean(_arr * _arr))) if _arr.size else 0.0
+                                else:
+                                    _val = 0.0
+                                _meter_envelope.append(_val)
+                except Exception:
+                    _meter_envelope = []
+
             if on_playback_start is not None:
                 try:
                     duration_ms = self._measure_wav_duration_ms(output_file)
@@ -1502,10 +1533,40 @@ class I2SSpeakerPlayer:
             for attempt in range(self.retries + 1):
                 if cancel_event is not None and cancel_event.is_set():
                     return False
+                _stop_meter = None
+                if callable(_spk_level_cb) and _meter_envelope:
+                    import threading as _threading
+                    _stop_meter = _threading.Event()
+                    def _run_spk_meter(env=_meter_envelope, stop_ev=_stop_meter, cb=_spk_level_cb):
+                        try:
+                            for _rms_val in env:
+                                if stop_ev.is_set() or (cancel_event is not None and cancel_event.is_set()):
+                                    break
+                                try:
+                                    cb(_rms_val)
+                                except Exception:
+                                    pass
+                                if stop_ev.wait(0.10):
+                                    break
+                        finally:
+                            try:
+                                cb(0.0)
+                            except Exception:
+                                pass
+                    _threading.Thread(target=_run_spk_meter, daemon=True).start()
                 try:
                     res_aplay = (self._run_cancellable_aplay(cmd_aplay, cancel_event)
                                  if cancel_event is not None else subprocess.run(
                                      cmd_aplay, capture_output=True, timeout=self.aplay_timeout))
+                finally:
+                    if _stop_meter is not None:
+                        _stop_meter.set()
+                    if callable(_spk_level_cb):
+                        try:
+                            _spk_level_cb(0.0)
+                        except Exception:
+                            pass
+                try:
                     if cancel_event is not None and cancel_event.is_set():
                         return False
                     if res_aplay.returncode == 0:
