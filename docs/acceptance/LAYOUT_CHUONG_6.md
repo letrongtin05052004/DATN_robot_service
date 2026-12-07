@@ -29,7 +29,7 @@
 
 #### 6.1.0. Điều kiện và phương pháp thực nghiệm *(Nâng cấp so với mẫu CDT12)*
 - **Khu vực thử nghiệm (Tầng 3 tòa X — IUH):**
-  - Hình sơ đồ mặt bằng tầng 3 tòa X: chồng bản đồ `floor_x3_map.pgm` lên sơ đồ kiến trúc, đánh dấu rõ trạm `home`, 12 điểm `teachpoint` (`X03.01A` $\rightarrow$ `X03.12`), các vị trí đặt vật cản tĩnh và đoạn đường thẳng $15\text{ m}$ đo vận tốc ($3\text{ m}$ tăng tốc + $10\text{ m}$ đo + $2\text{ m}$ giảm tốc).
+  - Hình sơ đồ mặt bằng tầng 3 tòa X: chồng bản đồ `floor_x3_map.pgm` lên sơ đồ kiến trúc, đánh dấu rõ trạm `home`, 14 điểm `teachpoint` phòng học/PTN (`X03.01A` $\rightarrow$ `X03.12`), các vị trí đặt vật cản tĩnh và đoạn đường thẳng $15\text{ m}$ đo vận tốc ($3\text{ m}$ tăng tốc + $10\text{ m}$ đo + $2\text{ m}$ giảm tốc).
   - Ảnh chụp thực tế hành lang tầng 3 tòa X: góc toàn cảnh, khu vực cửa kính phản xạ LiDAR, bề mặt sàn gạch phẳng.
 - **Bảng điều kiện môi trường đo đạc:** Độ rọi ánh sáng (lux) tại 5 vị trí dọc hành lang, độ ồn nền $\text{dB(A)}$ ở giờ thấp điểm ($< 55\text{ dB(A)}$) và giờ cao điểm ($60 - 70\text{ dB(A)}$), đặc tính mặt sàn.
 - **Bảng dụng cụ đo kiểm chuẩn:** Thước dây, máy đo khoảng cách laser, camera quay 60 fps (bấm giờ khung hình), máy đo độ rọi (lux meter), máy/ứng dụng đo độ ồn $\text{dB(A)}$, đồng hồ vạn năng VOM / ampe kìm.
@@ -70,8 +70,8 @@
 - **6.1.6.4. Tự hành 2 điểm (`C3`: `home` $\leftrightarrow$ `X03.06`, $\approx 38,6\text{ m}$/chiều) và tự hành đa điểm (`C4`) tại `v_nav = 0,45 m/s`:**
   - Trình bày cách dán vạch Ground Truth từ mốc kiến trúc cố định (`teachpoint_marks.csv`) và công thức đo góc yaw vật lý $\text{yaw} = \arctan(\Delta / L)$.
   - Ảnh chụp thực tế robot tại các điểm dừng trên hành lang X3 đặt song song giao diện RViz2 / Dashboard.
-  - Bảng thống kê sai số điểm dừng (vị trí & góc yaw đo vật lý) theo từng `teachpoint` (`home` và 12 phòng X03.01A–X03.12).
-  - Biểu đồ Boxplot phân bố sai số vị trí (cm) và sai số góc yaw ($^\circ$) qua $\ge 39$ chặng (kèm tỷ lệ đạt & Wilson 95% CI).
+  - Bảng thống kê sai số điểm dừng (vị trí & góc yaw đo vật lý) theo từng `teachpoint` (`home` và 14 phòng `X03.01A`–`X03.12`).
+  - Biểu đồ Boxplot phân bố sai số vị trí (cm) và sai số góc yaw ($^\circ$) qua $\ge 45$ chặng (kèm tỷ lệ đạt & Wilson 95% CI).
 - **6.1.6.5. Phân tích sự cố mất định vị AMCL ngày `01/12` và hiệu quả giải pháp (`C5`):** Trình bày trung thực nguyên nhân (hành lang dài, cửa kính, khởi tạo pose — minh chứng tại `evidence/INCIDENT_1201/`), giải pháp khắc phục (anchor init, tinh chỉnh AMCL/keepout) và minh chứng `0` lần mất định vị trong toàn bộ lượt chạy `C3`, `C4`, `B3`.
 
 #### 6.1.7. Thực nghiệm tự hành tránh vật cản tĩnh — Phạm vi 2 *(Ánh xạ: D1–D5, D2b)*
