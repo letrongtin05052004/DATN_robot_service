@@ -83,6 +83,17 @@ MOVING_MAX_RECORD_SPEECH_S = float(os.getenv("ADAM_AUDIO_MOVING_MAX_SPEECH_S", "
 VAD_STATIONARY_ESCAPE_S = float(os.getenv("ADAM_AUDIO_STATIONARY_ESCAPE_S", "2.5"))
 VAD_STATIONARY_WINDOW_CHUNKS = int(os.getenv("ADAM_AUDIO_STATIONARY_WINDOW_CHUNKS", "25"))
 
+# Hybrid Silero v5 ONNX VAD gate ("0" | "shadow" | "1"; default "0" preserves baseline)
+SILERO_VAD_MODE = os.getenv("ADAM_AUDIO_SILERO_VAD", "0").strip().lower()
+SILERO_VAD_MODEL_PATH = os.getenv(
+    "ADAM_AUDIO_SILERO_MODEL_PATH",
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "silero_vad.onnx"),
+)
+SILERO_VAD_IDLE_THRESHOLD = float(os.getenv("ADAM_AUDIO_SILERO_IDLE_THRESHOLD", "0.50"))
+SILERO_VAD_MOVING_THRESHOLD = float(os.getenv("ADAM_AUDIO_SILERO_MOVING_THRESHOLD", "0.38"))
+SILERO_VAD_PRE_STT_PROB = float(os.getenv("ADAM_AUDIO_SILERO_PRE_STT_PROB", "0.45"))
+SILERO_VAD_PRE_STT_MIN_SPEECH_S = float(os.getenv("ADAM_AUDIO_SILERO_PRE_STT_MIN_S", "0.25"))
+
 # Explicit acoustic loopback test mode (Pi speaker-to-mic at volume 0.7).
 # Opt-in via environment variable; defaults to False (production default unchanged).
 ENABLE_LOOPBACK_TEST = os.getenv("ADAM_AUDIO_LOOPBACK_TEST", "0").strip().lower() in ("1", "true", "yes", "on")

@@ -17,6 +17,10 @@ try:
 except ImportError:
     pyaudio = None
 import config
+try:
+    from silero_vad_gate import SileroVadGate
+except ImportError:
+    SileroVadGate = None
 
 
 def compute_robust_noise_floor(rms_values, percentile=50.0):
@@ -558,6 +562,17 @@ class I2SMicrophoneRecorder:
             cutoff_hz=float(getattr(config, "MOVING_VAD_HPF_HZ", 250.0)),
             sample_rate=self.target_sample_rate,
         )
+        if SileroVadGate is not None and not self.loopback_test:
+            self.silero_gate = SileroVadGate(
+                mode=getattr(config, "SILERO_VAD_MODE", "0"),
+                model_path=getattr(config, "SILERO_VAD_MODEL_PATH", ""),
+                idle_threshold=float(getattr(config, "SILERO_VAD_IDLE_THRESHOLD", 0.50)),
+                moving_threshold=float(getattr(config, "SILERO_VAD_MOVING_THRESHOLD", 0.38)),
+                pre_stt_prob_threshold=float(getattr(config, "SILERO_VAD_PRE_STT_PROB", 0.45)),
+                pre_stt_min_speech_s=float(getattr(config, "SILERO_VAD_PRE_STT_MIN_SPEECH_S", 0.25)),
+            )
+        else:
+            self.silero_gate = None
         self.last_phrase_metrics = None
         
     def _find_input_device_index(self):
@@ -1201,6 +1216,9 @@ class I2SMicrophoneRecorder:
             int(pre_roll_duration * self.target_sample_rate / self.chunk_size),
         )
         pre_roll = deque(maxlen=pre_roll_chunks)
+        silero_preroll = deque(maxlen=pre_roll_chunks)
+        silero_pending_chunks = 0
+        silero_max_pending_chunks = 5  # ~320ms confirmation window before resetting debounce
         is_speaking = False
         silence_start_time = None
         speech_start_time = None
@@ -1218,6 +1236,8 @@ class I2SMicrophoneRecorder:
         recent_speaking_rms = deque(maxlen=escape_window_chunks)
         speech_chunk_indices = []
         has_dynamic_speech = False
+        silero_phrase_speech_s = 0.0
+        silero_phrase_probs = []
         prev_motion_state = "idle"
         if hasattr(self, 'vad_tracker') and self.vad_tracker:
             self.vad_tracker.reset_debounce()
@@ -1317,6 +1337,12 @@ class I2SMicrophoneRecorder:
             rms = self.get_rms(proc_data)
             vad_rms = rms
             is_moving_vad = False
+            silero_gate = getattr(self, "silero_gate", None)
+            silero_res = (
+                silero_gate.process_pcm16_chunk(proc_data)
+                if (silero_gate is not None and getattr(silero_gate, "active", False))
+                else {"active": False, "probs": [], "max_recent": 1.0, "speech_s": 0.0}
+            )
             if adaptive_motion_on and hasattr(self, 'vad_tracker') and self.vad_tracker:
                 _mprov = getattr(self, '_motion_state_provider', None)
                 if callable(_mprov):
@@ -1344,31 +1370,69 @@ class I2SMicrophoneRecorder:
 
             if not is_speaking:
                 pre_roll.append(proc_data)
+                if silero_res.get("active"):
+                    silero_preroll.append((float(silero_res.get("speech_s", 0.0)), list(silero_res.get("probs", []))))
                 if self.enable_noise_reduction:
                     try:
                         self._maybe_refresh_noise_profile(proc_data, rms, is_bad_chunk)
                     except Exception as prof_err:
                         print(f"[Audio Hardware] Noise profile idle refresh skipped: {prof_err}")
                 triggered = False
-                if hasattr(self, 'vad_tracker') and self.vad_tracker:
-                    triggered = self.vad_tracker.feed_idle_chunk(vad_rms)
-                    self.noise_floor = self.vad_tracker.noise_floor
-                    self.silence_threshold = self.vad_tracker.threshold
-                    # Only snapshot the clean baseline once the FULL rolling
-                    # window is free of saturated chunks. A single clean chunk
-                    # between saturated ones can still carry a poisoned noise
-                    # floor from feed_idle_chunk on the preceding bad chunk, so
-                    # snapshotting per-chunk would persist that contamination.
-                    if not is_bad_chunk and sat_bad_count == 0 and len(sat_flags) == window_size:
-                        self.vad_tracker.mark_clean_baseline()
+                if silero_pending_chunks > 0:
+                    if vad_rms > self.silence_threshold:
+                        if silero_gate is None or not getattr(silero_gate, "active", False):
+                            admitted = True
+                        else:
+                            admitted, max_prob, silero_tag = silero_gate.admit_speech(moving=is_moving_vad)
+                        if admitted:
+                            triggered = True
+                            silero_pending_chunks = 0
+                        else:
+                            silero_pending_chunks += 1
+                            if silero_pending_chunks > silero_max_pending_chunks:
+                                silero_pending_chunks = 0
+                                if hasattr(self, 'vad_tracker') and self.vad_tracker:
+                                    self.vad_tracker.reset_debounce()
+                    else:
+                        silero_pending_chunks = 0
+                        if hasattr(self, 'vad_tracker') and self.vad_tracker:
+                            self.vad_tracker.reset_debounce()
                 else:
-                    triggered = (vad_rms > self.silence_threshold)
+                    if hasattr(self, 'vad_tracker') and self.vad_tracker:
+                        triggered = self.vad_tracker.feed_idle_chunk(vad_rms)
+                        self.noise_floor = self.vad_tracker.noise_floor
+                        self.silence_threshold = self.vad_tracker.threshold
+                        # Only snapshot the clean baseline once the FULL rolling
+                        # window is free of saturated chunks. A single clean chunk
+                        # between saturated ones can still carry a poisoned noise
+                        # floor from feed_idle_chunk on the preceding bad chunk, so
+                        # snapshotting per-chunk would persist that contamination.
+                        if not is_bad_chunk and sat_bad_count == 0 and len(sat_flags) == window_size:
+                            self.vad_tracker.mark_clean_baseline()
+                    else:
+                        triggered = (vad_rms > self.silence_threshold)
+
+                    if triggered and silero_gate is not None and getattr(silero_gate, "active", False):
+                        admitted, max_prob, silero_tag = silero_gate.admit_speech(moving=is_moving_vad)
+                        if silero_tag == "shadow_would_block":
+                            print(
+                                f"[Audio Hardware] [SILERO SHADOW] Would block admission "
+                                f"(max_prob={max_prob:.2f}, moving={is_moving_vad})."
+                            )
+                        elif not admitted:
+                            # Hold confirmation window (~320ms) instead of resetting debounce immediately
+                            triggered = False
+                            silero_pending_chunks = 1
 
                 if triggered:
                     is_speaking = True
+                    silero_pending_chunks = 0
                     recent_speaking_rms.clear()
                     speech_chunk_indices.clear()
                     has_dynamic_speech = False
+                    silero_phrase_speech_s = sum(item[0] for item in silero_preroll)
+                    silero_phrase_probs = [p for item in silero_preroll for p in item[1]]
+                    silero_preroll.clear()
                     if callable(on_vad_change):
                         try:
                             on_vad_change(True)
@@ -1395,6 +1459,9 @@ class I2SMicrophoneRecorder:
                     )
             else:
                 frames_16k.append(proc_data)
+                if silero_res.get("active"):
+                    silero_phrase_speech_s += float(silero_res.get("speech_s", 0.0))
+                    silero_phrase_probs.extend(silero_res.get("probs", []))
                 peak_phrase_rms = max(peak_phrase_rms if 'peak_phrase_rms' in locals() else float(vad_rms), float(vad_rms))
                 eff_silence_duration = (
                     min(self.silence_duration, float(getattr(config, 'MOVING_SILENCE_DURATION', 1.0)))
@@ -1425,6 +1492,28 @@ class I2SMicrophoneRecorder:
                             self.silence_threshold = self.vad_tracker.threshold
                         active_speech_duration = active_speech_chunks * chunk_duration
                         if has_dynamic_speech and speech_chunk_indices and active_speech_duration >= self.min_speech_duration:
+                            if silero_gate is not None and getattr(silero_gate, "active", False):
+                                ok_sil, _ = silero_gate.check_pre_stt_gate(
+                                    speech_s=silero_phrase_speech_s,
+                                    probs=silero_phrase_probs,
+                                )
+                                if not ok_sil:
+                                    is_speaking = False
+                                    frames_16k = []
+                                    silence_start_time = None
+                                    speech_start_time = None
+                                    active_speech_chunks = 0
+                                    recent_speaking_rms.clear()
+                                    speech_chunk_indices.clear()
+                                    has_dynamic_speech = False
+                                    silero_phrase_speech_s = 0.0
+                                    silero_phrase_probs = []
+                                    if callable(on_vad_change):
+                                        try:
+                                            on_vad_change(False)
+                                        except Exception:
+                                            pass
+                                    continue
                             pad_chunks = max(1, int(0.3 / max(chunk_duration, 1e-3)))
                             lo = max(0, speech_chunk_indices[0] - pad_chunks)
                             hi = min(len(frames_16k), speech_chunk_indices[-1] + pad_chunks + 1)
@@ -1480,6 +1569,30 @@ class I2SMicrophoneRecorder:
                     active_speech_chunks += 1
                     silence_start_time = None
                     if speech_start_time and (time.monotonic() - speech_start_time > eff_max_duration):
+                        if silero_gate is not None and getattr(silero_gate, "active", False):
+                            ok_sil, _ = silero_gate.check_pre_stt_gate(
+                                speech_s=silero_phrase_speech_s,
+                                probs=silero_phrase_probs,
+                            )
+                            if not ok_sil:
+                                is_speaking = False
+                                frames_16k = []
+                                silence_start_time = None
+                                speech_start_time = None
+                                active_speech_chunks = 0
+                                recent_speaking_rms.clear()
+                                speech_chunk_indices.clear()
+                                has_dynamic_speech = False
+                                silero_phrase_speech_s = 0.0
+                                silero_phrase_probs = []
+                                if hasattr(self, 'vad_tracker') and self.vad_tracker:
+                                    self.vad_tracker.reset_debounce()
+                                if callable(on_vad_change):
+                                    try:
+                                        on_vad_change(False)
+                                    except Exception:
+                                        pass
+                                continue
                         prefix = "[LOOPBACK TEST] " if getattr(self, 'loopback_test', False) else ""
                         print(f"[Audio Hardware] {prefix}Max speech duration reached ({eff_max_duration}s). Packaging WAV...")
                         active_speech_duration = active_speech_chunks * chunk_duration
@@ -1506,6 +1619,30 @@ class I2SMicrophoneRecorder:
                     elif time.monotonic() - silence_start_time > eff_silence_duration:
                         active_speech_duration = active_speech_chunks * chunk_duration
                         if active_speech_duration >= self.min_speech_duration:
+                            if silero_gate is not None and getattr(silero_gate, "active", False):
+                                ok_sil, _ = silero_gate.check_pre_stt_gate(
+                                    speech_s=silero_phrase_speech_s,
+                                    probs=silero_phrase_probs,
+                                )
+                                if not ok_sil:
+                                    is_speaking = False
+                                    frames_16k = []
+                                    silence_start_time = None
+                                    speech_start_time = None
+                                    active_speech_chunks = 0
+                                    recent_speaking_rms.clear()
+                                    speech_chunk_indices.clear()
+                                    has_dynamic_speech = False
+                                    silero_phrase_speech_s = 0.0
+                                    silero_phrase_probs = []
+                                    if hasattr(self, 'vad_tracker') and self.vad_tracker:
+                                        self.vad_tracker.reset_debounce()
+                                    if callable(on_vad_change):
+                                        try:
+                                            on_vad_change(False)
+                                        except Exception:
+                                            pass
+                                    continue
                             speech_duration = time.monotonic() - speech_start_time
                             prefix = "[LOOPBACK TEST] " if getattr(self, 'loopback_test', False) else ""
                             print(
@@ -1550,6 +1687,12 @@ class I2SMicrophoneRecorder:
 
     def reset_capture_buffer(self):
         """Drop samples accumulated while capture was muted during playback."""
+        silero_gate = getattr(self, "silero_gate", None)
+        if silero_gate is not None:
+            try:
+                silero_gate.reset_state()
+            except Exception:
+                pass
         if self.stream is None:
             return
 
