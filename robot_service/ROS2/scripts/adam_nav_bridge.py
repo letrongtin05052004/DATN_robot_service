@@ -47,7 +47,16 @@ def _ensure_paho_mqtt():
 
 from adam_nav_bridge_core import (  # noqa: E402
     ActiveGoalRecord,
+    ArrivalYawConfig,
+    ArrivalYawResult,
+    DEFAULT_ARRIVAL_AXIS_OFFSET_RAD,
+    DEFAULT_ARRIVAL_EXIT_RADIUS_M,
+    DEFAULT_ARRIVAL_MIN_TRIP_M,
+    DEFAULT_ARRIVAL_SNAP_TOL_DEG,
     NavBridgeCore,
+    TrajectoryBuffer,
+    VALID_ARRIVAL_YAW_MODES,
+    compute_follower_facing_yaw,
     compute_user_facing_yaw,
     match_final_status_for_seq,
     yaw_to_quaternion_zw,
@@ -163,8 +172,51 @@ class AdamNavBridgeRuntime:
         self._stop_event = threading.Event()
         self._goal_queue: queue.Queue[ActiveGoalRecord] = queue.Queue()
 
+        default_yaw_mode = os.getenv("ADAM_ARRIVAL_YAW_MODE", "trajectory").strip().lower()
+        if default_yaw_mode not in VALID_ARRIVAL_YAW_MODES:
+            default_yaw_mode = "trajectory"
+        raw_yaw_mode = str(
+            self.node.declare_parameter("arrival_yaw_mode", default_yaw_mode).value
+        ).strip().lower()
+        if raw_yaw_mode not in VALID_ARRIVAL_YAW_MODES:
+            self.node.get_logger().warning(
+                f"[NavBridge] Invalid arrival_yaw_mode='{raw_yaw_mode}', falling back to 'trajectory'."
+            )
+            raw_yaw_mode = "trajectory"
+        self.arrival_yaw_mode = raw_yaw_mode
+
         self.use_trained_waypoint_yaw = bool(
-            self.node.declare_parameter("use_trained_waypoint_yaw", True).value
+            self.node.declare_parameter("use_trained_waypoint_yaw", False).value
+        )
+        if self.use_trained_waypoint_yaw and self.arrival_yaw_mode != "trained":
+            self.node.get_logger().warning(
+                "[NavBridge] Legacy param use_trained_waypoint_yaw=True overrides arrival_yaw_mode -> 'trained'."
+            )
+            self.arrival_yaw_mode = "trained"
+
+        self.arrival_yaw_cfg = ArrivalYawConfig(
+            exit_radius_m=float(
+                self.node.declare_parameter("arrival_yaw_exit_radius_m", DEFAULT_ARRIVAL_EXIT_RADIUS_M).value
+            ),
+            min_trip_dist_m=float(
+                self.node.declare_parameter("arrival_yaw_min_trip_m", DEFAULT_ARRIVAL_MIN_TRIP_M).value
+            ),
+            snap_tol_rad=math.radians(
+                float(
+                    self.node.declare_parameter("arrival_yaw_snap_tol_deg", DEFAULT_ARRIVAL_SNAP_TOL_DEG).value
+                )
+            ),
+            axis_offset_rad=float(
+                self.node.declare_parameter(
+                    "arrival_yaw_axis_offset_rad", DEFAULT_ARRIVAL_AXIS_OFFSET_RAD
+                ).value
+            ),
+        )
+        self.node.get_logger().info(
+            f"[NavBridge] Arrival yaw mode='{self.arrival_yaw_mode}' "
+            f"(R={self.arrival_yaw_cfg.exit_radius_m:.2f}m, R_min={self.arrival_yaw_cfg.min_trip_dist_m:.2f}m, "
+            f"snap_tol={math.degrees(self.arrival_yaw_cfg.snap_tol_rad):.1f}deg, "
+            f"axis_offset={math.degrees(self.arrival_yaw_cfg.axis_offset_rad):+.1f}deg)"
         )
         self.enable_pi5_final_pose = bool(
             self.node.declare_parameter("enable_pi5_final_pose", True).value
@@ -494,6 +546,30 @@ class AdamNavBridgeRuntime:
                 continue
         return None
 
+    def _lookup_odom_xy(self) -> Optional[tuple[float, float]]:
+        from rclpy.time import Time
+
+        for target_frame in ("base_footprint", "base_link"):
+            try:
+                tf_msg = self.tf_buffer.lookup_transform("odom", target_frame, Time())
+                t = tf_msg.transform.translation
+                return float(t.x), float(t.y)
+            except Exception:
+                continue
+        return None
+
+    def _lookup_map_from_odom_yaw(self) -> Optional[float]:
+        from rclpy.time import Time
+
+        try:
+            tf_msg = self.tf_buffer.lookup_transform(self.core.frame_id, "odom", Time())
+            q = tf_msg.transform.rotation
+            siny_cosp = 2.0 * (float(q.w) * float(q.z) + float(q.x) * float(q.y))
+            cosy_cosp = 1.0 - 2.0 * (float(q.y) * float(q.y) + float(q.z) * float(q.z))
+            return math.atan2(siny_cosp, cosy_cosp)
+        except Exception:
+            return None
+
     def _publish_face_status(self, payload: dict[str, Any]) -> None:
         try:
             self.mqtt_client.publish(
@@ -723,7 +799,10 @@ class AdamNavBridgeRuntime:
                 self._publish_status(term)
             return
 
-        target_yaw = self._plan_arrival_yaw(goal)
+        # Nav2 on real ADAM has yaw_goal_tolerance=3.15; arrival yaw is computed post-SUCCEEDED
+        # from the actual odom trajectory (immune to mid-trip reroutes) before Pi 5 FinalPoseController.
+        target_yaw = float(goal.base_yaw)
+        traj_buf = TrajectoryBuffer()
         if goal.cancel_requested:
             term = self.core.complete_active_goal(
                 goal.goal_id,
@@ -799,6 +878,10 @@ class AdamNavBridgeRuntime:
         while not result_fut.done() and not self._stop_event.is_set():
             now_mono = time.monotonic()
 
+            odom_xy = self._lookup_odom_xy()
+            if odom_xy is not None:
+                traj_buf.record(odom_xy[0], odom_xy[1], now_mono)
+
             # Safety guard: cancel goal if MQTT broker stays disconnected beyond grace window
             if (
                 not self._mqtt_connected.is_set()
@@ -862,8 +945,69 @@ class AdamNavBridgeRuntime:
         t_arrived_s = round(max(0.0, time.monotonic() - t_nav_start), 1)
         final_err_cm: Optional[float] = None
         final_yaw_deg: Optional[float] = None
+        yaw_res: Optional[ArrivalYawResult] = None
+        effective_yaw_source: Optional[str] = None
 
-        # Real robot: lock exact trained [x, y, yaw] via Pi 5 FinalPoseController (+ AMCL refine pass < 7 cm)
+        # Compute smart follower-facing arrival yaw from actual odom trail right after Nav2 SUCCEEDED.
+        # Fail-closed: any unexpected error falls back to trained base_yaw so a SUCCEEDED trip never fails.
+        if nav2_status_str == "SUCCEEDED" and not goal.cancel_requested:
+            try:
+                end_odom = self._lookup_odom_xy()
+                if end_odom is not None:
+                    traj_buf.record(end_odom[0], end_odom[1], time.monotonic())
+                arrival_odom = end_odom or traj_buf.latest_xy()
+                map_from_odom_yaw = self._lookup_map_from_odom_yaw()
+                wp = self.core.waypoints.get(
+                    goal.destination_id,
+                    {"pose": [goal.target_x, goal.target_y, goal.base_yaw]},
+                )
+                yaw_res = compute_follower_facing_yaw(
+                    traj_buf.snapshot(),
+                    arrival_odom,
+                    map_from_odom_yaw,
+                    waypoint=wp,
+                    destination_id=goal.destination_id,
+                    orientation_policy=goal.orientation_policy,
+                    mode=goal.mode,
+                    cfg=self.arrival_yaw_cfg,
+                    traj_disrupted=(traj_buf.had_jump or traj_buf.had_gap),
+                )
+                if self.arrival_yaw_mode == "trained":
+                    target_yaw = float(goal.base_yaw)
+                    effective_yaw_source = "mode_trained"
+                else:
+                    target_yaw = float(yaw_res.yaw_map)
+                    effective_yaw_source = yaw_res.source
+
+                if not math.isfinite(target_yaw):
+                    target_yaw = float(goal.base_yaw)
+                    effective_yaw_source = "fallback_nonfinite"
+
+                bearing_str = (
+                    f"{math.degrees(yaw_res.follower_bearing_map):+.1f}deg"
+                    if yaw_res.follower_bearing_map is not None
+                    else "n/a"
+                )
+                exit_str = f"{yaw_res.exit_dist_m:.2f}m" if yaw_res.exit_dist_m is not None else "n/a"
+                self.node.get_logger().info(
+                    f"[ArrivalYaw] dest={goal.destination_id} mode={self.arrival_yaw_mode} "
+                    f"src={effective_yaw_source} target={math.degrees(target_yaw):+.1f}deg "
+                    f"trained={math.degrees(goal.base_yaw):+.1f}deg bearing={bearing_str} "
+                    f"snapped={yaw_res.snapped} exit_dist={exit_str} "
+                    f"pts={len(traj_buf)} jumps={traj_buf.jump_count} gaps={traj_buf.gap_count}"
+                )
+            except Exception as exc:
+                self.node.get_logger().error(
+                    f"[ArrivalYaw] compute failed for {goal.destination_id}, falling back to trained yaw: {exc}"
+                )
+                yaw_res = None
+                target_yaw = float(goal.base_yaw)
+                effective_yaw_source = "fallback_exception"
+
+        if not math.isfinite(target_yaw):
+            target_yaw = float(goal.base_yaw)
+
+        # Real robot: lock exact [x, y, target_yaw] via Pi 5 FinalPoseController (+ AMCL refine pass < 7 cm)
         if nav2_status_str == "SUCCEEDED" and self.enable_pi5_final_pose and not goal.cancel_requested:
             self._publish_moving(True, goal.goal_id)
             ok_final, final_err_cm, final_yaw_deg = self._run_pi5_final_pose(goal, target_yaw)
@@ -902,6 +1046,17 @@ class AdamNavBridgeRuntime:
             terminal_payload["err_cm"] = final_err_cm
             terminal_payload["yaw_deg"] = final_yaw_deg
             terminal_payload["source"] = "ai_adam"
+            terminal_payload["trained_yaw_deg"] = round(math.degrees(goal.base_yaw), 1)
+            if effective_yaw_source is not None:
+                terminal_payload["yaw_source"] = effective_yaw_source
+            if yaw_res is not None:
+                terminal_payload["yaw_snapped"] = bool(yaw_res.snapped)
+                if yaw_res.follower_bearing_map is not None:
+                    terminal_payload["follower_bearing_deg"] = round(
+                        math.degrees(yaw_res.follower_bearing_map), 1
+                    )
+                if yaw_res.exit_dist_m is not None:
+                    terminal_payload["traj_exit_dist_m"] = yaw_res.exit_dist_m
             self._publish_status(terminal_payload)
 
     def _goal_execution_worker(self) -> None:

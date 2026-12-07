@@ -7,6 +7,7 @@ from collections import deque
 from contextlib import asynccontextmanager
 from datetime import datetime
 import json
+import math
 import os
 from pathlib import Path
 import threading
@@ -288,7 +289,17 @@ def create_app(
                     })
                     detail = str(data.get("reason") or "")
                     if err_cm is not None and yaw_deg is not None:
-                        detail = f"dist={err_cm:.1f}cm, yaw={yaw_deg:+.1f}°"
+                        detail = f"dist={err_cm:.1f}cm, err_yaw={yaw_deg:+.1f}°"
+                        raw_target_yaw = data.get("target_yaw")
+                        if (
+                            isinstance(raw_target_yaw, (int, float))
+                            and not isinstance(raw_target_yaw, bool)
+                            and math.isfinite(float(raw_target_yaw))
+                        ):
+                            detail += f", target={math.degrees(float(raw_target_yaw)):+.1f}°"
+                        yaw_src = str(data.get("yaw_source") or "").strip()
+                        if yaw_src:
+                            detail += f" [{yaw_src}]"
                     if hybrid_goto is not None:
                         hybrid_goto.record_external_trip(label, mapped, elapsed_s, err_cm, yaw_deg, detail=detail)
 

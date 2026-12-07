@@ -647,7 +647,10 @@ function renderGoals() {
     let desc = String(t.name || n);
     if (desc.startsWith(n + ' (')) desc = desc.slice(n.length + 2).replace(/\)$/, '');
     else if (desc === n) desc = n === 'home' ? 'Điểm xuất phát (Home)' : '';
-    const sub = desc ? `${desc} · (${p[0].toFixed(2)}, ${p[1].toFixed(2)}, ${deg(p[2]).toFixed(0)}°)` : `(${p[0].toFixed(2)}, ${p[1].toFixed(2)}, ${deg(p[2]).toFixed(0)}°)`;
+    const coord = n === 'home'
+      ? `(${p[0].toFixed(2)}, ${p[1].toFixed(2)}, ${deg(p[2]).toFixed(0)}°)`
+      : `(${p[0].toFixed(2)}, ${p[1].toFixed(2)})`;
+    const sub = desc ? `${desc} · ${coord}` : coord;
     return `<div class="goal ${on ? 'active' : ''}"><div><div class="nm">${esc(n)}</div><div class="lb">${esc(sub)}</div></div><span class="ds" data-dist="${esc(n)}">—</span><button class="btn sm ${on ? '' : 'primary'} needs-op" data-go="${esc(n)}" ${S.role !== 'OPERATOR' || on ? 'disabled' : ''}>${on ? 'ĐANG CHẠY' : active ? 'ĐỔI ĐÍCH' : 'GO'}</button></div>`;
   }).join('');
   $$('[data-go]').forEach(b => b.addEventListener('click', async () => {

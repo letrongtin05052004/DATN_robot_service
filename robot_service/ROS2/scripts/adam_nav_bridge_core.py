@@ -8,7 +8,7 @@ and degraded arrival classification can be unit-tested deterministically.
 
 from __future__ import annotations
 
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from dataclasses import dataclass, field
 import json
 import math
@@ -132,6 +132,287 @@ def compute_user_facing_yaw(
         return wrap_pi(base_yaw)
 
     return wrap_pi(snapped_approach + math.pi)
+
+
+DEFAULT_ARRIVAL_EXIT_RADIUS_M = 1.3
+DEFAULT_ARRIVAL_MIN_TRIP_M = 0.6
+DEFAULT_ARRIVAL_SNAP_TOL_DEG = 25.0
+DEFAULT_ARRIVAL_AXIS_OFFSET_RAD = 0.0
+VALID_ARRIVAL_YAW_MODES = frozenset({"trajectory", "trained"})
+
+
+@dataclass(frozen=True)
+class ArrivalYawConfig:
+    """Tuning parameters for trajectory-based user-facing arrival yaw."""
+
+    exit_radius_m: float = DEFAULT_ARRIVAL_EXIT_RADIUS_M
+    min_trip_dist_m: float = DEFAULT_ARRIVAL_MIN_TRIP_M
+    snap_tol_rad: float = math.radians(DEFAULT_ARRIVAL_SNAP_TOL_DEG)
+    axis_offset_rad: float = DEFAULT_ARRIVAL_AXIS_OFFSET_RAD
+
+
+@dataclass(frozen=True)
+class ArrivalYawResult:
+    """Result of arrival yaw calculation plus diagnostics for telemetry/logging."""
+
+    yaw_map: float
+    source: str  # trajectory_snapped | trajectory_raw | fallback_short_trip | fallback_traj_invalid | policy_fixed
+    follower_bearing_map: Optional[float] = None
+    snapped: bool = False
+    exit_dist_m: Optional[float] = None
+    trained_yaw: float = 0.0
+
+
+class TrajectoryBuffer:
+    """Per-goal odom-frame trajectory ring buffer with step decimation and jump/gap reset."""
+
+    def __init__(
+        self,
+        *,
+        min_step_m: float = 0.03,
+        max_points: int = 400,
+        max_jump_m: float = 0.30,
+        max_gap_s: float = 1.0,
+    ) -> None:
+        self.min_step_m = max(0.0, float(min_step_m))
+        self.max_points = max(2, int(max_points))
+        self.max_jump_m = max(0.05, float(max_jump_m))
+        self.max_gap_s = max(0.1, float(max_gap_s))
+        self._points: deque[tuple[float, float]] = deque(maxlen=self.max_points)
+        self._last_raw_xy: Optional[tuple[float, float]] = None
+        self._last_sample_mono: Optional[float] = None
+        self.had_jump: bool = False
+        self.had_gap: bool = False
+        self.jump_count: int = 0
+        self.gap_count: int = 0
+
+    def reset(self) -> None:
+        self._points.clear()
+        self._last_raw_xy = None
+        self._last_sample_mono = None
+        self.had_jump = False
+        self.had_gap = False
+        self.jump_count = 0
+        self.gap_count = 0
+
+    def record(self, x: float, y: float, now_mono: float) -> str:
+        """Record an odom (x, y) sample. Returns status tag."""
+        try:
+            fx = float(x)
+            fy = float(y)
+            ft = float(now_mono)
+        except (TypeError, ValueError):
+            return "invalid"
+        if not (math.isfinite(fx) and math.isfinite(fy) and math.isfinite(ft)):
+            return "invalid"
+
+        if self._last_sample_mono is not None and (ft - self._last_sample_mono) > self.max_gap_s:
+            self._points.clear()
+            self._points.append((fx, fy))
+            self._last_raw_xy = (fx, fy)
+            self._last_sample_mono = ft
+            self.had_gap = True
+            self.gap_count += 1
+            return "gap_reset"
+
+        if self._last_raw_xy is not None:
+            raw_step = math.hypot(fx - self._last_raw_xy[0], fy - self._last_raw_xy[1])
+            if raw_step > self.max_jump_m:
+                self._points.clear()
+                self._points.append((fx, fy))
+                self._last_raw_xy = (fx, fy)
+                self._last_sample_mono = ft
+                self.had_jump = True
+                self.jump_count += 1
+                return "jump_reset"
+
+        self._last_raw_xy = (fx, fy)
+        self._last_sample_mono = ft
+
+        if not self._points:
+            self._points.append((fx, fy))
+            return "appended"
+
+        last_px, last_py = self._points[-1]
+        if math.hypot(fx - last_px, fy - last_py) >= self.min_step_m:
+            self._points.append((fx, fy))
+            return "appended"
+        return "skipped_small_step"
+
+    def snapshot(self) -> list[tuple[float, float]]:
+        return list(self._points)
+
+    def latest_xy(self) -> Optional[tuple[float, float]]:
+        if self._last_raw_xy is not None:
+            return self._last_raw_xy
+        if self._points:
+            return self._points[-1]
+        return None
+
+    def __len__(self) -> int:
+        return len(self._points)
+
+
+def snap_yaw_to_axis(
+    raw_yaw: float,
+    *,
+    snap_tol_rad: float = math.radians(DEFAULT_ARRIVAL_SNAP_TOL_DEG),
+    axis_offset_rad: float = DEFAULT_ARRIVAL_AXIS_OFFSET_RAD,
+) -> tuple[float, bool]:
+    """Soft-snap yaw to nearest orthogonal map axis {0, ±pi/2, pi} + offset if within tolerance."""
+    yaw = wrap_pi(float(raw_yaw))
+    tol = max(0.0, float(snap_tol_rad))
+    best_axis = yaw
+    best_err = float("inf")
+    for k in range(4):
+        axis = wrap_pi(float(axis_offset_rad) + k * (0.5 * math.pi))
+        err = abs(wrap_pi(yaw - axis))
+        if err < best_err:
+            best_err = err
+            best_axis = axis
+    if best_err <= tol:
+        return best_axis, True
+    return yaw, False
+
+
+def compute_follower_facing_yaw(
+    traj_odom: Sequence[tuple[float, float]],
+    arrival_xy_odom: Optional[tuple[float, float]],
+    map_from_odom_yaw: Optional[float],
+    *,
+    waypoint: dict[str, Any],
+    destination_id: str,
+    orientation_policy: str = "face_user_180",
+    mode: str = "guide",
+    cfg: Optional[ArrivalYawConfig] = None,
+    traj_disrupted: bool = False,
+) -> ArrivalYawResult:
+    """Compute arrival yaw facing the follower walking behind ADAM along the actual odom trail.
+
+    Uses the most recent trajectory point crossing Euclidean radius `exit_radius_m` from
+    `arrival_xy_odom` (immune to final-approach wiggle, recovery BackUp/Spin, and mid-trip
+    reroutes), transforms to map frame via `map_from_odom_yaw`, and soft-snaps to orthogonal
+    corridor axes when within `snap_tol_rad`.
+    """
+    pose = waypoint.get("pose") or [0.0, 0.0, 0.0]
+    raw_base_yaw = float(pose[2])
+    base_yaw = raw_base_yaw if destination_id == "home" else wrap_pi(raw_base_yaw)
+    conf = cfg or ArrivalYawConfig()
+
+    # 1. Fixed policy guards (home, homing, waypoint_default, or per-waypoint YAML override)
+    wp_override = str(waypoint.get("arrival_yaw") or "").strip().lower()
+    if (
+        destination_id == "home"
+        or str(mode or "").strip().lower() != "guide"
+        or str(orientation_policy or "").strip().lower() != "face_user_180"
+        or wp_override == "fixed"
+    ):
+        return ArrivalYawResult(
+            yaw_map=base_yaw,
+            source="policy_fixed",
+            trained_yaw=base_yaw,
+        )
+
+    # 2. Validate trajectory & TF inputs
+    if (
+        arrival_xy_odom is None
+        or map_from_odom_yaw is None
+        or not math.isfinite(float(map_from_odom_yaw))
+        or len(traj_odom) < 2
+    ):
+        return ArrivalYawResult(
+            yaw_map=base_yaw,
+            source="fallback_traj_invalid",
+            trained_yaw=base_yaw,
+        )
+    ax, ay = float(arrival_xy_odom[0]), float(arrival_xy_odom[1])
+    if not (math.isfinite(ax) and math.isfinite(ay)):
+        return ArrivalYawResult(
+            yaw_map=base_yaw,
+            source="fallback_traj_invalid",
+            trained_yaw=base_yaw,
+        )
+
+    # 3. Scan backwards for the most recent point with Euclidean distance >= exit_radius_m
+    exit_pt: Optional[tuple[float, float]] = None
+    exit_dist: float = 0.0
+    farthest_pt: Optional[tuple[float, float]] = None
+    farthest_dist: float = 0.0
+
+    for idx in range(len(traj_odom) - 1, -1, -1):
+        px, py = float(traj_odom[idx][0]), float(traj_odom[idx][1])
+        if not (math.isfinite(px) and math.isfinite(py)):
+            continue
+        d = math.hypot(px - ax, py - ay)
+        if d > farthest_dist:
+            farthest_dist = d
+            farthest_pt = (px, py)
+        if d >= conf.exit_radius_m:
+            exit_pt = (px, py)
+            exit_dist = d
+            break
+
+    if exit_pt is None:
+        if farthest_pt is not None and farthest_dist >= conf.min_trip_dist_m:
+            exit_pt = farthest_pt
+            exit_dist = farthest_dist
+        else:
+            fallback_src = "fallback_traj_invalid" if traj_disrupted else "fallback_short_trip"
+            return ArrivalYawResult(
+                yaw_map=base_yaw,
+                source=fallback_src,
+                exit_dist_m=round(farthest_dist, 3),
+                trained_yaw=base_yaw,
+            )
+
+    # 4. Compute follower bearing in odom and transform to map frame
+    dx = exit_pt[0] - ax
+    dy = exit_pt[1] - ay
+    if math.hypot(dx, dy) < 1e-4:
+        return ArrivalYawResult(
+            yaw_map=base_yaw,
+            source="fallback_traj_invalid",
+            exit_dist_m=round(exit_dist, 3),
+            trained_yaw=base_yaw,
+        )
+
+    bearing_odom = math.atan2(dy, dx)
+    bearing_map = wrap_pi(bearing_odom + float(map_from_odom_yaw))
+
+    # 5a. Prioritize exact trained corridor axis {base_yaw, base_yaw + pi} so normal taught
+    #     routes preserve identical yaw (zero regression) and reverse routes align with the
+    #     exact physical corridor wall angle at that waypoint.
+    best_trained_cand: Optional[float] = None
+    best_trained_err = float("inf")
+    for cand in (base_yaw, wrap_pi(base_yaw + math.pi)):
+        err = abs(wrap_pi(bearing_map - cand))
+        if err < best_trained_err:
+            best_trained_err = err
+            best_trained_cand = cand
+    if best_trained_cand is not None and best_trained_err <= conf.snap_tol_rad:
+        return ArrivalYawResult(
+            yaw_map=wrap_pi(best_trained_cand),
+            source="trajectory_trained_axis",
+            follower_bearing_map=bearing_map,
+            snapped=True,
+            exit_dist_m=round(exit_dist, 3),
+            trained_yaw=base_yaw,
+        )
+
+    # 5b. Fallback to orthogonal map axes (e.g. T-junction / perpendicular doorway like X03.10)
+    final_yaw, snapped = snap_yaw_to_axis(
+        bearing_map,
+        snap_tol_rad=conf.snap_tol_rad,
+        axis_offset_rad=conf.axis_offset_rad,
+    )
+    return ArrivalYawResult(
+        yaw_map=final_yaw,
+        source=("trajectory_snapped" if snapped else "trajectory_raw"),
+        follower_bearing_map=bearing_map,
+        snapped=snapped,
+        exit_dist_m=round(exit_dist, 3),
+        trained_yaw=base_yaw,
+    )
 
 
 def classify_terminal_result(
