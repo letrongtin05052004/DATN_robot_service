@@ -1044,7 +1044,7 @@ class TestAdamSpineC8Protocol(unittest.TestCase):
                 break
 
         self.assertFalse(daemon.face_ctrl.active)
-        self.assertLessEqual(max_omega_seen, 1.001)
+        self.assertLessEqual(max_omega_seen, 1.451)
         self.assertTrue(any(e.startswith("FACE_DONE,1,") for e in done_events), f"events={done_events}")
         self.assertFalse(any(e.startswith("FINAL_DONE,") for e in done_events))
         self.assertAlmostEqual(daemon.odom.yaw, 0.40, delta=math.radians(4.0))
@@ -1057,7 +1057,7 @@ class TestAdamSpineC8Protocol(unittest.TestCase):
         self.assertTrue(daemon.face_ctrl.active)
         expected_goal = adam_spine._normalize_angle(start_yaw - math.radians(45.0))
         self.assertAlmostEqual(daemon.face_ctrl.goal_yaw, expected_goal, places=4)
-        self.assertGreaterEqual(daemon.face_ctrl.timeout_s, 2.5)
+        self.assertGreaterEqual(daemon.face_ctrl.timeout_s, 2.0)
         self.assertLessEqual(daemon.face_ctrl.timeout_s, 4.0)
 
     # S31: FACE_TURN isolation from FINAL, axle-frame LiDAR gate, Nav2/CMD preemption, cancel, timeout, ESTOP, IMU

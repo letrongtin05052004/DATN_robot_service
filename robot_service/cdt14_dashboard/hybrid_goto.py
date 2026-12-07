@@ -226,6 +226,34 @@ class HybridGotoCoordinator:
         with self._lock:
             return self._run_id == run_id and not cancel_ev.is_set()
 
+    @property
+    def has_active_goal(self) -> bool:
+        with self._lock:
+            return self._active_goal is not None
+
+    def record_external_trip(
+        self,
+        goal: str,
+        result: str,
+        elapsed_s: float,
+        err_cm: float | None,
+        yaw_deg: float | None,
+        *,
+        detail: str = "",
+    ) -> None:
+        """Record a navigation trip triggered externally (e.g. AI ADAM via adam_nav_bridge)."""
+        self._record_history(goal, result, elapsed_s, err_cm, yaw_deg)
+        lv = "INFO" if result == "SUCCEEDED" else "WARN"
+        self._log(lv, f"AI-Nav {result} @ {goal} ({elapsed_s:.1f}s) {detail}".strip())
+        self._emit_result({
+            "state": result,
+            "goal": goal,
+            "elapsed_s": round(elapsed_s, 1),
+            "err_cm": round(err_cm, 1) if err_cm is not None else None,
+            "yaw_deg": round(yaw_deg, 1) if yaw_deg is not None else None,
+            "detail": detail,
+        })
+
     def _record_history(
         self,
         goal: str,

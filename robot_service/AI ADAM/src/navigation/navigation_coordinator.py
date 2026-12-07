@@ -459,12 +459,36 @@ class NavigationCoordinator:
         self._set_mode(NavMode.GUIDING_MOVING)
         return True
 
+    def is_manual_control_mode(self) -> bool:
+        """Return True when the robot Dashboard is currently in MANUAL (teleop) mode."""
+        getter = getattr(self.mqtt_client, "get_control_mode", None)
+        if not callable(getter):
+            return False
+        try:
+            return str(getter() or "").strip().upper() == "MANUAL"
+        except Exception:
+            return False
+
+    def _refuse_navigation_in_manual_mode(self, q_text: str = "") -> None:
+        msg = (
+            "Dạ em xin lỗi anh/chị ạ, hiện tại em tạm thời chưa thể dẫn đường giúp "
+            "anh/chị được, anh/chị vui lòng thử lại sau nhé ạ. Trong lúc này, em vẫn "
+            "rất sẵn lòng hỗ trợ giải đáp các câu hỏi khác về Khoa Công nghệ Cơ khí cho anh/chị ạ!"
+        )
+        self._set_mode(NavMode.ENGAGED)
+        self._speak(msg)
+        if q_text:
+            self.session_manager.add_message("user", q_text)
+        self.session_manager.add_message("assistant", msg)
+
     def _dispatch_homing_goal(
         self,
         *,
         announce: bool = True,
         busy_retries: int = 0,
     ) -> bool:
+        if self.is_manual_control_mode():
+            return False
         home_room = self.registry.get_by_key("home")
         if home_room is None:
             return False
@@ -861,6 +885,9 @@ class NavigationCoordinator:
             self._clear_pending_confirmation()
             if from_queue:
                 self.mission_queue.pop_next_nav()
+            if self.is_manual_control_mode():
+                self._refuse_navigation_in_manual_mode(q_text)
+                return True
             if room.key == "home":
                 self._end_session("user_requested_go_home")
                 self.on_session_ended(reason="user_requested_go_home")
@@ -984,11 +1011,17 @@ class NavigationCoordinator:
 
         # 5. Stationary / ENGAGED T1 Navigation Dispatch
         if route.kind == IntentKind.CONTROL_GO_HOME:
+            if self.is_manual_control_mode():
+                self._refuse_navigation_in_manual_mode(q_text)
+                return True
             self._end_session("user_requested_go_home")
             self.on_session_ended(reason="user_requested_go_home")
             return True
 
         if route.kind in {IntentKind.NAVIGATE, IntentKind.REPLACE_NAV} and route.room is not None:
+            if self.is_manual_control_mode():
+                self._refuse_navigation_in_manual_mode(q_text)
+                return True
             if route.room.key == "home":
                 self._end_session("user_requested_go_home")
                 self.on_session_ended(reason="user_requested_go_home")
@@ -997,6 +1030,9 @@ class NavigationCoordinator:
             return True
 
         if route.kind in {IntentKind.CONFIRM_NAVIGATION, IntentKind.AMBIGUOUS_DIRECTION} and route.room is not None:
+            if self.is_manual_control_mode():
+                self._refuse_navigation_in_manual_mode(q_text)
+                return True
             self._set_pending_confirmation(route.room, from_queue=False, now_mono=now_mono)
             self._set_mode(NavMode.ENGAGED)
             self._speak(route.clarification_prompt)

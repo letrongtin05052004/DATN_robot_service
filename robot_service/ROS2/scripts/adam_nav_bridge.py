@@ -471,6 +471,12 @@ class AdamNavBridgeRuntime:
         return pose
 
     def _lookup_robot_xy(self) -> Optional[tuple[float, float]]:
+        pose = self._lookup_robot_pose()
+        if pose is None:
+            return None
+        return pose[0], pose[1]
+
+    def _lookup_robot_pose(self) -> Optional[tuple[float, float, float]]:
         from rclpy.time import Time
 
         for target_frame in ("base_footprint", "base_link"):
@@ -479,7 +485,11 @@ class AdamNavBridgeRuntime:
                     self.core.frame_id, target_frame, Time()
                 )
                 t = tf_msg.transform.translation
-                return float(t.x), float(t.y)
+                q = tf_msg.transform.rotation
+                siny_cosp = 2.0 * (float(q.w) * float(q.z) + float(q.x) * float(q.y))
+                cosy_cosp = 1.0 - 2.0 * (float(q.y) * float(q.y) + float(q.z) * float(q.z))
+                yaw = math.atan2(siny_cosp, cosy_cosp)
+                return float(t.x), float(t.y), yaw
             except Exception:
                 continue
         return None
@@ -581,38 +591,85 @@ class AdamNavBridgeRuntime:
         except Exception:
             pass
 
-    def _run_pi5_final_pose(self, goal: ActiveGoalRecord, target_yaw: float, timeout_s: float = 22.0) -> bool:
-        """Hand off to Pi 5 50 Hz FinalPoseController so arrival locks exact trained [x, y, yaw]."""
-        # Brief standstill settle (matching HybridGotoCoordinator)
-        t_settle = time.monotonic()
-        while (time.monotonic() - t_settle) < 0.35 and not self._stop_event.is_set() and not goal.cancel_requested:
-            time.sleep(0.05)
+    def _run_pi5_final_pose(
+        self, goal: ActiveGoalRecord, target_yaw: float, timeout_s: float = 22.0
+    ) -> tuple[bool, Optional[float], Optional[float]]:
+        """Hand off to Pi 5 50 Hz FinalPoseController (1:1 Hybrid-B2 with AMCL refine pass for <7 cm)."""
+        # Step 1: Standstill settle (>= 0.60 s at |vx|<0.02, |wz|<0.04, max 3.0 s)
+        # Allows AMCL to converge on stationary scans BEFORE locking map->odom for Pi 5 FinalPoseController.
+        t_still: Optional[float] = None
+        t_wait0 = time.monotonic()
+        while (time.monotonic() - t_wait0) < 3.0 and not self._stop_event.is_set() and not goal.cancel_requested:
+            with self._odom_lock:
+                vx = abs(float(self._linear_vel))
+                wz = abs(float(self._angular_vel))
+            if vx < 0.02 and wz < 0.04:
+                if t_still is None:
+                    t_still = time.monotonic()
+                elif (time.monotonic() - t_still) >= 0.60:
+                    break
+            else:
+                t_still = None
+            time.sleep(0.03)
         if self._stop_event.is_set() or goal.cancel_requested:
-            return False
+            return False, None, None
 
-        with self._final_lock:
-            self._final_ev.clear()
-            self._last_final_status = None
-            self._expected_final_seq = None
-            self._final_in_flight = True
-        try:
-            self._pub_final_goal.publish(self._make_pose_stamped(goal.target_x, goal.target_y, target_yaw))
-            deadline = time.monotonic() + timeout_s
-            while not self._final_ev.is_set() and time.monotonic() < deadline and not self._stop_event.is_set():
-                if goal.cancel_requested:
-                    self._cancel_pi5_final_pose()
-                    return False
-                time.sleep(0.05)
-            if not self._final_ev.is_set():
-                self._cancel_pi5_final_pose()
-                return False
+        # Step 2: Up to 3 Pi 5 FinalPoseController passes (FINAL_PI5 + up to 2 AMCL REFINE_PI5 passes if > 6.5 cm)
+        last_err_cm: Optional[float] = None
+        last_yaw_deg: Optional[float] = None
+        for attempt in range(3):
+            if self._stop_event.is_set() or goal.cancel_requested:
+                return False, last_err_cm, last_yaw_deg
             with self._final_lock:
-                st = self._last_final_status or {}
-            return st.get("status") == "DONE"
-        finally:
-            with self._final_lock:
-                self._final_in_flight = False
+                self._final_ev.clear()
+                self._last_final_status = None
                 self._expected_final_seq = None
+                self._final_in_flight = True
+            try:
+                self._pub_final_goal.publish(self._make_pose_stamped(goal.target_x, goal.target_y, target_yaw))
+                deadline = time.monotonic() + timeout_s
+                while not self._final_ev.is_set() and time.monotonic() < deadline and not self._stop_event.is_set():
+                    if goal.cancel_requested:
+                        self._cancel_pi5_final_pose()
+                        return False, last_err_cm, last_yaw_deg
+                    time.sleep(0.05)
+                if not self._final_ev.is_set():
+                    self._cancel_pi5_final_pose()
+                    return False, last_err_cm, last_yaw_deg
+                with self._final_lock:
+                    st = self._last_final_status or {}
+                if st.get("status") != "DONE":
+                    return False, last_err_cm, last_yaw_deg
+            finally:
+                with self._final_lock:
+                    self._final_in_flight = False
+                    self._expected_final_seq = None
+
+            # AMCL post-settle 0.50 s and residual check (only refine if outside <7 cm / 3.5 deg target)
+            t_post = time.monotonic()
+            while (time.monotonic() - t_post) < 0.50 and not self._stop_event.is_set() and not goal.cancel_requested:
+                time.sleep(0.04)
+            if self._stop_event.is_set() or goal.cancel_requested:
+                return False, last_err_cm, last_yaw_deg
+
+            pose = self._lookup_robot_pose()
+            if pose is None:
+                return True, None, None
+            mx, my, myaw = pose
+            dist_m = math.hypot(mx - goal.target_x, my - goal.target_y)
+            dyaw_deg = math.degrees(math.atan2(math.sin(myaw - target_yaw), math.cos(myaw - target_yaw)))
+            last_err_cm = round(dist_m * 100.0, 1)
+            last_yaw_deg = round(dyaw_deg, 1)
+            if attempt < 2 and (0.065 < dist_m < 0.35 or abs(dyaw_deg) > 3.5):
+                self.node.get_logger().info(
+                    f"[NavBridge] Post-settle residual dist={last_err_cm:.1f}cm, yaw={last_yaw_deg:+.1f}deg -> running REFINE_PI5 pass {attempt + 1}/2"
+                )
+                continue
+            self.node.get_logger().info(
+                f"[NavBridge] Pi 5 FinalPose DONE @ {goal.destination_id} (dist={last_err_cm:.1f}cm, yaw={last_yaw_deg:+.1f}deg)"
+            )
+            return True, last_err_cm, last_yaw_deg
+        return True, last_err_cm, last_yaw_deg
 
     def _plan_arrival_yaw(self, goal: ActiveGoalRecord) -> float:
         wp = self.core.waypoints[goal.destination_id]
@@ -720,6 +777,7 @@ class AdamNavBridgeRuntime:
             return
 
         result_fut = goal_handle.get_result_async()
+        t_nav_start = time.monotonic()
         self._publish_moving(True, goal.goal_id)
         self._publish_status(
             self.core.build_status_payload(
@@ -801,11 +859,14 @@ class AdamNavBridgeRuntime:
             self.GoalStatus.STATUS_ABORTED: "ABORTED",
         }
         nav2_status_str = status_map.get(status_code, "FAILED")
+        t_arrived_s = round(max(0.0, time.monotonic() - t_nav_start), 1)
+        final_err_cm: Optional[float] = None
+        final_yaw_deg: Optional[float] = None
 
-        # Real robot: lock exact trained [x, y, yaw] via Pi 5 FinalPoseController before reporting SUCCEEDED
+        # Real robot: lock exact trained [x, y, yaw] via Pi 5 FinalPoseController (+ AMCL refine pass < 7 cm)
         if nav2_status_str == "SUCCEEDED" and self.enable_pi5_final_pose and not goal.cancel_requested:
             self._publish_moving(True, goal.goal_id)
-            ok_final = self._run_pi5_final_pose(goal, target_yaw)
+            ok_final, final_err_cm, final_yaw_deg = self._run_pi5_final_pose(goal, target_yaw)
             self._publish_moving(False, goal.goal_id)
             if goal.cancel_requested:
                 nav2_status_str = "CANCELED"
@@ -815,9 +876,15 @@ class AdamNavBridgeRuntime:
                 )
 
         dist_to_goal: Optional[float] = None
-        xy = self._lookup_robot_xy()
-        if xy is not None:
-            dist_to_goal = math.hypot(xy[0] - goal.target_x, xy[1] - goal.target_y)
+        pose = self._lookup_robot_pose()
+        xy = (pose[0], pose[1]) if pose is not None else None
+        if pose is not None:
+            dist_to_goal = math.hypot(pose[0] - goal.target_x, pose[1] - goal.target_y)
+            if final_err_cm is None:
+                final_err_cm = round(dist_to_goal * 100.0, 1)
+            if final_yaw_deg is None:
+                dyaw = math.atan2(math.sin(pose[2] - target_yaw), math.cos(pose[2] - target_yaw))
+                final_yaw_deg = round(math.degrees(dyaw), 1)
         else:
             with fb_lock:
                 if latest_feedback["dist"] is not None:
@@ -831,6 +898,10 @@ class AdamNavBridgeRuntime:
             robot_xy=xy,
         )
         if terminal_payload is not None:
+            terminal_payload["elapsed_s"] = t_arrived_s
+            terminal_payload["err_cm"] = final_err_cm
+            terminal_payload["yaw_deg"] = final_yaw_deg
+            terminal_payload["source"] = "ai_adam"
             self._publish_status(terminal_payload)
 
     def _goal_execution_worker(self) -> None:

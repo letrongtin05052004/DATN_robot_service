@@ -37,6 +37,7 @@ class MqttNavClient:
         face_turn_cancel_topic: str = "robot/navigation/face_turn_cancel",
         face_turn_status_topic: str = "robot/navigation/face_turn_status",
         motor_busy_topic: str = "robot/audio/motor_busy",
+        control_mode_topic: str = "robot/system/control_mode",
         publish_override: Optional[Callable[[str, dict[str, Any]], bool]] = None,
     ) -> None:
         self.broker_host = str(broker_host)
@@ -50,15 +51,27 @@ class MqttNavClient:
         self.face_turn_cancel_topic = face_turn_cancel_topic
         self.face_turn_status_topic = face_turn_status_topic
         self.motor_busy_topic = motor_busy_topic
+        self.control_mode_topic = control_mode_topic
         self._publish_override = publish_override
 
         self._status_queue: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=256)
         self._pin_status_queue: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=128)
         self._face_status_queue: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=128)
+        self._control_mode: str = "AUTO"
         self._client: Optional[mqtt.Client] = None
         self._connected = threading.Event()
         self._started = False
         self._lock = threading.Lock()
+
+    def get_control_mode(self) -> str:
+        with self._lock:
+            return self._control_mode
+
+    def inject_control_mode(self, mode: str) -> None:
+        norm = str(mode or "").strip().upper()
+        if norm in ("MANUAL", "AUTO"):
+            with self._lock:
+                self._control_mode = norm
 
     def start(self) -> None:
         if self._publish_override is not None:
@@ -82,11 +95,20 @@ class MqttNavClient:
                 client_obj.subscribe(self.status_topic, qos=1)
                 client_obj.subscribe(self.pin_status_topic, qos=1)
                 client_obj.subscribe(self.face_turn_status_topic, qos=1)
+                client_obj.subscribe(self.control_mode_topic, qos=1)
 
             def _on_disconnect(client_obj, userdata, *args):
                 self._connected.clear()
 
             def _on_message(client_obj, userdata, msg):
+                if msg.topic == self.control_mode_topic:
+                    try:
+                        data = json.loads(msg.payload.decode("utf-8", errors="strict"))
+                    except Exception:
+                        return
+                    if isinstance(data, dict) and data.get("mode"):
+                        self.inject_control_mode(str(data["mode"]))
+                    return
                 if getattr(msg, "retain", False) is True:
                     return
                 try:

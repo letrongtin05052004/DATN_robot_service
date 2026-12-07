@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 from contextlib import asynccontextmanager
 from datetime import datetime
 import json
 import os
 from pathlib import Path
 import threading
+import time
 from typing import Any, Literal
 import uuid
 from zoneinfo import ZoneInfo
@@ -227,8 +229,76 @@ def create_app(
             if hasattr(ros_bridge, "set_final_status_callback"):
                 ros_bridge.set_final_status_callback(hybrid_goto.on_final_status)
         if ros_bridge_override is None:
+            _seen_ai_nav_goals: deque[str] = deque(maxlen=100)
+            _ai_nav_start_ts: dict[str, float] = {}
+
+            def _on_ai_nav_status(data: dict[str, Any]) -> None:
+                st_raw = str(data.get("state") or "").strip().upper()
+                if not st_raw:
+                    return
+                goal_id = str(data.get("goal_id") or "")
+                dest = str(data.get("destination_id") or "custom").strip() or "custom"
+                label = f"[AI] {dest}"
+                if hybrid_goto is not None and hybrid_goto.has_active_goal:
+                    return
+                if st_raw in ("ACCEPTED", "RUNNING"):
+                    if goal_id and goal_id not in _ai_nav_start_ts:
+                        _ai_nav_start_ts[goal_id] = time.monotonic()
+                        if len(_ai_nav_start_ts) > 50:
+                            _ai_nav_start_ts.pop(next(iter(_ai_nav_start_ts)), None)
+                    nav_upd: dict[str, Any] = {
+                        "state": "PLANNING" if st_raw == "ACCEPTED" else "NAVIGATING",
+                        "goal": label,
+                    }
+                    dist_rem = data.get("distance_remaining_m")
+                    if isinstance(dist_rem, (int, float)):
+                        nav_upd["remaining_m"] = round(max(0.0, float(dist_rem)), 3)
+                    if goal_id and goal_id in _ai_nav_start_ts:
+                        nav_upd["elapsed_s"] = round(max(0.0, time.monotonic() - _ai_nav_start_ts[goal_id]), 1)
+                    state.update_section("nav", nav_upd)
+                    return
+                if st_raw in ("ARRIVED", "SUCCEEDED", "FAILED", "ABORTED", "CANCELED", "REJECTED"):
+                    if goal_id and goal_id in _seen_ai_nav_goals:
+                        return
+                    if goal_id:
+                        _seen_ai_nav_goals.append(goal_id)
+                    mapped = "SUCCEEDED" if st_raw in ("ARRIVED", "SUCCEEDED") else ("CANCELED" if st_raw == "CANCELED" else "ABORTED")
+                    t0 = _ai_nav_start_ts.pop(goal_id, None) if goal_id else None
+                    raw_elapsed = data.get("elapsed_s")
+                    if isinstance(raw_elapsed, (int, float)):
+                        elapsed_s = max(0.0, float(raw_elapsed))
+                    elif t0 is not None:
+                        elapsed_s = max(0.0, time.monotonic() - t0)
+                    else:
+                        elapsed_s = 0.0
+                    raw_err = data.get("err_cm")
+                    if isinstance(raw_err, (int, float)):
+                        err_cm: float | None = float(raw_err)
+                    elif isinstance(data.get("distance_remaining_m"), (int, float)):
+                        err_cm = float(data["distance_remaining_m"]) * 100.0
+                    else:
+                        err_cm = None
+                    raw_yaw = data.get("yaw_deg")
+                    yaw_deg: float | None = float(raw_yaw) if isinstance(raw_yaw, (int, float)) else None
+                    state.update_section("nav", {
+                        "state": mapped,
+                        "goal": label,
+                        "elapsed_s": round(elapsed_s, 1),
+                        "path": [],
+                    })
+                    detail = str(data.get("reason") or "")
+                    if err_cm is not None and yaw_deg is not None:
+                        detail = f"dist={err_cm:.1f}cm, yaw={yaw_deg:+.1f}°"
+                    if hybrid_goto is not None:
+                        hybrid_goto.record_external_trip(label, mapped, elapsed_s, err_cm, yaw_deg, detail=detail)
+
             mqtt_ro = MqttTelemetryClient(
-                cfg.mqtt_host, cfg.mqtt_port, state, on_log=push_log, read_only=is_read_only
+                cfg.mqtt_host,
+                cfg.mqtt_port,
+                state,
+                on_log=push_log,
+                read_only=is_read_only,
+                on_external_nav_status=_on_ai_nav_status,
             )
             ai_poller = AiStatusPoller(cfg.ai_backend_url, state, internal_token=cfg.internal_token)
             cam_proxy = PiCameraProxy(cfg.pi_camera_url, internal_token=cfg.internal_token)
@@ -400,6 +470,13 @@ def create_app(
                             await hub.broadcast_event("nav_result", {"state": "CANCELED", "reason": "operator_loss"})
                     else:
                         no_holder_auto_since = None
+                if mqtt_ro is not None:
+                    try:
+                        cur_mode = str(safety.mode or "MANUAL").strip().upper()
+                        if cur_mode in ("MANUAL", "AUTO") and cur_mode != mqtt_ro._last_control_mode:
+                            mqtt_ro.publish_control_mode(cur_mode)
+                    except Exception:
+                        pass
                 await asyncio.sleep(0.1)
 
         audit.prune_old_files()
@@ -577,6 +654,8 @@ def create_app(
         if nav_manager is not None and nav_manager.enabled and nav_manager.is_transitioning():
             return _err(409, "NAV_STACK_TRANSITION", "Nav2 đang khởi động/tắt/khôi phục — chờ hoàn tất rồi đổi chế độ")
         new_mode = await safety.set_mode(body.mode, sess, _client_ip(request))
+        if mqtt_ro is not None:
+            mqtt_ro.publish_control_mode(new_mode)
         nav_stack: dict[str, Any] | None = None
         if nav_manager is not None and nav_manager.enabled:
             if new_mode == "AUTO":
