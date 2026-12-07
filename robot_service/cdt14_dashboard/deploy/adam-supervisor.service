@@ -9,13 +9,14 @@ StartLimitBurst=5
 Type=simple
 User=tinle
 Group=tinle
-WorkingDirectory=/home/tinle/DATN/robot_service/cdt14_dashboard
+WorkingDirectory=/home/tinle/DATN/robot_service
+Environment="PYTHONPATH=/home/tinle/DATN/robot_service"
 Environment="ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST"
 Environment="ADAM_SUPERVISOR_ENABLE=false"
 Environment="ADAM_SUPERVISOR_ACT=false"
 Environment="ADAM_GOAL_LEASE_MODE=off"
 EnvironmentFile=-/home/tinle/DATN/robot_service/cdt14_dashboard/var/service.env
-ExecStart=/home/tinle/DATN/robot_service/cdt14_dashboard/.venv/bin/python -m cdt14_dashboard.supervisor
+ExecStart=/usr/bin/env bash -c 'source /opt/ros/jazzy/setup.bash && exec /home/tinle/DATN/robot_service/cdt14_dashboard/.venv/bin/python -m cdt14_dashboard.supervisor'
 Restart=on-failure
 RestartSec=5
 KillMode=control-group
