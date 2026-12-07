@@ -10,6 +10,12 @@ from collections import OrderedDict
 import paho.mqtt.client as mqtt
 import config
 from audio_hardware import I2SMicrophoneRecorder, I2SSpeakerPlayer, compute_vad_threshold
+from noise_tier import (
+    NoiseTier,
+    NoiseTierEstimator,
+    VadProfile,
+    VadProfileComposer,
+)
 from barge_in import (
     BargeInAction,
     BargeInConfig,
@@ -58,6 +64,8 @@ cancelled_turns = OrderedDict()
 _active_turn_id = ""
 pausable_player = None
 _barge_in_sm = None
+_noise_tier_estimator = None
+_vad_profile_composer = None
 _barge_in_pause_gate = threading.Event()
 _barge_in_pause_gate.set()
 _barge_in_mode_override = None
@@ -599,13 +607,81 @@ def _emit_live_audio_levels(
         pass
 
 
+def _init_noise_tier_runtime(recorder):
+    """Build NoiseTierEstimator and VadProfileComposer from config + recorder baseline."""
+    if recorder is None or getattr(recorder, "loopback_test", False):
+        return None, None
+    tracker = getattr(recorder, "vad_tracker", None)
+    if tracker is None:
+        return None, None
+    mode = str(getattr(config, "ENV_NOISE_TIER_MODE", "1")).strip().lower()
+    _raw_ceil = getattr(tracker, "ceiling", None)
+    _baseline_ceiling = float(
+        _raw_ceil if _raw_ceil is not None else getattr(config, "VAD_THRESHOLD_CEILING", 1200)
+    )
+    _silero_gate = getattr(recorder, "silero_gate", None)
+    _silero_base = float(
+        getattr(_silero_gate, "idle_threshold", getattr(config, "SILERO_VAD_IDLE_THRESHOLD", 0.50))
+        if _silero_gate is not None
+        else getattr(config, "SILERO_VAD_IDLE_THRESHOLD", 0.50)
+    )
+    baseline = VadProfile(
+        base_threshold=float(getattr(tracker, "base_threshold", getattr(config, "SILENCE_THRESHOLD", 130))),
+        multiplier=float(getattr(tracker, "multiplier", getattr(config, "VAD_NOISE_MULTIPLIER", 1.65))),
+        margin=float(getattr(tracker, "margin", getattr(config, "VAD_NOISE_MARGIN", 40))),
+        ceiling=_baseline_ceiling,
+        speech_start_chunks=int(getattr(tracker, "speech_start_chunks", getattr(config, "VAD_SPEECH_START_CHUNKS", 3))),
+        min_speech_duration=float(getattr(recorder, "min_speech_duration", getattr(config, "MIN_SPEECH_DURATION", 0.20))),
+        silero_idle_threshold=_silero_base,
+    )
+    estimator = NoiseTierEstimator(
+        window_s=float(getattr(config, "NOISE_TIER_WINDOW_S", 6.0)),
+        normal_up_rms=float(getattr(config, "NOISE_TIER_NORMAL_UP_RMS", 220.0)),
+        normal_down_rms=float(getattr(config, "NOISE_TIER_NORMAL_DOWN_RMS", 170.0)),
+        loud_up_rms=float(getattr(config, "NOISE_TIER_LOUD_UP_RMS", 550.0)),
+        loud_down_rms=float(getattr(config, "NOISE_TIER_LOUD_DOWN_RMS", 420.0)),
+        attack_s=float(getattr(config, "NOISE_TIER_ATTACK_S", 2.0)),
+        release_s=float(getattr(config, "NOISE_TIER_RELEASE_S", 2.0)),
+        min_switch_s=float(getattr(config, "NOISE_TIER_MIN_SWITCH_S", 2.0)),
+        relocation_dwell_s=float(getattr(config, "NOISE_TIER_RELOCATION_DWELL_S", 0.8)),
+        post_tts_cooldown_s=float(getattr(config, "NOISE_TIER_POST_TTS_COOLDOWN_S", 1.0)),
+        post_reset_cooldown_s=float(getattr(config, "NOISE_TIER_POST_RESET_COOLDOWN_S", 0.2)),
+    )
+    if not estimator.thresholds_valid and mode != "0":
+        safe_print("[Audio Service] Invalid noise tier thresholds; forcing ENV_NOISE_TIER_MODE='0'.")
+        mode = "0"
+    composer = VadProfileComposer(
+        baseline,
+        nav_base_threshold=float(getattr(config, "NAV_SILENCE_THRESHOLD", 280)),
+        nav_margin=float(getattr(config, "NAV_VAD_NOISE_MARGIN", 120)),
+        nav_min_speech_duration=float(getattr(config, "NAV_MIN_SPEECH_DURATION", 0.40)),
+        mode=mode,
+        adaptive_motion_vad=bool(getattr(config, "ADAPTIVE_MOTION_VAD", False)),
+        calib_floor=float(getattr(tracker, "noise_floor", 0.0)),
+        compute_threshold_fn=compute_vad_threshold,
+    )
+    if _USER_VAD_BASE_RMS is not None:
+        composer.set_user_base(_USER_VAD_BASE_RMS)
+    recorder.on_capture_reset = lambda: estimator.mark_capture_reset()
+    return estimator, composer
+
+
 def _apply_runtime_vad_threshold(rms_thresh: float, *, nav_active: bool = False) -> None:
-    """Apply runtime VAD base threshold directly to mic_recorder.vad_tracker & silence_threshold."""
+    """Apply runtime VAD base threshold to mic_recorder (delegates to VadProfileComposer if active)."""
     rec = mic_recorder
     if rec is None:
         return
     tracker = getattr(rec, "vad_tracker", None)
     if tracker is None:
+        return
+    if _vad_profile_composer is not None:
+        _vad_profile_composer.set_user_base(rms_thresh)
+        _vad_profile_composer.set_nav_active(nav_active)
+        _vad_profile_composer.apply(
+            tracker,
+            rec,
+            phrase_active=bool(getattr(rec, "phrase_active", False)),
+        )
         return
     ceiling = float(getattr(tracker, "ceiling", getattr(config, "VAD_THRESHOLD_CEILING", 1200)))
     base = min(float(rms_thresh), ceiling)
@@ -715,7 +791,11 @@ def handle_audio_control_command(client, payload_bytes: bytes) -> None:
             _CONVERSATION_ACTIVE = bool(val)
             _AUDIO_CTRL_STATE["conversation_active"] = bool(val)
     if cmd == "vad" and changed and _USER_VAD_BASE_RMS is not None:
-        _apply_runtime_vad_threshold(_USER_VAD_BASE_RMS, nav_active=_is_nav_moving_active())
+        if _vad_profile_composer is not None:
+            # MQTT thread only updates setter; mic thread applies when not phrase_active.
+            _vad_profile_composer.set_user_base(_USER_VAD_BASE_RMS)
+        else:
+            _apply_runtime_vad_threshold(_USER_VAD_BASE_RMS, nav_active=_is_nav_moving_active())
     if vol_to_apply is not None:
         threading.Thread(target=_apply_alsa_volume, args=(vol_to_apply,), daemon=True).start()
     if changed:
@@ -856,6 +936,11 @@ def playback_worker(client=None):
             playback_queue.task_done()
             if playback_queue.empty():
                 playback_active.clear()
+                if _noise_tier_estimator is not None:
+                    try:
+                        _noise_tier_estimator.mark_playback_ended()
+                    except Exception:
+                        pass
                 with microphone_state_lock:
                     should_resume = remote_idle
                 if should_resume:
@@ -1110,78 +1195,101 @@ def microphone_worker(client):
     print(f"[Audio Service] INMP441 ready. VAD threshold: {thr_str} RMS ({thresh_type}, ambient floor: {nf_str} RMS).")
     print("[Audio Service] Waiting for speech...")
     
+    global _noise_tier_estimator, _vad_profile_composer
+    _noise_tier_estimator, _vad_profile_composer = _init_noise_tier_runtime(mic_recorder)
+
     was_paused = False
-    nav_vad_applied = False
-    baseline_vad = None
+    prev_nav_active = False
+
+    def _on_idle_rms_sample(rms_val: float, is_bad_chunk: bool) -> None:
+        if _noise_tier_estimator is None or _vad_profile_composer is None:
+            return
+        if _vad_profile_composer.mode == "0":
+            return
+        new_tier, changed = _noise_tier_estimator.observe(
+            rms_val,
+            phrase_active=bool(getattr(mic_recorder, "phrase_active", False)),
+            playback_active=playback_active.is_set(),
+            nav_moving=_is_nav_moving_active(),
+            motor_busy=is_motor_busy_active(),
+            saturated=bool(is_bad_chunk),
+            loopback=bool(getattr(mic_recorder, "loopback_test", False)),
+        )
+        if not changed:
+            return
+        _vad_profile_composer.set_tier(new_tier)
+        with _AUDIO_CTRL_LOCK:
+            _AUDIO_CTRL_STATE["noise_tier"] = new_tier.value
+            _AUDIO_CTRL_STATE["noise_p20_dbfs"] = _rms_to_dbfs(_noise_tier_estimator.last_p20)
+        if _vad_profile_composer.mode == "1":
+            tracker = getattr(mic_recorder, "vad_tracker", None)
+            _vad_profile_composer.apply(
+                tracker,
+                mic_recorder,
+                phrase_active=bool(getattr(mic_recorder, "phrase_active", False)),
+                ambient_p50=_noise_tier_estimator.last_p50,
+            )
+            safe_print(
+                f"[Audio Service] Environment noise tier -> {new_tier.value.upper()} "
+                f"(p20={int(_noise_tier_estimator.last_p20)}, "
+                f"threshold={int(getattr(mic_recorder, 'silence_threshold', 0))} RMS, "
+                f"ceiling={int(getattr(tracker, 'ceiling', 0)) if tracker else 0})."
+            )
+        else:
+            safe_print(
+                f"[Audio Service] [NOISE TIER SHADOW] Would switch -> {new_tier.value.upper()} "
+                f"(p20={int(_noise_tier_estimator.last_p20)})."
+            )
+
+    if mic_recorder is not None:
+        mic_recorder.on_idle_rms_sample = _on_idle_rms_sample
 
     def _sync_nav_vad_profile():
-        nonlocal nav_vad_applied, baseline_vad
+        nonlocal prev_nav_active
         if mic_recorder is None or getattr(mic_recorder, "loopback_test", False):
             return
+        active = _is_nav_moving_active()
+        if prev_nav_active and not active and _noise_tier_estimator is not None:
+            _noise_tier_estimator.on_nav_stopped()
+        prev_nav_active = active
+
         if getattr(config, "ADAPTIVE_MOTION_VAD", False):
             tracker = getattr(mic_recorder, "vad_tracker", None)
             if tracker is not None:
-                tracker.set_motion_state(_is_nav_moving_active())
+                # Apply pending Dashboard / NoiseTier updates BEFORE motion state sync (P1-2 fix).
+                if _vad_profile_composer is not None:
+                    _vad_profile_composer.set_nav_active(active)
+                    _vad_profile_composer.apply(
+                        tracker,
+                        mic_recorder,
+                        phrase_active=bool(getattr(mic_recorder, "phrase_active", False)),
+                    )
+                tracker.set_motion_state(active)
                 mic_recorder.noise_floor = tracker.noise_floor
                 mic_recorder.silence_threshold = tracker.threshold
             return
+
         tracker = getattr(mic_recorder, "vad_tracker", None)
-        if tracker is None:
+        if tracker is None or _vad_profile_composer is None:
             return
-        active = _is_nav_moving_active()
-        if active and not nav_vad_applied:
-            baseline_vad = (
-                float(tracker.base_threshold),
-                float(tracker.margin),
-                float(mic_recorder.min_speech_duration),
-            )
-            tracker.base_threshold = max(
-                float(baseline_vad[0]),
-                float(getattr(config, "NAV_SILENCE_THRESHOLD", 280)),
-            )
-            tracker.margin = max(
-                float(baseline_vad[1]),
-                float(getattr(config, "NAV_VAD_NOISE_MARGIN", 120)),
-            )
-            tracker.threshold = compute_vad_threshold(
-                tracker.noise_floor,
-                base_threshold=tracker.base_threshold,
-                multiplier=tracker.multiplier,
-                margin=tracker.margin,
-                ceiling=tracker.ceiling,
-            )
-            mic_recorder.silence_threshold = tracker.threshold
-            mic_recorder.min_speech_duration = max(
-                float(baseline_vad[2]),
-                float(getattr(config, "NAV_MIN_SPEECH_DURATION", 0.40)),
-            )
-            nav_vad_applied = True
-            safe_print(
-                f"[Audio Service] NAV_LISTEN VAD enabled (threshold={int(tracker.threshold)} RMS, "
-                f"margin={int(tracker.margin)}, min_speech={mic_recorder.min_speech_duration:.2f}s)."
-            )
-        elif (not active) and nav_vad_applied and baseline_vad is not None:
-            saved_base = _USER_VAD_BASE_RMS if _USER_VAD_BASE_RMS is not None else baseline_vad[0]
-            tracker.base_threshold = (
-                min(float(saved_base), float(tracker.ceiling))
-                if tracker.ceiling is not None
-                else float(saved_base)
-            )
-            tracker.margin = baseline_vad[1]
-            mic_recorder.min_speech_duration = baseline_vad[2]
-            tracker.threshold = compute_vad_threshold(
-                tracker.noise_floor,
-                base_threshold=tracker.base_threshold,
-                multiplier=tracker.multiplier,
-                margin=tracker.margin,
-                ceiling=tracker.ceiling,
-            )
-            mic_recorder.silence_threshold = tracker.threshold
-            nav_vad_applied = False
-            safe_print(
-                f"[Audio Service] NAV_LISTEN VAD restored to stationary profile "
-                f"(threshold={int(tracker.threshold)} RMS)."
-            )
+        prev_composed_nav = _vad_profile_composer.nav_active
+        _vad_profile_composer.set_nav_active(active)
+        applied = _vad_profile_composer.apply(
+            tracker,
+            mic_recorder,
+            phrase_active=bool(getattr(mic_recorder, "phrase_active", False)),
+        )
+        if applied and active != prev_composed_nav:
+            if active:
+                safe_print(
+                    f"[Audio Service] NAV_LISTEN VAD enabled (threshold={int(tracker.threshold)} RMS, "
+                    f"margin={int(tracker.margin)}, min_speech={mic_recorder.min_speech_duration:.2f}s)."
+                )
+            else:
+                safe_print(
+                    f"[Audio Service] NAV_LISTEN VAD restored to stationary profile "
+                    f"(threshold={int(tracker.threshold)} RMS, tier={_vad_profile_composer.tier.value})."
+                )
 
     def _mic_stop_checker() -> bool:
         _sync_nav_vad_profile()

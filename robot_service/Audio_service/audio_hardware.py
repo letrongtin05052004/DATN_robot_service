@@ -563,6 +563,9 @@ class I2SMicrophoneRecorder:
         )
         self._motion_state_provider = None
         self._conversation_active_provider = None
+        self.phrase_active = False
+        self.on_idle_rms_sample = None
+        self.on_capture_reset = None
         self._vad_hpf = BiquadHighPassFilter(
             cutoff_hz=float(getattr(config, "MOVING_VAD_HPF_HZ", 250.0)),
             sample_rate=self.target_sample_rate,
@@ -1204,6 +1207,16 @@ class I2SMicrophoneRecorder:
         """
         Wait for speech, collect PCM chunks, and return a 16 kHz mono WAV.
         """
+        self.phrase_active = False
+        try:
+            return self._record_phrase_impl(
+                stop_checker=stop_checker,
+                on_vad_change=on_vad_change,
+            )
+        finally:
+            self.phrase_active = False
+
+    def _record_phrase_impl(self, stop_checker=None, on_vad_change=None):
         if self.stream is None:
             if not self.open_stream():
                 time.sleep(1.5)
@@ -1259,6 +1272,7 @@ class I2SMicrophoneRecorder:
         sat_bad_count = 0
 
         while True:
+            self.phrase_active = bool(is_speaking)
             if stop_checker and not stop_checker():
                 break
 
@@ -1375,6 +1389,12 @@ class I2SMicrophoneRecorder:
                     pass
 
             if not is_speaking:
+                _idle_cb = getattr(self, "on_idle_rms_sample", None)
+                if callable(_idle_cb):
+                    try:
+                        _idle_cb(rms, is_bad_chunk)
+                    except Exception:
+                        pass
                 pre_roll.append(proc_data)
                 if silero_res.get("active"):
                     silero_preroll.append((float(silero_res.get("speech_s", 0.0)), list(silero_res.get("probs", []))))
@@ -1432,6 +1452,7 @@ class I2SMicrophoneRecorder:
 
                 if triggered:
                     is_speaking = True
+                    self.phrase_active = True
                     silero_pending_chunks = 0
                     recent_speaking_rms.clear()
                     speech_chunk_indices.clear()
@@ -1713,6 +1734,12 @@ class I2SMicrophoneRecorder:
 
     def reset_capture_buffer(self):
         """Drop samples accumulated while capture was muted during playback."""
+        _reset_cb = getattr(self, "on_capture_reset", None)
+        if callable(_reset_cb):
+            try:
+                _reset_cb()
+            except Exception:
+                pass
         silero_gate = getattr(self, "silero_gate", None)
         if silero_gate is not None:
             try:
