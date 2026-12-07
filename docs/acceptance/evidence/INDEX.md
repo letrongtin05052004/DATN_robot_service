@@ -33,15 +33,17 @@ Chi tiết checksum nằm tại [INCIDENT_1201/SHA256SUMS.txt](INCIDENT_1201/SHA
 | `INCIDENT_1201/floor_x3_attempt2.png` | Ảnh bản đồ X3 lần quét thử nghiệm 2 | Phân tích sự cố 6.1.6.5 | `~/.gemini/antigravity/brain/39bfa85f-c6bd-4afc-b491-19eb87b4ef46/scratch/floor_x3_attempt2.png` (sao chép `2026-12-08`) |
 | `INCIDENT_1201/floor_x3_raw.png` | Ảnh bản đồ X3 thô trước khi xử lý nhiễu cửa kính & keepout | Phân tích sự cố 6.1.6.5 | `~/.gemini/antigravity/brain/39bfa85f-c6bd-4afc-b491-19eb87b4ef46/scratch/floor_x3_raw.png` (sao chép `2026-12-08`) |
 
-## 3. Minh chứng Nghiệm thu Chính thức tại Tầng 3 tòa X (`<ID>/`)
+## 3. Minh chứng Nghiệm thu Chính thức tại Tầng 3 tòa X (`T1/` – `T10/`, bản `v2-lite`)
 
-| Thư mục | Hạng mục | Trạng thái |
+| Thư mục | Bài thử | Trạng thái |
 | :--- | :--- | :---: |
-| `G1/` – `G5/` | Cơ khí, điện, **G3 bench firmware (P0 — chạy lại do mất `/tmp/`)**, teleop, kiểm chứng tính toán | `[ ]` Chưa chạy |
-| `B1/` – `B4/` | Vận tốc $0,3 - 0,6\text{ m/s}$ (P0), Xả pin $\ge 120$ phút (P0), Công suất | `[ ]` Chưa chạy |
-| `C1/` – `C5/` | Bản đồ X3, Cold start (P0), Tự hành 2 điểm & đa điểm X3 $\ge 39$ chặng (P0), Định vị | `[ ]` Chưa chạy |
-| `D1/` – `D8/` | Tránh vật cản tĩnh thành đứng X3 (P1), `D2b` ghế, **`D6`/`D6b` ESTOP & StopZone (P0)**, `D7`/`D7b` mất Wi-Fi, `D8` người cắt ngang | `[ ]` Chưa chạy |
-| `A0/` – `A5/` | Phiếu đồng thuận, Cảm xúc người thật X3 (P1), Biểu đạt, Face-orient ($N=12$), Likert | `[ ]` Chưa chạy |
-| `E1/` – `E5/` | Vấn đáp Khoa Cơ khí X3 (P1, nguồn FME), Ngoài phạm vi, Đối kháng, Phân rã độ trễ, Fallback mất LLM cloud | `[ ]` Chưa chạy |
-| `F1/` – `F4/` | Chỉ hỗ trợ tiếng Việt (P0 — chạy sau `DEV-F0`): Anh, Trung/Nhật/Hàn, Trộn thuật ngữ, Audit | `[ ]` Chưa chạy |
-| `H4/` | Video demo tổng hợp 3–5 phút tại Tầng 3 tòa X | `[ ]` Chưa chạy |
+| `T1/` | Cơ khí, điện & `fw_bench --soak 600` *(chạy lại do mất `/tmp/`)* | `[ ]` Chưa chạy |
+| `T2/` | Kiểm chứng tính toán (dòng điện ở 3 mức) | `[ ]` Chưa chạy |
+| `T3/` | Vận tốc $v = s/t$ (`0,30 / 0,45 / 0,60 m/s`, 15 lượt) | `[ ]` Chưa chạy |
+| `T4/` | Xả pin liên tục $\ge 120$ phút (lồng `T5, T6, T8, T9, T10`) | `[ ]` Chưa chạy |
+| `T5/` | Tự hành tại X3 (`0,45 m/s`: 3 cold start + 22 chặng) | `[ ]` Chưa chạy |
+| `T6/` | Tránh vật cản tĩnh tại X3 (10 lượt thùng carton) | `[ ]` Chưa chạy |
+| `T7/` | An toàn: E-stop, `collision_monitor` bypass planner, mất Wi-Fi | `[ ]` Chưa chạy |
+| `T8/` | Nhận diện cảm xúc người thật tại X3 (5 SV $\times$ 4 lớp $\times$ 3 = 60 mẫu) | `[ ]` Chưa chạy |
+| `T9/` | Biểu đạt cảm xúc (20 sự kiện, 10 đo trễ, 3 góc `face-orient`) | `[ ]` Chưa chạy |
+| `T10/` | Vấn đáp Khoa Cơ khí & Tiếng Việt tại X3 (38 câu) | `[ ]` Chưa chạy |
