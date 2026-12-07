@@ -59,15 +59,15 @@
 
 #### 6.1.5. Thực nghiệm thời gian hoạt động liên tục — Mục tiêu 2b ($\ge 2\text{ giờ}$) *(Ánh xạ: B3)*
 - Mô tả kịch bản xả pin hỗn hợp thực tế theo chu kỳ 10 phút (6 phút tuần tra hành lang X3 ở $0,45\text{ m/s}$ + 4 phút tương tác đầy đủ Vision/Voice/Tablet), không sạc, không thay pin giữa chừng.
-- Khai báo minh bạch phạm vi nguồn cấp: thời gian $\ge 2\text{ giờ}$ áp dụng cho **robot di động ADAM (pin 6S, ngưỡng cutoff `19,8 V`, cảnh báo `20,0 V`) + Tablet gắn trên thân**; Laptop được khai báo là **trạm mặt đất (Ground Control Station)**.
+- Khai báo minh bạch phạm vi nguồn cấp: thời gian $\ge 2\text{ giờ}$ áp dụng cho **robot di động ADAM (pin 6S, OCV khởi đầu $\ge 24,20\text{ V}$ sau nghỉ 30 phút, chạy đủ 120 phút trước khi `PowerMonitor` báo pin yếu `20,0 V` debounce `3 s`) + Tablet gắn trên thân**; Laptop được khai báo là **trạm mặt đất (Ground Control Station)**.
 - Đồ thị đường cong điện áp pin $V_{\text{bat}}(t)$ trong suốt $\ge 120\text{ phút}$ có đánh dấu rõ các pha di chuyển và pha tương tác.
 - Bảng tổng hợp: điện áp đầu/cuối, % pin Tablet đầu/cuối, tổng số `esp_fault`, nhiệt độ SoC Raspberry Pi 5 (TB/max, trạng thái throttle), đối chiếu vận tốc $v = s/t$ 3 lượt đầu ca vs 3 lượt cuối ca trên đoạn $10\text{ m}$ ở $0,45\text{ m/s}$.
 
 #### 6.1.6. Định vị và tự hành tại Tầng 3 tòa X — Phạm vi 1 & 2 *(Ánh xạ: C1–C5)*
 - **6.1.6.1. Giai đoạn tiền nghiệm thu trong phòng thí nghiệm (Lab):** Tóm tắt gọn trong 1 bảng các kết quả `V4`, `V8`, `4.3` trên `lab_square_map` (làm cơ sở trước khi hạ sàn X3).
 - **6.1.6.2. Đánh giá chất lượng bản đồ hành lang Tầng 3 tòa X (`C1`):** Bảng đối chiếu 8 kích thước đo bằng máy laser thực tế với kích thước đo trên bản đồ `floor_x3_map.pgm`.
-- **6.1.6.3. Đánh giá khởi tạo định vị (`C2`):** Kết quả `10/10` lần khởi động nguội (cold start) + anchor init tại `home` (sai số vị trí và yaw đo bằng thước trên vạch sàn).
-- **6.1.6.4. Tự hành 2 điểm (`C3`) và tự hành đa điểm (`C4`) tại `v_nav = 0,45 m/s`:**
+- **6.1.6.3. Đánh giá khởi tạo định vị (`C2`):** Kết quả `10/10` lần khởi động nguội (cold start) đặt pose từ tọa độ `home` qua Dashboard (`nav_manager`, không dùng `global_localizer` mù) kèm sai số vị trí và yaw đo bằng thước trên vạch sàn.
+- **6.1.6.4. Tự hành 2 điểm (`C3`: `home` $\leftrightarrow$ `X03.06`, $\approx 38,6\text{ m}$/chiều) và tự hành đa điểm (`C4`) tại `v_nav = 0,45 m/s`:**
   - Trình bày cách dán vạch Ground Truth từ mốc kiến trúc cố định (`teachpoint_marks.csv`) và công thức đo góc yaw vật lý $\text{yaw} = \arctan(\Delta / L)$.
   - Ảnh chụp thực tế robot tại các điểm dừng trên hành lang X3 đặt song song giao diện RViz2 / Dashboard.
   - Bảng thống kê sai số điểm dừng (vị trí & góc yaw đo vật lý) theo từng `teachpoint` (`home` và 12 phòng X03.01A–X03.12).
@@ -85,7 +85,7 @@
 #### 6.1.8. Thực nghiệm an toàn và cơ chế Fail-Safe *(Ánh xạ: D6, D6b, D7, D7b, D8)*
 - **Phanh khẩn cấp `ESTOP` theo dải vận tốc (`D6`) và đối chiếu hình học `StopZone` (`D6b`):**
   - Bảng và đồ thị quãng dừng $d_{\text{stop}}(v)$ tại `0.30 / 0.45 / 0.60 m/s` kèm mô hình fit $d = v \cdot t_{\text{trễ}} + v^2/(2a)$.
-  - So sánh trực tiếp quãng dừng `collision_monitor` (`D6b`) với khoảng hở hình học `StopZone` (`0,40 m - 0,253 m = 14,7 cm`) để chứng minh biên độ an toàn dừng trước va chạm.
+  - Thử nghiệm phanh an toàn `collision_monitor` (`D6b`, bypass planner qua `cmd_vel_smoothed` ở `0,45 m/s`) chứng minh `0` va chạm và khe hở cuối cùng $\ge 3\text{ cm}$ so với hình học `StopZone` (`14,7 cm`).
 - **Fail-safe mất kết nối Wi-Fi / Tailscale:** Trình bày cả 2 trường hợp — pha tự hành Nav2 (`D7`, dừng $\le 0,50\text{ s}$) và pha bám đích cuối `FINAL` trên Pi 5 (`D7b`, dừng an toàn, không vượt đích).
 - **Khảo sát an toàn bổ sung (ngoài phạm vi đề tài):** Trình bày riêng kết quả `D8` (người đi bộ cắt ngang — vật cản động) với ghi chú rõ đây là khảo sát an toàn bổ sung, không tính vào mục tiêu chính.
 

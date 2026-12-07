@@ -96,7 +96,7 @@ controller_server:
     # Upgraded to RegulatedPurePursuitController (Claude + Gemini smooth obstacle-detour fix)
     FollowPath:
       plugin: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
-      desired_linear_vel: 0.50
+      desired_linear_vel: 0.45
       lookahead_dist: 0.85
       min_lookahead_dist: 0.45
       max_lookahead_dist: 1.25
@@ -291,7 +291,7 @@ velocity_smoother:
     smoothing_frequency: 20.0
     scale_velocities: False
     feedback: "OPEN_LOOP"
-    max_velocity: [0.50, 0.0, 1.25]
+    max_velocity: [0.45, 0.0, 1.25]
     min_velocity: [0.0, 0.0, -1.25]
     max_accel: [0.65, 0.0, 2.2]
     max_decel: [-1.0, 0.0, -2.5]
