@@ -1,0 +1,96 @@
+{
+  "straight_2m": {
+    "odom_dist_m": 2.0005,
+    "lidar_wall_dist_m": NaN,
+    "diff_cm": NaN,
+    "err_pct": NaN,
+    "max_lat_err_cm": 0.69,
+    "yaw_err_deg": 0.825
+  },
+  "umbmark_7m_loop": {
+    "perimeter_m": 7.0,
+    "odom_end_xy_cm": [
+      5.39,
+      6.61
+    ],
+    "odom_closure_cm": 8.53,
+    "odom_final_yaw_err_deg": 2.148,
+    "lidar_dx_cm": -81.7,
+    "lidar_dy_cm": 2.17,
+    "lidar_closure_cm": 81.73,
+    "ref_walls": {
+      "plus_y_m": 1.4551,
+      "plus_x_m": 4.43
+    },
+    "end_walls": {
+      "plus_y_m": 1.4334,
+      "plus_x_m": 5.247
+    }
+  },
+  "segments": [
+    {
+      "segment": "Leg1_Straight_2m",
+      "target_xy": [
+        2.0,
+        0.0
+      ],
+      "stopped_xy": [
+        2.0005,
+        -0.0017
+      ],
+      "pos_err_cm": 0.18,
+      "max_lat_err_cm": 0.69,
+      "turn_center_shift_cm": 0.26,
+      "yaw_err_deg": 0.825,
+      "event": "FINAL_DONE,101,-0.0001,-0.0029,-0.77,4.680,gyro"
+    },
+    {
+      "segment": "Leg2_Right_1.5m",
+      "target_xy": [
+        2.0,
+        -1.5
+      ],
+      "stopped_xy": [
+        2.0025,
+        -1.5011
+      ],
+      "pos_err_cm": 0.27,
+      "max_lat_err_cm": 0.52,
+      "turn_center_shift_cm": 0.1,
+      "yaw_err_deg": 1.208,
+      "event": "FINAL_DONE,102,-0.0011,-0.0002,-0.60,4.757,gyro"
+    },
+    {
+      "segment": "Leg3_Back_2.0m",
+      "target_xy": [
+        0.0,
+        -1.5
+      ],
+      "stopped_xy": [
+        0.0001,
+        -1.499
+      ],
+      "pos_err_cm": 0.1,
+      "max_lat_err_cm": 0.4,
+      "turn_center_shift_cm": 0.14,
+      "yaw_err_deg": 0.697,
+      "event": "FINAL_DONE,103,0.0008,0.0012,-0.71,4.577,gyro"
+    },
+    {
+      "segment": "Leg4_Home_1.5m",
+      "target_xy": [
+        0.0,
+        0.0
+      ],
+      "stopped_xy": [
+        -0.002,
+        0.003
+      ],
+      "pos_err_cm": 0.36,
+      "max_lat_err_cm": 0.45,
+      "turn_center_shift_cm": 0.17,
+      "yaw_err_deg": 2.147,
+      "event": "FINAL_DONE,104,0.0017,-0.0006,-0.58,4.903,gyro"
+    }
+  ]
+}

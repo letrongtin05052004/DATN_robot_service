@@ -1,0 +1,89 @@
+{
+  "straight_2m": {
+    "odom_dist_m": 2.0007,
+    "lidar_icp_dist_m": 1.876,
+    "diff_cm": 12.46,
+    "err_pct": 6.23,
+    "max_lat_err_cm": 0.43,
+    "yaw_err_deg": 0.881
+  },
+  "umbmark_7m_loop": {
+    "perimeter_m": 7.0,
+    "odom_end_xy_cm": [
+      39.47,
+      0.23
+    ],
+    "odom_closure_cm": 39.48,
+    "odom_final_yaw_err_deg": -0.025,
+    "lidar_dx_cm": 29.87,
+    "lidar_dy_cm": -13.77,
+    "lidar_closure_cm": 32.9,
+    "lidar_icp_residual_cm": 47.29
+  },
+  "segments": [
+    {
+      "segment": "Leg1_Straight_2m",
+      "target_xy": [
+        2.0,
+        0.0
+      ],
+      "stopped_xy": [
+        2.0007,
+        0.0017
+      ],
+      "pos_err_cm": 0.19,
+      "max_lat_err_cm": 0.43,
+      "turn_center_shift_cm": 0.08,
+      "yaw_err_deg": 0.881,
+      "event": "FINAL_DONE,101,-0.0007,-0.0003,-0.74,7.070,gyro"
+    },
+    {
+      "segment": "Leg2_Right_1.5m",
+      "target_xy": [
+        2.0,
+        -1.5
+      ],
+      "stopped_xy": [
+        2.001,
+        -1.5003
+      ],
+      "pos_err_cm": 0.1,
+      "max_lat_err_cm": 8.81,
+      "turn_center_shift_cm": 0.06,
+      "yaw_err_deg": 0.118,
+      "event": "FINAL_DONE,102,-0.0005,0.0005,-0.73,7.101,gyro"
+    },
+    {
+      "segment": "Leg3_Back_2.0m",
+      "target_xy": [
+        0.0,
+        -1.5
+      ],
+      "stopped_xy": [
+        -0.0002,
+        -1.5007
+      ],
+      "pos_err_cm": 0.07,
+      "max_lat_err_cm": 0.17,
+      "turn_center_shift_cm": 0.08,
+      "yaw_err_deg": -0.186,
+      "event": "FINAL_DONE,103,-0.0005,0.0006,-0.74,11.504,gyro"
+    },
+    {
+      "segment": "Leg4_Home_1.5m",
+      "target_xy": [
+        0.0,
+        0.0
+      ],
+      "stopped_xy": [
+        0.3939,
+        0.0023
+      ],
+      "pos_err_cm": 39.39,
+      "max_lat_err_cm": 39.35,
+      "turn_center_shift_cm": 0.08,
+      "yaw_err_deg": -0.021,
+      "event": "FINAL_DONE,104,-0.0008,-0.0000,-0.80,11.157,gyro"
+    }
+  ]
+}
