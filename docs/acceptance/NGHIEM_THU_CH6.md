@@ -75,3 +75,5 @@
 | Phút `50 – 80` | Chạy `T6` (10 lượt tránh vật cản tĩnh) |
 | Phút `80 – 120` | Chạy `T8`, `T9`, `T10` (robot đứng tương tác — đúng pha tương tác của bài xả pin) |
 | Phút `120` | Chụp đồng hồ và điện áp pin, kết thúc `T4` |
+
+> *Lưu ý:* Mốc phút chỉ để tham khảo. Nếu các bài thử xong sớm, robot vẫn tiếp tục tuần tra và tương tác cho đủ 120 phút. Nếu chạy chậm, cứ tiếp tục, không bỏ bớt lượt.

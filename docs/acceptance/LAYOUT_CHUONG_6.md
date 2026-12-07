@@ -29,11 +29,11 @@
 #### 6.1.3. Thực nghiệm tự hành tại Tầng 3 tòa X *(Nguồn: `T5` — Phạm vi 1)*
 - Kết quả khởi động nguội 3 lần đặt pose `home` qua Dashboard (`T5a`).
 - Kết quả tự hành 2 điểm (`home` $\leftrightarrow$ `X03.06`, 10 chặng) và đa điểm (5 phòng, 12 chặng) ở `0,45 m/s`: ảnh thực tế đặt song song giao diện Dashboard/RViz2; bảng sai số vị trí & yaw đo bằng thước tại từng điểm.
-- **Một đoạn ngắn phân tích sự cố ngày `01/12`:** Nguyên nhân (định vị toàn cục mù `global_localizer` trên hành lang dài có cửa kính — minh chứng tại `evidence/INCIDENT_1201/`) và hiệu quả khắc phục (đặt pose `home` qua Dashboard, `0` lần mất định vị trong suốt `T5`).
+- **Một đoạn ngắn phân tích sự cố ngày `01/12`:** Nguyên nhân (định vị toàn cục mù `global_localizer` trên hành lang dài có cửa kính — minh chứng tại `evidence/INCIDENT_1201/`) và hiệu quả khắc phục (đặt pose `home` qua Dashboard; số lần mất định vị trong `T5`: *chờ số đo thực tế*).
 
 #### 6.1.4. Thực nghiệm tránh vật cản tĩnh và an toàn *(Nguồn: `T6`, `T7` — Phạm vi 2)*
-- Chuỗi ảnh thực tế lách thùng carton (giữa hành lang & sát tường) đặt song song `local_costmap` và quỹ đạo; bảng tỷ lệ thành công (`10/10` không chạm), khe hở mép vỏ đo bằng thước và sai số về đích (`T6`).
-- Kết quả an toàn (`T7`): quãng dừng E-stop ở `0,45` & `0,60 m/s`, phanh `collision_monitor` (`0` chạm, khe hở $\ge 3\text{ cm}$), và fail-safe mất Wi-Fi.
+- Chuỗi ảnh thực tế lách thùng carton (giữa hành lang & sát tường) đặt song song `local_costmap` và quỹ đạo; bảng tỷ lệ thành công (đối chiếu ngưỡng: `10/10` không chạm), khe hở mép vỏ đo bằng thước và sai số về đích (`T6`: *chờ số đo thực tế*).
+- Kết quả an toàn (`T7`): quãng dừng E-stop ở `0,45` & `0,60 m/s`, phanh `collision_monitor` (đối chiếu ngưỡng: `0` chạm, khe hở $\ge 3\text{ cm}$), và fail-safe mất Wi-Fi (*chờ số đo thực tế*).
 - Ghi chú giới hạn vật lý của LiDAR 2D (không phát hiện vật cản thấp hơn mặt phẳng quét).
 
 #### 6.1.5. Thực nghiệm nhận diện và biểu đạt cảm xúc *(Nguồn: `T8`, `T9` — Mục tiêu 1)*
