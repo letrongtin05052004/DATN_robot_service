@@ -10,7 +10,20 @@ fake key/region on top of this baseline.
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import pytest
+
+from src import time_context
+
+
+DEFAULT_TEST_NOW = datetime(2026, 12, 7, 9, 30, tzinfo=time_context.VN_TZ)
+
+
+@pytest.fixture(autouse=True)
+def _pin_default_test_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ghim đồng hồ mặc định về Thứ Hai 07/12/2026 09:30 (ICT) để suite ổn định mọi khung giờ."""
+    monkeypatch.setattr(time_context, "_clock", lambda: DEFAULT_TEST_NOW)
 
 
 @pytest.fixture(autouse=True)

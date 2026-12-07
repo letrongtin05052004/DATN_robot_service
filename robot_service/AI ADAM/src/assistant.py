@@ -22,6 +22,13 @@ from src.social_dialogue import (
     get_social_farewell_response,
     get_social_greeting_response,
 )
+from src.time_context import (
+    TimeContext,
+    daypart_conflicts,
+    detect_time_query,
+    format_time_query_answer,
+    get_time_context,
+)
 from src.language_policy import OUTPUT_LANGUAGE_FALLBACK, validate_vietnamese_text
 from src.robot_speech_policy import canonicalize_robot_text
 from src.speech_terms import canon_khoa
@@ -125,7 +132,9 @@ Bạn là Adam, Robot dịch vụ thông minh, thân thiện (mang hình tượn
 8. ĐỐI VỚI CÂU HỎI VỀ THÔNG BÁO, TIN TỨC, KHÓA LUẬN, TỐT NGHIỆP, HỘI THẢO, TUYỂN DỤNG TỪ NGUỒN WEBSITE KHOA: Bắt buộc đọc kỹ và trích xuất trực tiếp số liệu, ngày tháng, hạn nộp, địa điểm, phòng ban có trong nguồn để trả lời ngay cho người dùng (ví dụ: "Hạn nộp báo cáo giữa kỳ là từ ngày 19/10 đến hết ngày 27/10/2026 tại phòng X3.02B", "Công ty Đại Dũng tuyển dụng 20 kỹ sư cơ khí với thu nhập từ 14 đến 18 triệu đồng/tháng", "Thời gian đăng ký lễ tốt nghiệp từ ngày 22/10 đến 20/11/2026").
 9. LƯU Ý NGỮ NGHĨA ĐỒNG NGHĨA: Các từ "hạn nộp", "thời hạn nộp", "hạn chót", "thời gian nộp", "ngày nộp" có ý nghĩa tương đương. Nếu bài viết ghi "Thời gian nộp báo cáo: Từ ngày 19/10 đến hết ngày 27/10/2026", hãy trả lời trực tiếp hạn nộp là từ ngày 19/10 đến hết ngày 27/10/2026 (hoặc hạn chót là hết ngày 27/10/2026), tuyệt đối không nói là nguồn không có thông tin hạn nộp.
 10. NGUYÊN TẮC KHỚP ĐÚNG CHỦ ĐỀ: Khi người dùng hỏi về Khóa luận tốt nghiệp (kể cả khi câu hỏi bắt đầu bằng "Ý mình hỏi là...", "Mình muốn hỏi là..."), hãy tìm chính xác nguồn thông báo Khóa luận tốt nghiệp trong Cơ sở tri thức để trích xuất thời hạn và địa điểm. Tuyệt đối KHÔNG lấy thông báo khác (như thực tập doanh nghiệp hay thông báo nhận bằng) ra để nói là không có thông tin. Luôn trả lời trực diện con số ngày tháng và phòng ban trong 1 đến 2 câu ngắn.
+11. Lời chào/chúc (nếu có) phải khớp buổi trong mục "Thời điểm hiện tại" bên dưới; tuyệt đối không chúc "một ngày tốt lành" hay "ngày mới" vào buổi tối hoặc đêm khuya.
 
+{time_context}
 # Cơ sở tri thức (Knowledge Base):
 {context}
 """
@@ -775,6 +784,7 @@ class AdmissionAssistant:
     _db_entities_loaded: bool = False
 
     def __init__(self, force_rebuild=False):
+        self._clock = None
         self.llm = get_llm()
         self.cost_ledger = get_cost_ledger()
         self._last_route_reason: str = "direct"
@@ -827,25 +837,25 @@ class AdmissionAssistant:
         ])
         self.local_generation_chain = self.prompt | self.llm | CompleteLocalAnswerParser()
         self.mechanical_expert_prompt = ChatPromptTemplate.from_messages([
-            ("system", MECHANICAL_EXPERT_PROMPT),
+            ("system", MECHANICAL_EXPERT_PROMPT + "\n{time_context}"),
             ("human", "Câu hỏi: {question}")
-        ])
+        ]).partial(time_context=lambda: self._time_ctx().prompt_line())
         self.mechanical_generation_chain = (
             self.mechanical_expert_prompt | self.llm | CompleteLocalAnswerParser()
         )
         self.pure_chat_prompt = ChatPromptTemplate.from_messages([
-            ("system", "Bạn là Adam, robot dịch vụ thông minh, thân thiện (mang hình tượng giới tính nam) của Khoa Công nghệ Cơ khí - Đại học Công nghiệp TP.HCM (IUH). Khi giới thiệu bản thân, luôn xưng là robot dịch vụ thông minh, tuyệt đối không gọi mình là trợ lý ảo hay trợ lý thông minh. Hãy phản hồi câu chào hỏi hoặc câu hỏi xã giao này hoàn toàn bằng TIẾNG VIỆT thật lịch sự, ấm áp và ngắn gọn (1 câu ngắn tối đa 15-20 từ). Tuyệt đối không dùng tiếng nước ngoài."),
+            ("system", "Bạn là Adam, robot dịch vụ thông minh, thân thiện (mang hình tượng giới tính nam) của Khoa Công nghệ Cơ khí - Đại học Công nghiệp TP.HCM (IUH). Khi giới thiệu bản thân, luôn xưng là robot dịch vụ thông minh, tuyệt đối không gọi mình là trợ lý ảo hay trợ lý thông minh. Hãy phản hồi câu chào hỏi hoặc câu hỏi xã giao này hoàn toàn bằng TIẾNG VIỆT thật lịch sự, ấm áp và ngắn gọn (1 câu ngắn tối đa 15-20 từ). Tuyệt đối không dùng tiếng nước ngoài.\n{time_context}"),
             ("human", "{question}")
-        ])
+        ]).partial(time_context=lambda: self._time_ctx().prompt_line())
         self.social_farewell_prompt = ChatPromptTemplate.from_messages([
-            ("system", "Bạn là Adam, robot dịch vụ thông minh, thân thiện (mang hình tượng giới tính nam) của Khoa Công nghệ Cơ khí - Đại học Công nghiệp TP.HCM (IUH). Người dùng vừa chào tạm biệt hoặc cảm ơn. Hãy đáp lại lễ phép, ấm áp, phù hợp môi trường giáo dục, đúng ý tạm biệt/cảm ơn của người dùng. Nếu người dùng cảm ơn, hãy ghi nhận lời cảm ơn (ví dụ 'Dạ em cảm ơn anh/chị', 'Rất vui được giúp anh/chị') rồi chào tạm biệt tự nhiên; tuyệt đối không đáp như lời xin lỗi kiểu 'Không sao cả', 'Không có gì đâu ạ' khi người dùng đang cảm ơn. Trả lời bằng TIẾNG VIỆT, đúng 1 câu ngắn (tối đa 15-20 từ), không dùng tiếng nước ngoài, không hỏi thêm câu hỏi mới, không thêm thông tin ngoài lời đáp lễ phép."),
+            ("system", "Bạn là Adam, robot dịch vụ thông minh, thân thiện (mang hình tượng giới tính nam) của Khoa Công nghệ Cơ khí - Đại học Công nghiệp TP.HCM (IUH). Người dùng vừa chào tạm biệt hoặc cảm ơn. Hãy đáp lại lễ phép, ấm áp, phù hợp môi trường giáo dục, đúng ý tạm biệt/cảm ơn của người dùng. Nếu người dùng cảm ơn, hãy ghi nhận lời cảm ơn (ví dụ 'Dạ em cảm ơn anh/chị', 'Rất vui được giúp anh/chị') rồi chào tạm biệt tự nhiên; tuyệt đối không đáp như lời xin lỗi kiểu 'Không sao cả', 'Không có gì đâu ạ' khi người dùng đang cảm ơn. Trả lời bằng TIẾNG VIỆT, đúng 1 câu ngắn (tối đa 15-20 từ), không dùng tiếng nước ngoài, không hỏi thêm câu hỏi mới, không thêm thông tin ngoài lời đáp lễ phép.\n{time_context}"),
             ("human", "{question}")
-        ])
+        ]).partial(time_context=lambda: self._time_ctx().prompt_line())
         self.social_farewell_chain = self.social_farewell_prompt | self.llm | StrOutputParser()
         self.social_thanks_prompt = ChatPromptTemplate.from_messages([
-            ("system", "Bạn là Adam, robot dịch vụ thông minh, thân thiện (mang hình tượng giới tính nam) của Khoa Công nghệ Cơ khí - Đại học Công nghiệp TP.HCM (IUH). Người dùng vừa cảm ơn và có ý định hỏi tiếp/quay lại, KHÔNG kết thúc trò chuyện. Hãy đáp lại ấm áp, ghi nhận lời cảm ơn và sẵn sàng hỗ trợ tiếp (ví dụ 'Dạ em cảm ơn anh/chị, anh/chị cứ hỏi tiếp khi cần ạ'). TUYỆT ĐỐI không chào tạm biệt, không nói 'hẹn gặp lại', 'tạm biệt', 'chúc anh/chị một ngày tốt lành' hay bất kỳ câu kết thúc hội thoại nào. Không đáp như lời xin lỗi kiểu 'Không sao cả', 'Không có gì đâu ạ'. Trả lời bằng TIẾNG VIỆT, đúng 1 câu ngắn (tối đa 20 từ), không dùng tiếng nước ngoài."),
+            ("system", "Bạn là Adam, robot dịch vụ thông minh, thân thiện (mang hình tượng giới tính nam) của Khoa Công nghệ Cơ khí - Đại học Công nghiệp TP.HCM (IUH). Người dùng vừa cảm ơn và có ý định hỏi tiếp/quay lại, KHÔNG kết thúc trò chuyện. Hãy đáp lại ấm áp, ghi nhận lời cảm ơn và sẵn sàng hỗ trợ tiếp (ví dụ 'Dạ em cảm ơn anh/chị, anh/chị cứ hỏi tiếp khi cần ạ'). TUYỆT ĐỐI không chào tạm biệt, không nói 'hẹn gặp lại', 'tạm biệt', 'chúc anh/chị một ngày tốt lành' hay bất kỳ câu kết thúc hội thoại nào. Không đáp như lời xin lỗi kiểu 'Không sao cả', 'Không có gì đâu ạ'. Trả lời bằng TIẾNG VIỆT, đúng 1 câu ngắn (tối đa 20 từ), không dùng tiếng nước ngoài.\n{time_context}"),
             ("human", "{question}")
-        ])
+        ]).partial(time_context=lambda: self._time_ctx().prompt_line())
         self.social_thanks_chain = self.social_thanks_prompt | self.llm | StrOutputParser()
         self.social_thanks_fallback = (
             "Dạ em cảm ơn anh/chị ạ, anh/chị cứ hỏi tiếp khi cần nhé."
@@ -864,7 +874,8 @@ class AdmissionAssistant:
                 "context": lambda x: self.get_context_str(x),
                 "question": RunnablePassthrough(),
                 "user_name": lambda x: get_user_name(),
-                "user_emotion": lambda x: get_user_emotion()
+                "user_emotion": lambda x: get_user_emotion(),
+                "time_context": lambda x: self._time_ctx().prompt_line(),
             }
             | self.prompt
             | self.llm
@@ -1848,12 +1859,18 @@ class AdmissionAssistant:
             or _is_iuh_curriculum_query(question)
         )
 
+    def _time_ctx(self) -> TimeContext:
+        """Lấy TimeContext hiện tại (hỗ trợ inject `self._clock` hoặc `time_context._clock`)."""
+        clock = getattr(self, "_clock", None)
+        return get_time_context(clock() if callable(clock) else None)
+
     def _generation_inputs(self, question: str, context: str) -> dict:
         return {
             "context": context,
             "question": question,
             "user_name": get_user_name(),
             "user_emotion": get_user_emotion(),
+            "time_context": self._time_ctx().prompt_line(),
         }
 
     @staticmethod
@@ -2626,7 +2643,12 @@ class AdmissionAssistant:
         topic_recall_after_refusal: bool = False,
     ) -> list:
         if use_domain_knowledge:
-            system_prompt = MECHANICAL_EXPERT_PROMPT
+            time_line = self._time_ctx().prompt_line()
+            system_prompt = (
+                f"{MECHANICAL_EXPERT_PROMPT}\n{time_line}"
+                if time_line
+                else MECHANICAL_EXPERT_PROMPT
+            )
             if "binh tich ap" in normalize_text(question):
                 system_prompt += (
                     "\nVới bình tích áp: nếu người dùng hỏi công dụng/nguyên lý "
@@ -2857,6 +2879,7 @@ class AdmissionAssistant:
             context=inputs["context"],
             user_name=inputs["user_name"],
             user_emotion=inputs["user_emotion"],
+            time_context=inputs["time_context"],
         )
         messages = [{"role": "system", "content": system_content}]
         if self._looks_like_self_reference(question):
@@ -6346,9 +6369,17 @@ class AdmissionAssistant:
         chain = getattr(self, "social_thanks_chain", None)
         if chain is None:
             return fallback
+        ctx = self._time_ctx()
+        last_conflicts: list[str] = []
         for attempt in range(2):
+            extra_hint = retry_instruction
+            if attempt > 0 and last_conflicts:
+                extra_hint += (
+                    f" Bây giờ là {ctx.part_vi}; tuyệt đối không dùng: "
+                    f"{', '.join(last_conflicts)}."
+                )
             prompt_question = question if attempt == 0 else (
-                f"{question}\n\n[Yêu cầu bổ sung] {retry_instruction}"
+                f"{question}\n\n[Yêu cầu bổ sung] {extra_hint}"
             )
             try:
                 social_text = "".join(
@@ -6366,6 +6397,11 @@ class AdmissionAssistant:
                 continue
             if self._social_farewell_mismatches_thanks(question, social_text):
                 continue
+            if ctx.reliable:
+                conflicts = daypart_conflicts(social_text, ctx.part)
+                if conflicts:
+                    last_conflicts = conflicts
+                    continue
             return social_text
         return fallback
 
@@ -6383,9 +6419,17 @@ class AdmissionAssistant:
             "ngắn (tối đa 15-20 từ), chỉ là lời đáp lễ phép cho lời tạm biệt/cảm ơn "
             "của người dùng, tuyệt đối không hỏi thêm và không mời hỗ trợ gì thêm."
         )
+        ctx = self._time_ctx()
+        last_conflicts: list[str] = []
         for attempt in range(2):
+            extra_hint = retry_instruction
+            if attempt > 0 and last_conflicts:
+                extra_hint += (
+                    f" Bây giờ là {ctx.part_vi}; tuyệt đối không dùng: "
+                    f"{', '.join(last_conflicts)}."
+                )
             prompt_question = question if attempt == 0 else (
-                f"{question}\n\n[Yêu cầu bổ sung] {retry_instruction}"
+                f"{question}\n\n[Yêu cầu bổ sung] {extra_hint}"
             )
             try:
                 social_text = "".join(
@@ -6401,6 +6445,11 @@ class AdmissionAssistant:
                 continue
             if self._social_farewell_mismatches_thanks(question, social_text):
                 continue
+            if ctx.reliable:
+                conflicts = daypart_conflicts(social_text, ctx.part)
+                if conflicts:
+                    last_conflicts = conflicts
+                    continue
             return social_text
         return None
 
@@ -7579,7 +7628,9 @@ class AdmissionAssistant:
                     return
             social_text = self._generate_social_farewell(cleaned_question)
             if social_text is None:
-                farewell_resp = get_social_farewell_response(cleaned_question)
+                farewell_resp = get_social_farewell_response(
+                    cleaned_question, now=self._time_ctx().now
+                )
                 if "tạm biệt" not in farewell_resp.lower():
                     farewell_resp = f"Dạ em chào tạm biệt anh/chị ạ! {farewell_resp}"
                 yield from self._record_and_yield_text(farewell_resp)
@@ -7606,6 +7657,18 @@ class AdmissionAssistant:
                 )
             return
 
+        if (
+            not raw_scope_decision.blocked_category
+            and not self._raw_guard_blocks(cleaned_question)
+        ):
+            time_query_kind = detect_time_query(resolved_question)
+            if time_query_kind is not None:
+                self.last_provider = "time_ack"
+                yield from self._record_and_yield_text(
+                    format_time_query_answer(time_query_kind, self._time_ctx())
+                )
+                return
+
         if scope_decision.allowed and self._is_pure_chat(resolved_question):
             self.last_provider = "local"
             try:
@@ -7614,7 +7677,9 @@ class AdmissionAssistant:
                 )
             except Exception:
                 yield from self._record_and_yield_text(
-                    get_social_greeting_response(resolved_question)
+                    get_social_greeting_response(
+                        resolved_question, now=self._time_ctx().now
+                    )
                 )
             return
 

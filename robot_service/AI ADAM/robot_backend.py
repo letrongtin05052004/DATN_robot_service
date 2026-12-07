@@ -1359,8 +1359,19 @@ class RobotBackendService:
                 pass
 
     def _prewarm_static_tts(self):
-        """Pre-warm TTS lời chào trong nền để lần đánh thức đầu tiên phản hồi ngay."""
-        greeting_text = "Dạ xin chào! Em là Adam, Robot dịch vụ của Khoa Công nghệ Cơ khí IUH. Em có thể giúp gì cho anh/chị hôm nay ạ?"
+        """Pre-warm TTS 6 lời chào đánh thức theo buổi (buổi hiện tại trước) để lần wake đầu phản hồi ngay."""
+        from src.social_dialogue import (
+            WAKE_GREETING_BY_PART,
+            WAKE_GREETING_NEUTRAL,
+            get_wake_greeting,
+        )
+
+        current_greeting = get_wake_greeting()
+        greetings_to_warm = [current_greeting]
+        for text in (*WAKE_GREETING_BY_PART.values(), WAKE_GREETING_NEUTRAL):
+            if text not in greetings_to_warm:
+                greetings_to_warm.append(text)
+
         def _warm():
             try:
                 sig = _get_callable_signature(download_tts)
@@ -1369,10 +1380,16 @@ class RobotBackendService:
                     kwargs["with_timing"] = True
                 if _param_supported(sig, "use_cache"):
                     kwargs["use_cache"] = True
-                download_tts(greeting_text, **kwargs)
+                for text in greetings_to_warm:
+                    try:
+                        download_tts(text, **kwargs)
+                    except Exception:
+                        pass
             except Exception:
                 pass
-        threading.Thread(target=_warm, daemon=True, name="tts-prewarm").start()
+        th = threading.Thread(target=_warm, daemon=True, name="tts-prewarm")
+        th.start()
+        return th
 
     def _finalize_goodbye_session(self, nav_coord=None):
         """Kết thúc phiên hội thoại ngay lập tức sau câu tạm biệt mà không chặn vòng lặp."""
@@ -3582,7 +3599,11 @@ class RobotBackendService:
                 # Lời chào đánh thức Robot khi gọi "Adam ơi" hoặc chạm vào mặt Robot
                 self._clarify_streak = 0
                 self._clarify_unresolved = False
-                greeting_text = "Dạ xin chào! Em là Adam, Robot dịch vụ của Khoa Công nghệ Cơ khí IUH. Em có thể giúp gì cho anh/chị hôm nay ạ?"
+                try:
+                    from src.social_dialogue import get_wake_greeting
+                    greeting_text = get_wake_greeting()
+                except Exception:
+                    greeting_text = "Dạ xin chào! Em là Adam, Robot dịch vụ của Khoa Công nghệ Cơ khí IUH. Em có thể giúp gì cho anh/chị ạ?"
                 self.speak_text(greeting_text, emotion_before="WELCOMING", color="#00F3FF")
                 self.assistant.session_manager.add_message("assistant", greeting_text)
                 self._dispatch_runtime_emotion(

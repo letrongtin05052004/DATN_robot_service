@@ -1431,7 +1431,7 @@ class EndToEndScopeRoutingTests(unittest.TestCase):
         self.assertEqual(answer, deepseek.response)
         self.assertEqual(assistant.last_provider, "deepseek")
         self.assertEqual(len(deepseek.calls), 1)
-        self.assertEqual(deepseek.calls[0][0]["content"], MECHANICAL_EXPERT_PROMPT)
+        self.assertTrue(deepseek.calls[0][0]["content"].startswith(MECHANICAL_EXPERT_PROMPT))
 
     def test_comparison_with_partial_context_uses_deepseek_domain_prompt(self):
         deepseek = FakeDeepSeek()
@@ -1452,7 +1452,7 @@ class EndToEndScopeRoutingTests(unittest.TestCase):
         self.assertEqual(answer, deepseek.response)
         self.assertEqual(assistant.last_provider, "deepseek")
         self.assertEqual(len(deepseek.calls), 1)
-        self.assertEqual(deepseek.calls[0][0]["content"], MECHANICAL_EXPERT_PROMPT)
+        self.assertTrue(deepseek.calls[0][0]["content"].startswith(MECHANICAL_EXPERT_PROMPT))
         self.assertNotIn(partial_context, str(deepseek.calls[0]))
 
     def test_unrelated_question_is_blocked_before_deepseek(self):
