@@ -15,8 +15,10 @@ import re
 import sys
 import time
 import threading
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urljoin, urlsplit, urlunsplit
 import urllib3
 import requests
 from bs4 import BeautifulSoup
@@ -35,6 +37,11 @@ from langchain_core.documents import Document
 
 MANIFEST_PATH = ROOT / "AI ADAM/data/fme_web_manifest.json"
 SQLITE_DB_PATH = ROOT / "AI ADAM/data/khoa_co_khi.db"
+SITE_BASE = "https://fme.iuh.edu.vn/"
+HTML_LISTING_URLS = (
+    "https://fme.iuh.edu.vn/",
+    "https://fme.iuh.edu.vn/vi/thong-bao.html",
+)
 API_BASE = "https://fme.iuh.edu.vn/wp-json/wp/v2"
 
 HEADERS = {
@@ -60,9 +67,10 @@ def save_manifest(manifest: dict):
 
 def clean_html_smart(raw_html: str) -> str:
     """Làm sạch HTML thông minh:
-    - Bảo toàn định dạng bảng biểu (table cells có phân cách | rõ ràng).
-    - Giữ nguyên link tải biểu mẫu, file đính kèm PDF/Word và link nộp bài form.
-    - Chèn ngắt dòng tự nhiên cho block tags, bảo toàn ngữ nghĩa mốc thời gian, hạn nộp.
+    - Chuyển từng hàng bảng biểu (table) thành dòng có ngữ cảnh cột rõ ràng (vd: 'Ngày 26/12/2026 | SÁNG: ... | CHIỀU: ...').
+    - Giữ nguyên link tải biểu mẫu, file đính kèm PDF/Word và link nộp bài form (loại bỏ link chia sẻ MXH).
+    - Loại bỏ bộ đếm lượt xem động ('587 lượt xem') và nhãn 'Chia sẻ:' để hash nội dung ổn định.
+    - Chuẩn hóa Unicode NFC và khoảng trắng.
     """
     if not raw_html:
         return ""
@@ -70,32 +78,76 @@ def clean_html_smart(raw_html: str) -> str:
     for s in soup(["script", "style", "noscript", "iframe"]):
         s.decompose()
 
-    # 1. Định dạng các ô trong bảng biểu có ký tự phân cách | tránh dính chữ
-    for th in soup.find_all("th"):
-        th.string = f" {th.get_text().strip()} |"
-    for td in soup.find_all("td"):
-        td.string = f" {td.get_text().strip()} |"
-
-    # 2. Giữ nguyên đường dẫn URL của các liên kết tải file / biểu mẫu / form nộp
+    # 1. Loại bỏ link chia sẻ mạng xã hội và giữ nguyên đường dẫn tải file / form
     for a in soup.find_all("a"):
         href = a.get("href", "").strip()
         text = a.get_text().strip()
+        href_lower = href.lower()
+        if any(s in href_lower for s in ("facebook.com/sharer", "twitter.com/intent", "linkedin.com/sharing")):
+            a.decompose()
+            continue
         if href and ("http" in href or ".pdf" in href or ".doc" in href or "forms" in href or "box.com" in href) and href not in text:
             a.string = f"{text} (Đường dẫn: {href})"
 
+    # 2. Chuyển đổi bảng biểu thành từng hàng dễ hiểu kèm tiêu đề cột (tránh tách rời ngày & nội dung cột)
+    for table in soup.find_all("table"):
+        rows = table.find_all("tr")
+        if not rows:
+            continue
+        headers: list[str] = []
+        formatted_rows: list[str] = []
+        for r_idx, tr in enumerate(rows):
+            cells = [re.sub(r"\s+", " ", c.get_text(" ", strip=True)).strip() for c in tr.find_all(["th", "td"])]
+            if not any(cells):
+                continue
+            if r_idx == 0 and (tr.find("th") or (len(cells) >= 2 and all(len(c) <= 25 for c in cells if c))):
+                headers = cells
+                continue
+            if headers and len(cells) <= len(headers):
+                parts = []
+                for h, val in zip(headers, cells):
+                    if not val:
+                        continue
+                    parts.append(f"{h}: {val}" if h else val)
+                if parts:
+                    formatted_rows.append(" | ".join(parts))
+            else:
+                non_empty = [c for c in cells if c]
+                if non_empty:
+                    formatted_rows.append(" | ".join(non_empty))
+        table.replace_with("\n" + "\n".join(formatted_rows) + "\n")
+
     # 3. Thêm ngắt dòng sau các thẻ khối (block elements)
-    for block in soup.find_all(["p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "table"]):
+    for block in soup.find_all(["p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote"]):
         block.insert_after("\n")
 
-    text = soup.get_text()
+    text = unicodedata.normalize("NFC", soup.get_text())
     # Làm giàu ngữ nghĩa cho các cụm từ mốc thời gian / hạn nộp thông báo
     text = re.sub(r'(?i)\bThời gian nộp báo cáo\b', 'Thời gian nộp báo cáo (Hạn nộp báo cáo)', text)
     text = re.sub(r'(?i)\bThời gian nộp\b(?!\s*\()', 'Thời gian nộp (Hạn nộp)', text)
     # Chuẩn hóa khoảng trắng ngang
-    text = re.sub(r"[ \t]+", " ", text)
-    # Loại bỏ ngắt dòng rỗng thừa
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    text = re.sub(r"[ \t\xa0]+", " ", text)
+    # Loại bỏ dòng nhiễu động (lượt xem, nút chia sẻ) để hash ổn định tuyệt đối
+    lines = []
+    for raw_line in text.splitlines():
+        line = raw_line.strip().strip("\u200b")
+        if not line:
+            continue
+        if re.match(r"^[\d.,]+\s*lượt\s+xem$", line, re.I):
+            continue
+        if re.match(r"^chia\s+sẻ\s*:?$", line, re.I):
+            continue
+        lines.append(line)
     return "\n".join(lines)
+
+def _normalize_underscore_slug_url(url: str) -> str:
+    """Chuyển dấu '_' trong đường dẫn URL bài viết sang '-' để dự phòng lỗi route 404 của CMS."""
+    parts = urlsplit(url)
+    if "_" not in parts.path:
+        return url
+    fixed_path = parts.path.replace("_", "-")
+    return urlunsplit((parts.scheme, parts.netloc, fixed_path, parts.query, parts.fragment))
+
 
 def scrape_article_full(post_url: str, rendered_content: str = "") -> str:
     """Cào sâu toàn văn bài viết từ URL trực tiếp hoặc qua rendered content từ API."""
@@ -103,11 +155,16 @@ def scrape_article_full(post_url: str, rendered_content: str = "") -> str:
     if post_url:
         try:
             resp = requests.get(post_url, headers=HEADERS, verify=False, timeout=12)
+            if resp.status_code == 404:
+                alt_url = _normalize_underscore_slug_url(post_url)
+                if alt_url != post_url:
+                    resp = requests.get(alt_url, headers=HEADERS, verify=False, timeout=12)
             if resp.status_code == 200:
                 soup = BeautifulSoup(resp.text, "html.parser")
-                # Hỗ trợ cả WordPress chuẩn lẫn theme IUH (div.left-content, div.content-bottom)
+                # Hỗ trợ cả CMS IUH mới (div.article-content) lẫn WordPress / theme IUH cũ
                 entry = (
-                    soup.find("div", class_="left-content")
+                    soup.find("div", class_="article-content")
+                    or soup.find("div", class_="left-content")
                     or soup.find("div", class_="content-bottom")
                     or soup.find("div", class_="entry-content")
                     or soup.find("article")
@@ -153,16 +210,128 @@ def split_smart_chunks(title: str, text: str, date_str: str = "", url_str: str =
 
     return chunks
 
+_GENERIC_LINK_TEXTS = frozenset({"xem thêm", "chi tiết", "đọc tiếp", "read more", "xem chi tiết"})
+
+
+def _parse_vi_date(text: str) -> str:
+    """Trích xuất ngày đăng tiếng Việt / số sang chuẩn ISO YYYY-MM-DD."""
+    if not text:
+        return ""
+    m = re.search(r"(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(\d{4})", text, re.I)
+    if not m:
+        m = re.search(r"\b(\d{1,2})[-/](\d{1,2})[-/](\d{4})\b", text)
+    if not m:
+        return ""
+    day, month, year = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    if 1 <= month <= 12 and 1 <= day <= 31 and 2000 <= year <= 2100:
+        return f"{year:04d}-{month:02d}-{day:02d}"
+    return ""
+
+
+def parse_html_posts(html: str, base_url: str = SITE_BASE) -> list[dict]:
+    """Phân tích danh sách bài viết từ HTML cổng thông tin mới của fme.iuh.edu.vn."""
+    if not html:
+        return []
+    soup = BeautifulSoup(html, "html.parser")
+    by_id: dict[str, dict] = {}
+
+    for a in soup.find_all("a", href=True):
+        href = a["href"].strip()
+        m = re.search(r"-(\d+)\.html$", href)
+        if not m:
+            continue
+
+        title = a.get_text(" ", strip=True)
+        if not title or title.lower() in _GENERIC_LINK_TEXTS:
+            continue
+
+        post_id = m.group(1)
+        full_url = urljoin(base_url, href)
+
+        # Tìm ngày đăng trong thẻ card cha gần nhất
+        date_iso = ""
+        parent = a.parent
+        for _ in range(3):
+            if parent is None:
+                break
+            date_iso = _parse_vi_date(parent.get_text(" ", strip=True))
+            if date_iso:
+                break
+            parent = parent.parent
+
+        existing = by_id.get(post_id)
+        if existing is None:
+            by_id[post_id] = {
+                "id": post_id,
+                "link": full_url,
+                "title": {"rendered": title},
+                "date": date_iso,
+                "modified": date_iso,
+                "content": {"rendered": ""},
+            }
+        else:
+            if not existing["date"] and date_iso:
+                existing["date"] = date_iso
+                existing["modified"] = date_iso
+            if len(title) > len(existing["title"]["rendered"]):
+                existing["title"]["rendered"] = title
+
+    posts = list(by_id.values())
+    posts.sort(
+        key=lambda p: (p.get("date") or "0000-00-00", int(p["id"]) if str(p["id"]).isdigit() else 0),
+        reverse=True,
+    )
+    return posts
+
+
+def fetch_latest_posts_html(limit: int = 10) -> list[dict]:
+    """Lấy danh sách bài viết mới nhất từ HTML cổng thông tin fme.iuh.edu.vn."""
+    merged: dict[str, dict] = {}
+    for list_url in HTML_LISTING_URLS:
+        try:
+            resp = requests.get(list_url, headers=HEADERS, verify=False, timeout=12)
+            if resp.status_code != 200:
+                print(f"[FME Web] HTML listing {list_url} returned status {resp.status_code}")
+                continue
+            for post in parse_html_posts(resp.text, base_url=SITE_BASE):
+                pid = str(post["id"])
+                if pid not in merged:
+                    merged[pid] = post
+                elif not merged[pid].get("date") and post.get("date"):
+                    merged[pid]["date"] = post["date"]
+                    merged[pid]["modified"] = post["modified"]
+            if len(merged) >= limit:
+                break
+        except Exception as e:
+            print(f"[FME Web] Lỗi kết nối HTML listing {list_url}: {e}")
+
+    posts = list(merged.values())
+    posts.sort(
+        key=lambda p: (p.get("date") or "0000-00-00", int(p["id"]) if str(p["id"]).isdigit() else 0),
+        reverse=True,
+    )
+    return posts[:limit]
+
+
 def fetch_latest_posts(limit: int = 10) -> list[dict]:
+    # Ưu tiên 1: Cổng thông tin HTML mới của fme.iuh.edu.vn
+    html_posts = fetch_latest_posts_html(limit=limit)
+    if html_posts:
+        return html_posts
+
+    # Dự phòng: WordPress REST API (nếu website khôi phục endpoint cũ)
     url = f"{API_BASE}/posts?per_page={limit}"
     try:
         resp = requests.get(url, headers=HEADERS, verify=False, timeout=12)
         if resp.status_code == 200:
-            return resp.json()
+            data = resp.json()
+            if data:
+                return data
         print(f"[FME Web] API posts returned status {resp.status_code}")
     except Exception as e:
         print(f"[FME Web] Lỗi kết nối API posts: {e}")
-    return []
+
+    raise RuntimeError("Không thể lấy danh sách bài viết từ website fme.iuh.edu.vn.")
 
 def fetch_pages(limit: int = 10) -> list[dict]:
     url = f"{API_BASE}/pages?per_page={limit}"
@@ -213,7 +382,8 @@ def sync_new_posts(limit: int = 10, force_all: bool = False, include_pages: bool
             if not clean_content:
                 continue
 
-            content_hash = hashlib.md5((title + modified_str + clean_content).encode("utf-8")).hexdigest()
+            # Hash chỉ dựa trên tiêu đề + nội dung chuẩn hóa (không gồm lượt xem / modified)
+            content_hash = hashlib.sha256((title + "\n" + clean_content).encode("utf-8")).hexdigest()
 
             last_rec = manifest.get(key_id) or manifest.get(item_id)
             if not force_all and last_rec and last_rec.get("hash") == content_hash:
@@ -230,7 +400,7 @@ def sync_new_posts(limit: int = 10, force_all: bool = False, include_pages: bool
                 f"Nội dung chi tiết:\n{clean_content}"
             )
 
-            # 1. Nạp và Phê duyệt vào SQLite KnowledgeStore (web_documents + source_versions + knowledge_chunks + FTS5)
+            # 1. Nạp và Phê duyệt vào SQLite KnowledgeStore (nguồn chân lý duy nhất: web_documents + source_versions + knowledge_chunks + FTS5)
             try:
                 doc_id, ver_id, action = knowledge_store.ingest_document(
                     url_or_identifier=item_url,
@@ -246,40 +416,14 @@ def sync_new_posts(limit: int = 10, force_all: bool = False, include_pages: bool
                     knowledge_store.approve(
                         version_id=ver_id,
                         reviewer="fme_auto_watcher",
-                        reason="Đồng bộ và cào tự động từ WordPress fme.iuh.edu.vn",
+                        reason="Đồng bộ và cào tự động từ fme.iuh.edu.vn",
                     )
                     print(f"    ✔ SQLite KnowledgeStore: {action} (doc_id={doc_id}, ver_id={ver_id}) -> APPROVED & FTS5 indexed")
+                else:
+                    print(f"    • SQLite KnowledgeStore: unchanged (doc_id={doc_id}, ver_id={ver_id})")
             except Exception as sql_err:
                 print(f"    ⚠ Cảnh báo nạp SQLite: {sql_err}")
-                doc_id, ver_id = int(item_id) if item_id.isdigit() else 9999, int(item_id) if item_id.isdigit() else 9999
-
-            # 2. Cắt chunks ngữ nghĩa và nạp vào ChromaDB với metadata tương thích hoàn toàn
-            chunks = split_smart_chunks(title, clean_content, date_str=modified_str or date_str, url_str=item_url)
-            for idx, chunk_text in enumerate(chunks, start=1):
-                chunk_id = f"fme_{prefix}_{item_id}_{idx}"
-                chunk_doc = Document(
-                    page_content=chunk_text,
-                    metadata={
-                        "source": "fme_website",
-                        "source_type": "web",
-                        "post_id": item_id,
-                        "url": item_url,
-                        "source_url": item_url,
-                        "title": title,
-                        "topic": title,
-                        "date": date_str,
-                        "modified": modified_str,
-                        "chunk_index": idx,
-                        "entity_type": "web_document_chunk",
-                        "entity_id": f"{prefix}_{item_id}_{idx}",
-                        "document_id": str(doc_id),
-                        "version_id": str(ver_id),
-                        "review_status": "APPROVED",
-                        "is_verified": True,
-                    },
-                    id=chunk_id
-                )
-                docs_to_add.append(chunk_doc)
+                continue
 
             manifest[key_id] = {
                 "title": title,
@@ -287,30 +431,29 @@ def sync_new_posts(limit: int = 10, force_all: bool = False, include_pages: bool
                 "date": date_str,
                 "modified": modified_str,
                 "hash": content_hash,
-                "chunks_count": len(chunks),
                 "is_page": is_page,
                 "document_id": doc_id,
                 "version_id": ver_id,
                 "char_length": len(clean_content),
                 "synced_at": datetime.now(timezone.utc).isoformat(),
             }
-            updated_items.append({
-                "id": item_id,
-                "title": title,
-                "url": item_url,
-                "chunks": len(chunks),
-                "is_page": is_page,
-                "char_length": len(clean_content)
-            })
+            if action in ("created", "new_version") or force_all:
+                updated_items.append({
+                    "id": item_id,
+                    "title": title,
+                    "url": item_url,
+                    "is_page": is_page,
+                    "char_length": len(clean_content),
+                })
 
-        if docs_to_add:
-            print(f"[FME Web] Đang nhúng {len(docs_to_add)} chunks toàn văn vào ChromaDB (collection: mechanical_admission)...")
-            vector_store = get_vector_store()
-            doc_ids = [d.id for d in docs_to_add]
-            vector_store.add_documents(documents=docs_to_add, ids=doc_ids)
+        if updated_items:
+            # 2. ChromaDB là bản chiếu duy nhất của SQLite (cùng khóa web_document_chunk:{kc.id} với FTS5)
+            print(f"[FME Web] Đang đồng bộ ChromaDB từ SQLite KnowledgeStore ({len(updated_items)} bài viết mới)...")
+            get_vector_store(force_rebuild=False)
             save_manifest(manifest)
-            print(f"[FME Web] ✅ Đã nạp thành công {len(updated_items)} bài viết cào toàn văn vào CẢ SQLite FTS5 và ChromaDB!")
+            print(f"[FME Web] ✅ Đã đồng bộ thành công {len(updated_items)} bài viết vào CẢ SQLite FTS5 và ChromaDB!")
         else:
+            save_manifest(manifest)
             print("[FME Web] Bộ nhớ tri thức đã đồng bộ hoàn toàn với website. Không có bài viết mới.")
 
         return updated_items

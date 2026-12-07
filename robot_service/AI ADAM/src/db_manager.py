@@ -1,12 +1,30 @@
 import os
 import hashlib
 import shutil
+import threading
 import pandas as pd
 from langchain_chroma import Chroma
 from langchain_ollama import OllamaEmbeddings
 from langchain_core.documents import Document
 from src import config
 from src.database_schema import ensure_schema
+
+_VECTOR_DB_LOCK = threading.RLock()
+
+
+def _release_chroma_clients():
+    """Đóng và xóa cache SharedSystemClient của ChromaDB trước khi xóa/tạo lại thư mục DB."""
+    try:
+        from chromadb.api.shared_system_client import SharedSystemClient
+        systems = list(SharedSystemClient._identifier_to_system.values())
+        for system in systems:
+            try:
+                system.stop()
+            except Exception:
+                pass
+        SharedSystemClient.clear_system_cache()
+    except Exception:
+        pass
 
 def calculate_md5(file_path):
     """Tính toán mã MD5 của một file."""
@@ -208,57 +226,62 @@ def build_vector_db(db_path, embeddings):
     finally:
         conn.close()
 
-    # Xóa database cũ nếu tồn tại để rebuild hoàn chỉnh
-    if os.path.exists(config.VECTOR_DB_DIR):
-        try:
-            shutil.rmtree(config.VECTOR_DB_DIR)
-            import time
-            time.sleep(1)
-        except Exception:
-            pass
-            
-    if documents:
-        vector_store = Chroma.from_documents(
-            documents=documents,
-            embedding=embeddings,
-            persist_directory=config.VECTOR_DB_DIR,
-            collection_name="mechanical_admission"
-        )
-    else:
-        vector_store = Chroma(
-            collection_name="mechanical_admission",
-            persist_directory=config.VECTOR_DB_DIR,
-            embedding_function=embeddings
-        )
-    return vector_store
+    with _VECTOR_DB_LOCK:
+        # Đóng toàn bộ ChromaDB client đang mở trong process trước khi xóa thư mục (tránh lỗi SQLite 1032 readonly database)
+        _release_chroma_clients()
+
+        # Xóa database cũ nếu tồn tại để rebuild hoàn chỉnh
+        if os.path.exists(config.VECTOR_DB_DIR):
+            try:
+                shutil.rmtree(config.VECTOR_DB_DIR)
+                import time
+                time.sleep(0.5)
+            except Exception:
+                pass
+
+        if documents:
+            vector_store = Chroma.from_documents(
+                documents=documents,
+                embedding=embeddings,
+                persist_directory=config.VECTOR_DB_DIR,
+                collection_name="mechanical_admission"
+            )
+        else:
+            vector_store = Chroma(
+                collection_name="mechanical_admission",
+                persist_directory=config.VECTOR_DB_DIR,
+                embedding_function=embeddings
+            )
+        return vector_store
 
 def get_vector_store(force_rebuild=False, db_path=None):
     """
     Lấy Chroma vector store. Tự động kiểm tra thay đổi file SQLite CSDL 
     và rebuild database nếu có thay đổi hoặc bắt buộc rebuild.
     """
-    embeddings = OllamaEmbeddings(model=config.EMBEDDING_MODEL)
-    target_db_path = db_path or os.getenv("SQLITE_DB_PATH") or config.SQLITE_DB_PATH
-    
-    current_hash = calculate_data_hash(target_db_path)
-    saved_hash = get_saved_hash()
-    
-    db_exists = os.path.exists(config.VECTOR_DB_DIR)
-    needs_rebuild = not db_exists or current_hash != saved_hash or force_rebuild
-    
-    if needs_rebuild:
-        vector_store = build_vector_db(target_db_path, embeddings)
-        post_hash = calculate_data_hash(target_db_path)
-        if post_hash:
-            save_hash(post_hash)
-    else:
-        vector_store = Chroma(
-            collection_name="mechanical_admission",
-            persist_directory=config.VECTOR_DB_DIR,
-            embedding_function=embeddings
-        )
+    with _VECTOR_DB_LOCK:
+        embeddings = OllamaEmbeddings(model=config.EMBEDDING_MODEL)
+        target_db_path = db_path or os.getenv("SQLITE_DB_PATH") or config.SQLITE_DB_PATH
         
-    return vector_store
+        current_hash = calculate_data_hash(target_db_path)
+        saved_hash = get_saved_hash()
+        
+        db_exists = os.path.exists(config.VECTOR_DB_DIR)
+        needs_rebuild = not db_exists or current_hash != saved_hash or force_rebuild
+        
+        if needs_rebuild:
+            vector_store = build_vector_db(target_db_path, embeddings)
+            post_hash = calculate_data_hash(target_db_path)
+            if post_hash:
+                save_hash(post_hash)
+        else:
+            vector_store = Chroma(
+                collection_name="mechanical_admission",
+                persist_directory=config.VECTOR_DB_DIR,
+                embedding_function=embeddings
+            )
+            
+        return vector_store
 
 def get_retriever(force_rebuild=False):
     """Trả về retriever để truy xuất dữ liệu."""

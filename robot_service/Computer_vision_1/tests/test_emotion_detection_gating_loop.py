@@ -241,7 +241,8 @@ def test_engaged_gate_wakes_mediapipe_and_resets_cleanly_on_exit():
     assert len(tracker.track_calls) == 2  # MediaPipe NOT called on gated exit
     assert smoother.reset_calls == 1
     assert tracker.target_selector.reset_calls == 1
-    assert gesture_detector.last_seq == 0
+    assert gesture_detector._smile_gate._state is False
+    assert gesture_detector.last_seq == 1  # monotonic seq preserved for same session_id
     assert state.last_face_seen is False
     assert s3["should_publish_detection"] is True
     assert s3["payload"] is not None
@@ -560,7 +561,8 @@ def test_active_gate_preserves_tta_fusion_and_resets_gesture_when_face_lost_in_h
     assert step_hold_missing["payload"]["face_detected"] is False
     assert smoother.reset_calls == 1
     assert tracker.target_selector.reset_calls == 1
-    assert gesture_detector.last_seq == 0
+    assert gesture_detector._smile_gate._state is False
+    assert gesture_detector.last_seq == 1  # monotonic seq preserved for same session_id
 
 
 def test_process_vision_step_records_microsecond_telemetry():

@@ -3,11 +3,13 @@ import io
 import time
 import math
 import wave
+import hashlib
+import threading
 import subprocess
 import tempfile
 import struct
 import statistics
-from collections import deque
+from collections import OrderedDict, deque
 try:
     import numpy as np
 except ImportError:
@@ -550,6 +552,8 @@ class I2SMicrophoneRecorder:
             self.silence_threshold = getattr(config, 'SILENCE_THRESHOLD', 180)
 
         self.silence_duration = getattr(config, 'SILENCE_DURATION', 2.2)
+        self.idle_silence_duration = float(getattr(config, 'IDLE_SILENCE_DURATION', 1.0))
+        self.trailing_silence_keep_s = float(getattr(config, 'TRAILING_SILENCE_KEEP_S', 0.30))
         self.min_speech_duration = getattr(config, 'MIN_SPEECH_DURATION', 0.3)
         self.noise_floor = 0.0
         self.vad_tracker = AdaptiveVADTracker(
@@ -558,6 +562,7 @@ class I2SMicrophoneRecorder:
             loopback_mode=self.loopback_test,
         )
         self._motion_state_provider = None
+        self._conversation_active_provider = None
         self._vad_hpf = BiquadHighPassFilter(
             cutoff_hz=float(getattr(config, "MOVING_VAD_HPF_HZ", 250.0)),
             sample_rate=self.target_sample_rate,
@@ -1223,6 +1228,7 @@ class I2SMicrophoneRecorder:
         silence_start_time = None
         speech_start_time = None
         active_speech_chunks = 0
+        last_speech_frame_idx = -1
         chunk_duration = self.chunk_size / float(self.target_sample_rate)
         max_duration = getattr(config, 'MAX_SPEECH_DURATION', 15.0)
         adaptive_motion_on = (
@@ -1450,6 +1456,7 @@ class I2SMicrophoneRecorder:
                     peak_phrase_rms = float(rms)
                     frames_16k.extend(pre_roll)
                     pre_roll.clear()
+                    last_speech_frame_idx = len(frames_16k) - 1
                     float_rms = rms / 32768.0
                     prefix = "[LOOPBACK TEST] " if getattr(self, 'loopback_test', False) else ""
                     print(
@@ -1463,10 +1470,24 @@ class I2SMicrophoneRecorder:
                     silero_phrase_speech_s += float(silero_res.get("speech_s", 0.0))
                     silero_phrase_probs.extend(silero_res.get("probs", []))
                 peak_phrase_rms = max(peak_phrase_rms if 'peak_phrase_rms' in locals() else float(vad_rms), float(vad_rms))
+                conv_provider = getattr(self, "_conversation_active_provider", None)
+                conv_state = None
+                if callable(conv_provider):
+                    try:
+                        conv_state = conv_provider()
+                    except Exception:
+                        conv_state = None
+                if conv_state is False and not getattr(self, 'loopback_test', False):
+                    base_silence_duration = min(
+                        self.silence_duration,
+                        max(0.8, float(getattr(self, 'idle_silence_duration', getattr(config, 'IDLE_SILENCE_DURATION', 1.0)))),
+                    )
+                else:
+                    base_silence_duration = self.silence_duration
                 eff_silence_duration = (
-                    min(self.silence_duration, float(getattr(config, 'MOVING_SILENCE_DURATION', 1.0)))
+                    min(base_silence_duration, float(getattr(config, 'MOVING_SILENCE_DURATION', 1.0)))
                     if (adaptive_motion_on and is_moving_vad)
-                    else self.silence_duration
+                    else base_silence_duration
                 )
                 if adaptive_motion_on and is_moving_vad:
                     recent_speaking_rms.append(float(vad_rms))
@@ -1567,6 +1588,7 @@ class I2SMicrophoneRecorder:
                 )
                 if vad_rms > self.silence_threshold:
                     active_speech_chunks += 1
+                    last_speech_frame_idx = len(frames_16k) - 1
                     silence_start_time = None
                     if speech_start_time and (time.monotonic() - speech_start_time > eff_max_duration):
                         if silero_gate is not None and getattr(silero_gate, "active", False):
@@ -1667,7 +1689,11 @@ class I2SMicrophoneRecorder:
                                 self._commit_pending_noise_profile()
                             except Exception as prof_err:
                                 print(f"[Audio Hardware] Pending profile commit skipped: {prof_err}")
-                            raw_wav = self._package_wav(frames_16k)
+                            packaged_frames = self._trim_trailing_silence(
+                                frames_16k, last_speech_frame_idx, chunk_duration
+                            )
+                            self.last_phrase_metrics["trimmed_frames"] = len(frames_16k) - len(packaged_frames)
+                            raw_wav = self._package_wav(packaged_frames)
                             return self.apply_sox_noise_reduction(raw_wav)
                         else:
                             prefix = "[LOOPBACK TEST] " if getattr(self, 'loopback_test', False) else ""
@@ -1727,6 +1753,17 @@ class I2SMicrophoneRecorder:
         except Exception as err:
             print(f"[Audio Hardware] Warning clearing microphone buffer: {err}")
 
+    def _trim_trailing_silence(self, frames, last_speech_frame_idx: int, chunk_duration: float):
+        """Trim excess trailing silence frames while retaining a short natural tail."""
+        if not frames or last_speech_frame_idx < 0 or chunk_duration <= 0:
+            return frames
+        keep_s = max(0.0, float(getattr(self, 'trailing_silence_keep_s', getattr(config, 'TRAILING_SILENCE_KEEP_S', 0.30))))
+        keep_chunks = max(1, int(round(keep_s / chunk_duration)))
+        cutoff = last_speech_frame_idx + 1 + keep_chunks
+        if cutoff < len(frames):
+            return frames[:cutoff]
+        return frames
+
     def _package_wav(self, frames):
         """Package 16-bit, 16 kHz mono PCM chunks as a WAV file."""
         wav_buffer = io.BytesIO()
@@ -1765,6 +1802,14 @@ class I2SSpeakerPlayer:
         self.cancel_event = None
         self.aplay_timeout = getattr(config, 'ALSA_PLAYBACK_TIMEOUT', 120)
         self.ffmpeg_timeout = getattr(config, 'FFMPEG_TIMEOUT', 60)
+        self._decoded_wav_cache = OrderedDict()
+        self._decoded_wav_cache_lock = threading.Lock()
+        self._decoded_wav_cache_max_items = max(
+            0, int(getattr(config, 'DECODED_AUDIO_CACHE_MAX_ITEMS', 16))
+        )
+        self._decoded_wav_cache_max_bytes = max(
+            0, int(getattr(config, 'DECODED_AUDIO_CACHE_MAX_BYTES', 512 * 1024))
+        )
 
     @staticmethod
     def probe_audio_format(audio_bytes: bytes) -> str:
@@ -1861,49 +1906,87 @@ class I2SSpeakerPlayer:
             else f"volume={boost_factor:.2f}"
         )
 
+        cache_enabled = (
+            self._decoded_wav_cache_max_items > 0
+            and len(audio_bytes) <= self._decoded_wav_cache_max_bytes
+        )
+        cache_key = (
+            (hashlib.sha256(audio_bytes).hexdigest(), round(boost_factor, 2))
+            if cache_enabled
+            else None
+        )
+        cached_wav_bytes = None
+        if cache_key is not None:
+            with self._decoded_wav_cache_lock:
+                cached_wav_bytes = self._decoded_wav_cache.get(cache_key)
+                if cached_wav_bytes is not None:
+                    self._decoded_wav_cache.move_to_end(cache_key)
+
         with tempfile.TemporaryDirectory(prefix="audio_playback_") as temp_dir:
             input_file = os.path.join(temp_dir, f"input.{fmt}")
             output_file = os.path.join(temp_dir, "output.wav")
 
-            try:
-                with open(input_file, "wb") as f:
-                    f.write(audio_bytes)
-            except Exception as io_err:
-                print(f"[Audio Hardware] [write] Failed to write temporary audio file: {io_err}")
-                return False
+            if cached_wav_bytes is not None:
+                try:
+                    with open(output_file, "wb") as f:
+                        f.write(cached_wav_bytes)
+                except Exception as io_err:
+                    print(f"[Audio Hardware] [cache] Failed to write cached WAV: {io_err}")
+                    cached_wav_bytes = None
 
-            cmd_ffmpeg = [
-                "ffmpeg", "-y", "-v", "warning",
-                "-i", input_file,
-                "-af", af_filter,
-                "-ar", "48000", "-ac", "2",
-                "-f", "wav", output_file
-            ]
+            if cached_wav_bytes is None:
+                try:
+                    with open(input_file, "wb") as f:
+                        f.write(audio_bytes)
+                except Exception as io_err:
+                    print(f"[Audio Hardware] [write] Failed to write temporary audio file: {io_err}")
+                    return False
 
-            try:
-                res_ffmpeg = subprocess.run(
-                    cmd_ffmpeg,
-                    capture_output=True,
-                    timeout=self.ffmpeg_timeout,
-                )
-            except subprocess.TimeoutExpired:
-                print(f"[Audio Hardware] [decode] ffmpeg conversion timed out after {self.ffmpeg_timeout}s.")
-                return False
-            except Exception as conv_err:
-                print(f"[Audio Hardware] [decode] ffmpeg execution error: {conv_err}")
-                return False
+                cmd_ffmpeg = [
+                    "ffmpeg", "-y", "-v", "warning",
+                    "-i", input_file,
+                    "-af", af_filter,
+                    "-ar", "48000", "-ac", "2",
+                    "-f", "wav", output_file
+                ]
 
-            if res_ffmpeg.returncode != 0:
-                err_snippet = res_ffmpeg.stderr.decode("utf-8", errors="replace").strip()[:300]
-                print(
-                    f"[Audio Hardware] [decode] ffmpeg conversion failed (code {res_ffmpeg.returncode}): "
-                    f"{err_snippet}"
-                )
-                return False
+                try:
+                    res_ffmpeg = subprocess.run(
+                        cmd_ffmpeg,
+                        capture_output=True,
+                        timeout=self.ffmpeg_timeout,
+                    )
+                except subprocess.TimeoutExpired:
+                    print(f"[Audio Hardware] [decode] ffmpeg conversion timed out after {self.ffmpeg_timeout}s.")
+                    return False
+                except Exception as conv_err:
+                    print(f"[Audio Hardware] [decode] ffmpeg execution error: {conv_err}")
+                    return False
 
-            if not os.path.exists(output_file) or os.path.getsize(output_file) <= 44:
-                print("[Audio Hardware] [decode] ffmpeg produced empty or invalid WAV output.")
-                return False
+                if res_ffmpeg.returncode != 0:
+                    err_snippet = res_ffmpeg.stderr.decode("utf-8", errors="replace").strip()[:300]
+                    print(
+                        f"[Audio Hardware] [decode] ffmpeg conversion failed (code {res_ffmpeg.returncode}): "
+                        f"{err_snippet}"
+                    )
+                    return False
+
+                if not os.path.exists(output_file) or os.path.getsize(output_file) <= 44:
+                    print("[Audio Hardware] [decode] ffmpeg produced empty or invalid WAV output.")
+                    return False
+
+                if cache_key is not None:
+                    try:
+                        with open(output_file, "rb") as f:
+                            decoded_bytes = f.read()
+                        if len(decoded_bytes) <= 4 * 1024 * 1024:
+                            with self._decoded_wav_cache_lock:
+                                self._decoded_wav_cache[cache_key] = decoded_bytes
+                                self._decoded_wav_cache.move_to_end(cache_key)
+                                while len(self._decoded_wav_cache) > self._decoded_wav_cache_max_items:
+                                    self._decoded_wav_cache.popitem(last=False)
+                    except Exception:
+                        pass
 
             cmd_aplay = ["aplay", "-q", "-D", self.output_device, output_file]
 

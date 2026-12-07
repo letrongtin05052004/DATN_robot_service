@@ -133,6 +133,68 @@ class GazeBridgeTests(unittest.TestCase):
         p3 = {"face_detected": True, "gesture": "blink", "gesture_seq": 1}
         self.assertFalse(bridge.handle(p3))
 
+    def test_gaze_bridge_forwards_gestures_after_gesture_detector_face_loss_reset(self):
+        """Regression: GestureDetector.reset() on face loss must not stall GazeBridge dedup."""
+        import importlib.util
+        import sys
+        from pathlib import Path
+
+        gd_path = Path(__file__).resolve().parents[2] / "Computer_vision_1" / "gesture_detector.py"
+        spec = importlib.util.spec_from_file_location("gesture_detector_under_test", gd_path)
+        gd_mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = gd_mod
+        spec.loader.exec_module(gd_mod)
+
+        detector = gd_mod.GestureDetector(session_id="sess_e2e")
+        server = FakeWebSocketServer()
+        clock = [100.0]
+        bridge = GazeBridge(server, clock=lambda: clock[0])
+
+        def emit_event(ev):
+            clock[0] += 0.01  # within rate limit; gesture must bypass rate limit
+            return bridge.handle({
+                "face_detected": True,
+                "face_x": 0.0,
+                "face_y": 0.0,
+                "gesture": ev.gesture.name.lower(),
+                "gesture_seq": ev.seq,
+                "gesture_session_id": ev.session_id,
+            })
+
+        # Trigger 3 gestures before face loss
+        detector.update({"mouthSmileLeft": 1.0, "mouthSmileRight": 1.0}, 0.0)
+        detector.update({"mouthSmileLeft": 1.0, "mouthSmileRight": 1.0}, 0.1)
+        ev1 = detector.update({"mouthSmileLeft": 1.0, "mouthSmileRight": 1.0}, 0.2)[0]
+        self.assertTrue(emit_event(ev1))
+
+        detector.update({"eyeBlinkLeft": 1.0, "eyeBlinkRight": 1.0}, 0.3)
+        ev2 = detector.update({"eyeBlinkLeft": 1.0, "eyeBlinkRight": 1.0}, 0.4)[0]
+        self.assertTrue(emit_event(ev2))
+
+        detector.update({"eyeBlinkLeft": 1.0, "eyeBlinkRight": 0.0}, 0.5)
+        detector.update({"eyeBlinkLeft": 1.0, "eyeBlinkRight": 0.0}, 0.6)
+        ev3 = detector.update({"eyeBlinkLeft": 1.0, "eyeBlinkRight": 0.0}, 0.7)[0]
+        self.assertTrue(emit_event(ev3))
+
+        # Face loss resets detector without changing session_id
+        detector.reset()
+        clock[0] += 0.2
+        bridge.handle({"face_detected": False, "face_x": 0.0, "face_y": 0.0})
+
+        # Next blink and wink MUST still pass GazeBridge
+        detector.update({"eyeBlinkLeft": 1.0, "eyeBlinkRight": 1.0}, 1.0)
+        ev4 = detector.update({"eyeBlinkLeft": 1.0, "eyeBlinkRight": 1.0}, 1.1)[0]
+        self.assertTrue(emit_event(ev4))
+        self.assertEqual(server.calls[-1][1]["gesture"], "blink")
+        self.assertEqual(server.calls[-1][1]["gesture_seq"], 4)
+
+        detector.update({"eyeBlinkLeft": 0.0, "eyeBlinkRight": 1.0}, 1.2)
+        detector.update({"eyeBlinkLeft": 0.0, "eyeBlinkRight": 1.0}, 1.3)
+        ev5 = detector.update({"eyeBlinkLeft": 0.0, "eyeBlinkRight": 1.0}, 1.4)[0]
+        self.assertTrue(emit_event(ev5))
+        self.assertEqual(server.calls[-1][1]["gesture"], "wink")
+        self.assertEqual(server.calls[-1][1]["gesture_seq"], 5)
+
 
 class WebSocketGazeEventTests(unittest.TestCase):
     def test_event_is_bounded_and_has_latency_timestamps(self):

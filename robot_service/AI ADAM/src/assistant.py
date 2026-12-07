@@ -1207,13 +1207,32 @@ class AdmissionAssistant:
         return True
 
     @staticmethod
+    def _matches_informal_may_phrase(
+        cleaned_question: str, norm_q: str, tail: str
+    ) -> bool:
+        """Khớp đại từ 'mày' + tail mà không nhầm với danh từ 'máy' (chế tạo máy, thiết kế máy)."""
+        raw_lower = (cleaned_question or "").lower()
+        if re.search(r"\bmáy\b", raw_lower) and not re.search(r"\bmày\b", raw_lower):
+            return False
+        if re.search(r"\bmày\b", raw_lower):
+            return bool(re.search(r"\bmay\s+" + re.escape(tail) + r"\b", norm_q))
+        return bool(
+            re.search(
+                r"(?:^|(?:e|oi|nay|adam|robot|cho hoi|cho minh hoi)\s+)may\s+"
+                + re.escape(tail)
+                + r"\b",
+                norm_q,
+            )
+        )
+
+    @staticmethod
     def _is_adam_identity_question(cleaned_question: str) -> bool:
         norm_q = normalize_text(cleaned_question)
         if not norm_q:
             return False
         identity_patterns = (
-            "ban la ai", "em la ai", "may la ai", "adam la ai",
-            "ban ten gi", "em ten gi", "may ten gi", "ten cua ban",
+            "ban la ai", "em la ai", "adam la ai",
+            "ban ten gi", "em ten gi", "ten cua ban",
             "gioi thieu ban than", "gioi thieu ve ban", "gioi thieu ve minh",
             "ban la robot gi", "em la robot gi", "ban la loai robot gi",
             "ban la tro ly hay", "em la tro ly hay",
@@ -1225,11 +1244,19 @@ class AdmissionAssistant:
         specific_keywords = (
             "phong", "nganh", "thay ", "co giao", "giang vien",
             "xet tuyen", "tuyen sinh", "o dau", "cho nao", "hoc phi", "diem chuan",
+            "bo mon", "truong bo mon", "truong khoa", "pho khoa",
+            "pho truong khoa", "truong xuong", "nhan su", "chu nhiem",
+            "co van", "che tao may", "thiet ke may",
         )
-        return (
-            any(re.search(r"\b" + re.escape(p) + r"\b", norm_q) for p in identity_patterns)
-            and not any(k in norm_q for k in specific_keywords)
+        matched_identity = any(
+            re.search(r"\b" + re.escape(p) + r"\b", norm_q) for p in identity_patterns
+        ) or any(
+            AdmissionAssistant._matches_informal_may_phrase(
+                cleaned_question, norm_q, tail
+            )
+            for tail in ("la ai", "ten gi")
         )
+        return matched_identity and not any(k in norm_q for k in specific_keywords)
 
     @staticmethod
     def _is_pure_chat(cleaned_question: str) -> bool:
@@ -1237,17 +1264,26 @@ class AdmissionAssistant:
         conversational_terms = [
             "chao", "xin chao", "hello", "hi", "alo", "cam on", "thank",
             "tam biet", "bye", "hen gap lai", "ban ten gi", "em ten gi",
-            "may ten gi", "ten la gi", "khoe khong", "ban la ai", "em la ai",
-            "may la ai", "gioi thieu ban than", "gioi thieu ve minh"
+            "ten la gi", "khoe khong", "ban la ai", "em la ai",
+            "gioi thieu ban than", "gioi thieu ve minh"
         ]
         specific_keywords = [
             "phong", "khoa co khi", "nganh", "thay ", "co giao", "giang vien",
-            "xet tuyen", "tuyen sinh", "o dau", "cho nao"
+            "xet tuyen", "tuyen sinh", "o dau", "cho nao",
+            "bo mon", "truong bo mon", "truong khoa", "pho khoa",
+            "pho truong khoa", "truong xuong", "nhan su", "chu nhiem",
+            "co van", "che tao may", "thiet ke may",
         ]
-        return (
-            any(re.search(r'\b' + re.escape(term) + r'\b', norm_q) for term in conversational_terms)
-            and not any(keyword in norm_q for keyword in specific_keywords)
+        matched_chat = any(
+            re.search(r'\b' + re.escape(term) + r'\b', norm_q)
+            for term in conversational_terms
+        ) or any(
+            AdmissionAssistant._matches_informal_may_phrase(
+                cleaned_question, norm_q, tail
+            )
+            for tail in ("la ai", "ten gi")
         )
+        return matched_chat and not any(keyword in norm_q for keyword in specific_keywords)
 
     @staticmethod
     def _not_found_response() -> str:

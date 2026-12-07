@@ -164,6 +164,8 @@ class GestureDetector:
         self._last_smile_time = -self.smile_cooldown
         self._last_blink_time = -self.blink_cooldown
         self._last_wink_time = -self.wink_cooldown
-        self._seq = 0
         if new_session_id is not None:
-            self.session_id = str(new_session_id)
+            normalized_session_id = str(new_session_id)
+            if normalized_session_id != self.session_id:
+                self.session_id = normalized_session_id
+                self._seq = 0

@@ -13,9 +13,10 @@ from src.database_schema import ensure_schema, normalize_search_text
 
 
 _STOP_WORDS = {
-    "ai", "anh", "ban", "chi", "cho", "cua", "dan", "dau", "de", "den", "di", "em", "gi",
+    "ai", "anh", "ban", "biet", "chi", "cho", "cua", "dan", "dau", "de", "den", "di", "em", "gi",
     "hanh", "hay", "hoi", "hop", "khoa", "la", "mai", "minh", "mot", "nao", "ngay", "nhung",
-    "noi", "o", "phu", "the", "thoi", "thong", "thuc", "tin", "toi", "trach", "va", "ve",
+    "noi", "o", "phu", "the", "theo", "thoi", "thong", "thuc", "tin", "toi", "trach", "va",
+    "vao", "ve",
 }
 
 
@@ -307,10 +308,20 @@ def requires_verified_internal_source(question: str) -> bool:
         "ma nganh", "hoc phi", "tuyen sinh", "diem chuan", "lich hoc",
         "lich thi", "giao vu",
         "thoi khoa bieu", "phong hoc", "khang dinh phong",
+        # Thông báo / lịch học vụ đặc thù của Khoa Cơ khí
+        "khoa luan", "kltn", "bao cao giua ky", "bao cao cuoi ky",
+        "thuyet minh", "poster", "trao bang", "nhan bang", "nghi tet",
     )
     if _is_uncertain_room_assertion_query(normalized):
         return True
     if any(pattern in normalized for pattern in internal_patterns):
+        return True
+    # Các từ rộng (tốt nghiệp, thực tập, hội thảo, tuyển dụng) chỉ yêu cầu nguồn nội bộ
+    # khi đi kèm ý hỏi lịch / hạn / danh sách / thông báo cụ thể (tránh chặn câu tư vấn chung).
+    if any(k in normalized for k in ("tot nghiep", "thuc tap", "hoi thao", "tuyen dung")) and re.search(
+        r"\b(lich|han|ngay|khi nao|bao gio|thong bao|danh sach|dang ky|nop)\b",
+        normalized,
+    ):
         return True
     if _is_diagnostic_where_query(normalized):
         return False
@@ -354,17 +365,24 @@ def requires_verified_internal_source(question: str) -> bool:
 
 def expand_natural_query(question: str) -> str:
     """Mở rộng câu hỏi tự nhiên đời thường của người dùng sang các khái niệm văn bản tương đương."""
-    expanded = question
-    if re.search(r"\b(khi nao|khi nào|bao gio|bao giờ|ngay may|ngày mấy|thoi gian nao|thời gian nào)\b", question, re.I):
+    # Bỏ phần dẫn nhập rườm rà ("theo thông tin website khoa cơ khí thì ...") để giữ lõi câu hỏi
+    cleaned = re.sub(
+        r"^(?:theo\s+(?:thông\s+tin\s+)?(?:trên\s+)?(?:website|trang\s+web|web)\s+(?:của\s+)?(?:khoa\s+(?:công\s+nghệ\s+)?cơ\s+khí\s*)?(?:thì\s+)?)",
+        "",
+        (question or "").strip(),
+        flags=re.I | re.UNICODE,
+    ).strip()
+    expanded = cleaned or question
+    if re.search(r"\b(khi nao|khi nào|bao gio|bao giờ|ngay may|ngày mấy|ngay nao|ngày nào|thoi gian nao|thời gian nào)\b", expanded, re.I):
         expanded += " thời gian hạn nộp ngày tổ chức"
     if (
-        re.search(r"\b(o dau|ở đâu|cho nao|chỗ nào|phong nao|phòng nào)\b", question, re.I)
-        and re.search(r"\b(nop|nộp|ho so|hồ sơ|khoa luan|khóa luận|kltn|do an|đồ án|bao cao|báo cáo|poster)\b", question, re.I)
+        re.search(r"\b(o dau|ở đâu|cho nao|chỗ nào|phong nao|phòng nào)\b", expanded, re.I)
+        and re.search(r"\b(nop|nộp|ho so|hồ sơ|khoa luan|khóa luận|kltn|do an|đồ án|bao cao|báo cáo|poster)\b", expanded, re.I)
     ):
         expanded += " địa điểm phòng nộp"
-    if re.search(r"\b(poster|in ra|in poster|ban mem|bản mềm|ban cung|bản cứng)\b", question, re.I):
+    if re.search(r"\b(poster|in ra|in poster|ban mem|bản mềm|ban cung|bản cứng)\b", expanded, re.I):
         expanded += " poster bản mềm bản cứng file điện tử in"
-    if re.search(r"\b(luong|lương|thu nhap|thu nhập|bao nhieu tien|bao nhiêu tiền)\b", question, re.I):
+    if re.search(r"\b(luong|lương|thu nhap|thu nhập|bao nhieu tien|bao nhiêu tiền)\b", expanded, re.I):
         expanded += " thu nhập triệu đồng lương"
     return expanded
 
@@ -595,7 +613,7 @@ class HybridRetriever:
                 source_url=metadata.get("source_url", f"sqlite://khoa_co_khi/{entity_type}"),
                 entity_type=entity_type,
                 entity_id=entity_id,
-                title=metadata.get("topic") or metadata.get("title") or entity_id,
+                title=metadata.get("title") or metadata.get("topic") or entity_id,
                 updated_at=metadata.get("updated_at", ""),
                 review_status=metadata.get("review_status", "APPROVED"),
                 is_verified=bool(metadata.get("is_verified", True)),
@@ -628,32 +646,76 @@ class HybridRetriever:
         except Exception as exc:
             logger.debug("EntityResolver boost skipped in _rerank: %s", exc)
 
-        merged: dict[str, RetrievedItem] = {}
+        # Lấy các từ khóa truy vấn đã chuẩn hóa & bigram cốt lõi để tính overlap trên toàn văn chunk
+        core_q_tokens = _query_terms(question)
+        query_tokens = set(core_q_tokens)
+        q_norm_words = [
+            w for w in re.findall(r"[a-z0-9]+", normalize_search_text(question))
+            if len(w) >= 2 and w not in _STOP_WORDS
+        ]
+        query_bigrams = [f"{q_norm_words[i]} {q_norm_words[i+1]}" for i in range(len(q_norm_words) - 1)]
+
+        # Bước 1: Gộp RRF + max channel score theo từng item duy nhất (không nhân đôi overlap/entity_boost theo kênh)
+        item_by_key: dict[str, RetrievedItem] = {}
+        rrf_by_key: dict[str, float] = {}
+        max_chan_score: dict[str, float] = {}
+        channels_by_key: dict[str, set[str]] = {}
+
         for channel_items in channel_lists:
+            seen_in_channel: set[str] = set()
             for rank, item in enumerate(channel_items, 1):
                 key = item.source.key
+                if key in seen_in_channel:
+                    continue
+                seen_in_channel.add(key)
                 rrf = 1.0 / (60 + rank)
-                content_tokens = set(_query_terms(item.source.title + " " + item.content))
-                overlap = len(query_tokens & content_tokens) / max(1, len(query_tokens))
-                entity_boost = 0.0
-                if resolved_room_code:
-                    if item.source.entity_type == "phong_ban":
-                        if (
-                            item.source.entity_id == resolved_room_id
-                            or resolved_room_code in (item.content or "").upper()
-                        ):
-                            entity_boost = 0.25
-                        else:
-                            entity_boost = -0.10
-                    elif item.source.entity_type == "nhan_su" and item.source.entity_id in resolved_staff_ids:
-                        entity_boost = 0.22
-                contribution = rrf + 0.35 * overlap + 0.15 * max(0.0, min(1.0, item.score)) + entity_boost
-                if key in merged:
-                    merged[key].score += contribution
-                    merged[key].channels.update(item.channels)
+                rrf_by_key[key] = rrf_by_key.get(key, 0.0) + rrf
+                clamped = max(0.0, min(1.0, item.score))
+                if clamped > max_chan_score.get(key, 0.0):
+                    max_chan_score[key] = clamped
+                if key not in item_by_key:
+                    item_by_key[key] = item
+                    channels_by_key[key] = set(item.channels)
                 else:
-                    merged[key] = RetrievedItem(item.content, item.source, contribution, set(item.channels))
-        return sorted(merged.values(), key=lambda item: item.score, reverse=True)
+                    channels_by_key[key].update(item.channels)
+
+        # Bước 2: Tính đặc trưng nội dung ĐÚNG 1 LẦN trên toàn văn chunk (_all_terms, không cắt 15 từ)
+        scored_items: list[RetrievedItem] = []
+        for key, item in item_by_key.items():
+            full_text = (item.source.title or "") + " " + (item.content or "")
+            content_tokens = _all_terms(full_text)
+            overlap = len(query_tokens & content_tokens) / max(1, len(query_tokens))
+
+            phrase_boost = 0.0
+            if query_bigrams:
+                full_norm = normalize_search_text(full_text)
+                matched_bg = sum(1 for bg in query_bigrams if bg in full_norm)
+                phrase_boost = 0.20 * (matched_bg / len(query_bigrams))
+
+            entity_boost = 0.0
+            if resolved_room_code:
+                if item.source.entity_type == "phong_ban":
+                    if (
+                        item.source.entity_id == resolved_room_id
+                        or resolved_room_code in (item.content or "").upper()
+                    ):
+                        entity_boost = 0.25
+                    else:
+                        entity_boost = -0.10
+                elif item.source.entity_type == "nhan_su" and item.source.entity_id in resolved_staff_ids:
+                    entity_boost = 0.22
+
+            final_score = (
+                rrf_by_key[key]
+                + 0.35 * overlap
+                + phrase_boost
+                + 0.15 * max_chan_score[key]
+                + entity_boost
+            )
+            scored_items.append(
+                RetrievedItem(item.content, item.source, final_score, channels_by_key[key])
+            )
+        return sorted(scored_items, key=lambda item: item.score, reverse=True)
 
     def retrieve(
         self,
@@ -667,10 +729,20 @@ class HybridRetriever:
         vector_items = self._vector_search(search_q, max(limit * 2, 6))
         ranked = self._rerank(question, (fts_items, vector_items))
         ranked = self._filter_incompatible_entities(question, ranked)
-        ranked = self.guard.filter_items(ranked)[:limit]
-        if ranked and ranked[0].score >= 0.40:
-            top_s = ranked[0].score
-            ranked = [it for it in ranked if it.score >= top_s * 0.65]
+        ranked = self.guard.filter_items(ranked)
+        # Đa dạng hóa theo document_id (tối đa 2 chunk/tài liệu) thay vì cắt cứng top*0.65 làm rớt bài đúng
+        diversified: list[RetrievedItem] = []
+        doc_counts: dict[str, int] = {}
+        for it in ranked:
+            doc_id = it.source.document_id or ""
+            if doc_id:
+                if doc_counts.get(doc_id, 0) >= 2:
+                    continue
+                doc_counts[doc_id] = doc_counts.get(doc_id, 0) + 1
+            diversified.append(it)
+            if len(diversified) >= limit:
+                break
+        ranked = diversified
         top_score = ranked[0].score if ranked else 0.0
         accepted = bool(ranked and top_score >= config.RETRIEVAL_RELEVANCE_THRESHOLD)
         return RetrievalResult(

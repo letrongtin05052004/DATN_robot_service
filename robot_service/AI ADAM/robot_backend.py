@@ -1331,6 +1331,8 @@ class RobotBackendService:
             color="#FFA500"
         )
         self.ws_server.send_state(listening=True, conversation_active=False)
+        self._publish_conv_state(False, force=True)
+        self._prewarm_static_tts()
         
         print("\n[AI ADAM] ✅ TẤT CẢ DỊCH VỤ ĐÃ HOẠT ĐỘNG THÀNH CÔNG!")
         print("  - WebSocket Tablet: ws://0.0.0.0:8765 (Cổng kết nối USB Tethering)")
@@ -1341,6 +1343,109 @@ class RobotBackendService:
         self._start_background_watcher()
 
         self.run_loop()
+
+    def _publish_conv_state(self, active: bool, force: bool = False):
+        """Đồng bộ trạng thái hội thoại xuống Pi 5 Audio_service (IDLE vs ACTIVE)."""
+        pub_fn = getattr(self.camera_server, "publish_conversation_state", None)
+        if callable(pub_fn):
+            try:
+                pub_fn(bool(active), force=force)
+            except TypeError:
+                try:
+                    pub_fn(bool(active))
+                except Exception:
+                    pass
+            except Exception:
+                pass
+
+    def _prewarm_static_tts(self):
+        """Pre-warm TTS lời chào trong nền để lần đánh thức đầu tiên phản hồi ngay."""
+        greeting_text = "Dạ xin chào! Em là Adam, Robot dịch vụ của Khoa Công nghệ Cơ khí IUH. Em có thể giúp gì cho anh/chị hôm nay ạ?"
+        def _warm():
+            try:
+                sig = _get_callable_signature(download_tts)
+                kwargs = {"allow_fallback": True, "return_meta": True}
+                if _param_supported(sig, "with_timing"):
+                    kwargs["with_timing"] = True
+                if _param_supported(sig, "use_cache"):
+                    kwargs["use_cache"] = True
+                download_tts(greeting_text, **kwargs)
+            except Exception:
+                pass
+        threading.Thread(target=_warm, daemon=True, name="tts-prewarm").start()
+
+    def _finalize_goodbye_session(self, nav_coord=None):
+        """Kết thúc phiên hội thoại ngay lập tức sau câu tạm biệt mà không chặn vòng lặp."""
+        with self.camera_server.STATE_LOCK:
+            self.camera_server.STATE["conversation_active"] = False
+        self._last_conversation_active = False
+        self.assistant.end_session(reason="goodbye")
+        self.social_policy.reset()
+        self._publish_conv_state(False)
+        try:
+            self.camera_server.publish_audio_status("idle", force=True)
+        except TypeError:
+            try:
+                self.camera_server.publish_audio_status("idle")
+            except Exception:
+                pass
+        except Exception:
+            pass
+        self.ws_server.send_state(listening=True, conversation_active=False)
+        if nav_coord is not None:
+            nav_coord.on_session_ended(reason="goodbye")
+
+        def _restore_idle_subtitle():
+            try:
+                with self.camera_server.STATE_LOCK:
+                    if self.camera_server.STATE.get("conversation_active", False):
+                        return
+                self.ws_server.send_subtitle(
+                    'Xin chào! Em là Adam — Robot dịch vụ Khoa Công nghệ Cơ khí IUH. Chạm màn hình hoặc nói "Xin chào" để bắt đầu trò chuyện nhé!',
+                    color="#FFA500",
+                )
+            except Exception:
+                pass
+
+        timer = threading.Timer(2.5, _restore_idle_subtitle)
+        timer.daemon = True
+        timer.start()
+
+    def _try_fast_goodbye(self, query, nav_coord=None) -> bool:
+        """Xử lý nhanh câu tạm biệt thuần bằng kho câu thoại sẵn có + TTS cache (không gọi LLM)."""
+        if isinstance(query, str):
+            q_text = query.strip()
+        elif isinstance(query, dict):
+            q_text = str(query.get("text") or query.get("raw_stt") or "").strip()
+        else:
+            q_text = str(getattr(query, "text", None) or getattr(query, "raw_stt", None) or "").strip()
+        if not q_text:
+            return False
+        try:
+            if not self.assistant._is_real_goodbye(q_text):
+                return False
+            if self.assistant._has_continuation_intent(q_text):
+                return False
+            scope_decision = self.assistant.scope_guard.classify(q_text)
+            if not (scope_decision.allowed and scope_decision.matched_domain == "social"):
+                return False
+        except Exception:
+            return False
+
+        try:
+            from src.social_dialogue import get_social_farewell_response
+            farewell_text = get_social_farewell_response(q_text)
+        except Exception:
+            farewell_text = "Dạ em chào tạm biệt anh/chị ạ! Hẹn gặp lại anh/chị lần sau!"
+
+        if "tạm biệt" not in farewell_text.lower() and "hẹn gặp lại" not in farewell_text.lower():
+            farewell_text = f"Dạ em chào tạm biệt anh/chị ạ! {farewell_text}"
+
+        self.assistant.session_manager.add_message("user", q_text)
+        self.speak_text(farewell_text, emotion_before=AdamEmotion.GRATEFUL, color="#00F3FF")
+        self.assistant.session_manager.add_message("assistant", farewell_text)
+        self._finalize_goodbye_session(nav_coord=nav_coord)
+        return True
 
     def speak_text(self, text: str, emotion_before: str = "NORMAL", color: str = "#00F3FF", voice_style=None):
         """Đọc một đoạn văn bản ngắn trực tiếp (dùng cho lời chào hoặc thông báo lỗi)."""
@@ -1357,6 +1462,8 @@ class RobotBackendService:
         download_kwargs = {"voice_style": voice_style, "allow_fallback": True, "return_meta": True}
         if _param_supported(download_sig, "with_timing"):
             download_kwargs["with_timing"] = True
+        if _param_supported(download_sig, "use_cache"):
+            download_kwargs["use_cache"] = True
         result = download_tts(text, **download_kwargs)
         if isinstance(result, tuple):
             audio_bytes, meta = result
@@ -3105,19 +3212,7 @@ class RobotBackendService:
         # Đưa Robot về chế độ chờ nếu là câu tạm biệt rõ ràng.
         # Chỉ kết phiên SAU khi TTS đã phát xong (đến đây là sau khi phát).
         if is_goodbye:
-            with self.camera_server.STATE_LOCK:
-                self.camera_server.STATE["conversation_active"] = False
-            self._last_conversation_active = False
-            self.assistant.end_session(reason="goodbye")
-            self.social_policy.reset()
-            time.sleep(2.5)
-            self.ws_server.send_subtitle(
-                'Xin chào! Em là Adam — Robot dịch vụ Khoa Công nghệ Cơ khí IUH. Chạm màn hình hoặc nói "Xin chào" để bắt đầu trò chuyện nhé!',
-                color="#FFA500"
-            )
-            self.ws_server.send_state(listening=True, conversation_active=False)
-            if nav_coord is not None:
-                nav_coord.on_session_ended(reason="goodbye")
+            self._finalize_goodbye_session(nav_coord=nav_coord)
         else:
             # Đồng bộ mốc idle của phiên SAU khi lượt đã hoàn tất (bao gồm TTS dài),
             # để is_expired() không xóa phiên ngay sau khi trả lời xong.
@@ -3356,6 +3451,7 @@ class RobotBackendService:
                 )
             except Exception as state_err:
                 print(f"[AI ADAM] Lỗi gửi state conversation_active: {state_err}")
+            self._publish_conv_state(True)
 
         if conversation_active and face_detected:
             self.assistant.session_manager.mark_face_seen()
@@ -3431,6 +3527,7 @@ class RobotBackendService:
                         conversation_active=False,
                         session_id=ended_sess_id,
                     )
+                    self._publish_conv_state(False)
                     if nav_coord is not None:
                         nav_coord.on_session_ended(reason=expiry_reason)
 
@@ -3451,10 +3548,12 @@ class RobotBackendService:
                 conversation_active=False,
                 session_id=ended_sess_id,
             )
+            self._publish_conv_state(False)
             if nav_coord is not None:
                 nav_coord.on_session_ended(reason="conversation_inactive")
 
         self._last_conversation_active = conversation_active
+        self._publish_conv_state(conversation_active)
                 
         if not query:
             return
@@ -3533,7 +3632,8 @@ class RobotBackendService:
                     if self.assistant.session_manager.has_active_session():
                         self.ws_server.send_state(listening=True, conversation_active=True)
                 else:
-                    self.process_question(query)
+                    if not self._try_fast_goodbye(query, nav_coord=nav_coord):
+                        self.process_question(query)
         finally:
             if dispatch_session_id is not None and dispatch_lease_held:
                 self.assistant.session_manager.end_busy(expected_session_id=dispatch_session_id)
@@ -3545,7 +3645,11 @@ class RobotBackendService:
         """Vòng lặp chính tiếp nhận sự kiện từ WakeWordListener / MQTT / Tablet."""
         global _RUNNING
         while _RUNNING:
-            time.sleep(0.15)
+            wait_fn = getattr(self.camera_server, "wait_voice_query", None)
+            if callable(wait_fn):
+                wait_fn(0.15)
+            else:
+                time.sleep(0.15)
             self.step_run_loop()
 
     def stop(self):

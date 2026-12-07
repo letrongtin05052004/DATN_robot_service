@@ -1235,6 +1235,18 @@ def route_structured_tool_query(query: str):
 
     normalized = strip_accents(query)
 
+    # Câu hỏi về thông báo / sự kiện / lịch học vụ từ Website Khoa (KLTN, thực tập, hội thảo,
+    # lễ trao bằng, nghỉ Tết, tuyển dụng...) PHẢI đi qua HybridRetriever (FTS5 + ChromaDB),
+    # không được để structured SQLite tool (ngành đào tạo / nhân sự) chặn mất.
+    _web_notice_markers = (
+        "khoa luan", "kltn", "lich bao ve", "bao ve khoa luan", "thuyet minh",
+        "bao cao giua ky", "bao cao cuoi ky", "poster", "thuc tap",
+        "hoi thao", "le trao bang", "nhan bang tot nghiep", "nghi tet",
+        "tuyen dung", "cuoc thi", "medm",
+    )
+    if any(m in normalized for m in _web_notice_markers):
+        return None
+
     # Câu hỏi danh xưng giáo viên có dấu (thầy/cô) + ý tra cứu/tên riêng phải
     # được xét staff TRƯỚC early return của classify_query_intent, vì intent
     # semantic đôi khi trả 'semantic' cho các câu này.

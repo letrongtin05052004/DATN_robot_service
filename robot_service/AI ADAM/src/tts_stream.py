@@ -1,7 +1,9 @@
 import asyncio
+import copy
 import http.client
 import os
 import sys
+from collections import OrderedDict
 import edge_tts
 import re
 import threading
@@ -578,6 +580,21 @@ def _synthesize_with_provider(provider_name, clean_text, style):
     return None
 
 
+_TTS_CACHE: OrderedDict = OrderedDict()
+_TTS_CACHE_LOCK = threading.Lock()
+_TTS_CACHE_MAX_ITEMS = 32
+
+
+def clear_tts_cache() -> None:
+    """Clear the in-memory TTS audio cache (used by tests or runtime resets)."""
+    with _TTS_CACHE_LOCK:
+        _TTS_CACHE.clear()
+
+
+def _tts_cache_enabled() -> bool:
+    return os.getenv("ADAM_TTS_CACHE", "1").strip().lower() not in ("0", "false", "no", "off")
+
+
 def download_tts(
     text,
     lang='vi',
@@ -588,6 +605,7 @@ def download_tts(
     allow_fallback: bool = False,
     prevalidated: bool = False,
     with_timing: bool = False,
+    use_cache: bool = False,
 ):
     """Tổng hợp TTS cho một segment.
 
@@ -635,6 +653,27 @@ def download_tts(
         primary = provider
     else:
         primary = "azure_speech" if azure_available else "edge_tts"
+
+    cache_key = None
+    if use_cache and _tts_cache_enabled():
+        cache_key = (
+            clean_text,
+            original_display_text if with_timing else "",
+            primary,
+            AZURE_TTS_VOICE,
+            bool(with_timing),
+            repr(style),
+        )
+        with _TTS_CACHE_LOCK:
+            cached_entry = _TTS_CACHE.get(cache_key)
+            if cached_entry is not None:
+                _TTS_CACHE.move_to_end(cache_key)
+                cached_audio, cached_meta = cached_entry
+                if return_meta:
+                    meta_copy = copy.deepcopy(cached_meta)
+                    meta_copy["cache_hit"] = True
+                    return cached_audio, meta_copy
+                return cached_audio
 
     # Nếu caller pin Azure nhưng config không hợp lệ: coi như primary lỗi ngay,
     # không gọi Azure, không log key.
@@ -725,18 +764,26 @@ def download_tts(
                 "giữ Edge-only cho lượt này, không chuyển sang Azure."
             )
 
+    meta = {
+        "provider": provider_used,
+        "voice": AZURE_TTS_VOICE,
+        "text": original_display_text if with_timing else clean_text,
+        "size": len(audio_bytes) if audio_bytes else 0,
+        "status": "success" if audio_bytes else "failed",
+    }
+    if with_timing:
+        meta["spoken_text"] = clean_text
+        meta["timing"] = timing_info
+        meta["timing_reason"] = timing_reason
+
+    if cache_key is not None and audio_bytes and provider_used == primary:
+        with _TTS_CACHE_LOCK:
+            _TTS_CACHE[cache_key] = (audio_bytes, copy.deepcopy(meta))
+            _TTS_CACHE.move_to_end(cache_key)
+            while len(_TTS_CACHE) > _TTS_CACHE_MAX_ITEMS:
+                _TTS_CACHE.popitem(last=False)
+
     if return_meta:
-        meta = {
-            "provider": provider_used,
-            "voice": AZURE_TTS_VOICE,
-            "text": original_display_text if with_timing else clean_text,
-            "size": len(audio_bytes) if audio_bytes else 0,
-            "status": "success" if audio_bytes else "failed",
-        }
-        if with_timing:
-            meta["spoken_text"] = clean_text
-            meta["timing"] = timing_info
-            meta["timing_reason"] = timing_reason
         return audio_bytes, meta
 
     return audio_bytes

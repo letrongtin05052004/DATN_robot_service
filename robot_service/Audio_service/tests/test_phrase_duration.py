@@ -135,8 +135,11 @@ class TestPhraseDurationCeiling(unittest.TestCase):
 
         metrics = recorder.last_phrase_metrics
         self.assertLess(metrics["active_speech_duration"], 4.0)
-        self.assertGreaterEqual(decoded_duration, 5.0)
-        self.assertLessEqual(decoded_duration, 6.5)
+        self.assertGreaterEqual(metrics["duration"], 5.0)
+        self.assertLessEqual(metrics["duration"], 6.5)
+        # Trailing silence is trimmed to ~0.3s while all active speech is preserved.
+        self.assertGreaterEqual(decoded_duration, metrics["active_speech_duration"])
+        self.assertLess(decoded_duration, metrics["duration"])
 
     @patch("audio_hardware.pyaudio.PyAudio")
     def test_stop_checker_cancels_cleanly(self, mock_pyaudio):

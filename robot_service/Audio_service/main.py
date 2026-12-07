@@ -524,6 +524,7 @@ def _speaker_max_boost() -> float:
 
 
 _USER_VAD_BASE_RMS: float | None = None
+_CONVERSATION_ACTIVE: bool | None = None
 _LIVE_LEVEL_LOCK = threading.Lock()
 _LAST_LEVEL_PUB_MONO = 0.0
 _AUDIO_CTRL_STATE = {
@@ -709,6 +710,10 @@ def handle_audio_control_command(client, payload_bytes: bytes) -> None:
                 return
         elif cmd == "meter":
             changed = True
+        elif cmd == "conversation_active":
+            global _CONVERSATION_ACTIVE
+            _CONVERSATION_ACTIVE = bool(val)
+            _AUDIO_CTRL_STATE["conversation_active"] = bool(val)
     if cmd == "vad" and changed and _USER_VAD_BASE_RMS is not None:
         _apply_runtime_vad_threshold(_USER_VAD_BASE_RMS, nav_active=_is_nav_moving_active())
     if vol_to_apply is not None:
@@ -1076,6 +1081,7 @@ def microphone_worker(client):
     
     mic_recorder = I2SMicrophoneRecorder()
     mic_recorder._motion_state_provider = _is_nav_moving_active
+    mic_recorder._conversation_active_provider = lambda: _CONVERSATION_ACTIVE
     mic_recorder.on_level_sample = lambda rms, floor, speaking: _emit_live_audio_levels(
         mic_rms=rms, floor_rms=floor, vad_speaking=speaking
     )

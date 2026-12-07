@@ -154,11 +154,15 @@ _CAP = None
 _MQTT_CLIENT = None
 _LAST_AUDIO_STATUS = None
 _AUDIO_STATUS_LOCK = threading.Lock()
+_LAST_CONVERSATION_STATE = None
+_CONVERSATION_STATE_LOCK = threading.Lock()
 _VISION_CALLBACKS = []
 _VISION_CALLBACKS_LOCK = threading.Lock()
 
 AUDIO_INPUT_QUEUE = []
 AUDIO_INPUT_LOCK = threading.Lock()
+AUDIO_INPUT_EVENT = threading.Event()
+VOICE_QUERY_EVENT = threading.Event()
 
 
 def register_vision_callback(callback):
@@ -196,17 +200,36 @@ def push_audio_input(wav_bytes: bytes):
         return
     with AUDIO_INPUT_LOCK:
         AUDIO_INPUT_QUEUE.append(wav_bytes)
+        AUDIO_INPUT_EVENT.set()
 
 def pop_audio_input():
     with AUDIO_INPUT_LOCK:
         if AUDIO_INPUT_QUEUE:
-            return AUDIO_INPUT_QUEUE.pop(0)
+            item = AUDIO_INPUT_QUEUE.pop(0)
+            if not AUDIO_INPUT_QUEUE:
+                AUDIO_INPUT_EVENT.clear()
+            return item
+        AUDIO_INPUT_EVENT.clear()
     return None
+
+
+def wait_audio_input(timeout: float = 0.05) -> bool:
+    """Block until audio input is available or timeout expires."""
+    return AUDIO_INPUT_EVENT.wait(timeout)
+
+
+def wait_voice_query(timeout: float = 0.15) -> bool:
+    """Block until a new voice query is published or timeout expires."""
+    triggered = VOICE_QUERY_EVENT.wait(timeout)
+    if triggered:
+        VOICE_QUERY_EVENT.clear()
+    return triggered
 
 
 def flush_audio_input():
     with AUDIO_INPUT_LOCK:
         AUDIO_INPUT_QUEUE.clear()
+        AUDIO_INPUT_EVENT.clear()
 
 
 def has_pending_audio_input(min_bytes: int = 0) -> bool:
@@ -230,6 +253,7 @@ def get_vision_snapshot() -> dict:
 def clear_audio_input_queue():
     with AUDIO_INPUT_LOCK:
         AUDIO_INPUT_QUEUE.clear()
+        AUDIO_INPUT_EVENT.clear()
 
 
 _AUDIO_PACKET_SEQ = 0
@@ -928,6 +952,27 @@ def publish_audio_status(status: str, force: bool = False):
             print(f"[Avatar MQTT] Audio status -> {status}")
         except Exception as e:
             print(f"[Avatar MQTT] Error publishing audio status '{status}': {e}")
+
+
+def publish_conversation_state(active: bool, force: bool = False):
+    """Đồng bộ trạng thái hội thoại (IDLE vs ACTIVE) xuống Pi 5 Audio_service để chọn ngưỡng im lặng tối ưu."""
+    global _MQTT_CLIENT, _LAST_CONVERSATION_STATE
+    state_val = bool(active)
+    if _MQTT_CLIENT is not None:
+        try:
+            with _CONVERSATION_STATE_LOCK:
+                if not force and state_val is _LAST_CONVERSATION_STATE:
+                    return
+                ctrl_topic = getattr(config, "MQTT_AUDIO_CONTROL_TOPIC", "robot/audio/control")
+                _MQTT_CLIENT.publish(
+                    ctrl_topic,
+                    json.dumps({"cmd": "conversation_active", "value": state_val}),
+                    qos=1,
+                    retain=True,
+                )
+                _LAST_CONVERSATION_STATE = state_val
+        except Exception as e:
+            print(f"[Avatar MQTT] Error publishing conversation_active '{state_val}': {e}")
 
 class AvatarHTTPRequestHandler(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
@@ -1817,12 +1862,14 @@ def publish_voice_query(query, metadata: dict | None = None, **kwargs) -> bool:
             if STATE.get("navigation_active", False):
                 if len(_NAV_UTTERANCE_QUEUE) < _NAV_UTTERANCE_QUEUE_MAX:
                     _NAV_UTTERANCE_QUEUE.append(item)
+                    VOICE_QUERY_EVENT.set()
                     return True
             return False
         STATE["voice_query"] = item
         STATE["voice_query_envelope"] = (
             envelope.to_dict() if envelope is not None else None
         )
+        VOICE_QUERY_EVENT.set()
         return True
 
 def claim_voice_query() -> str:

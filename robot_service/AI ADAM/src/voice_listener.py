@@ -1903,6 +1903,16 @@ def repair_stt_semantic(
         result["needs_clarification"] = True
         return result
 
+    # 5b. Chuẩn hóa ngữ âm tiếng Việt tổng quát theo từ điển động của Khoa (không hardcode từng cặp nghe nhầm)
+    try:
+        from src.stt_phonetic_repair import phonetic_repair_domain_phrases
+        phonetic_repaired, phonetic_hits = phonetic_repair_domain_phrases(normalized_candidate)
+        if phonetic_hits and phonetic_repaired != normalized_candidate:
+            normalized_candidate = phonetic_repaired
+            repairs_made.append("phonetic_domain_repair")
+    except Exception:
+        pass
+
     if repairs_made or (had_acoustic_prefix and has_domain_in_candidate):
         result["normalized_query"] = normalized_candidate
         result["normalization_reason"] = "+".join(repairs_made) if repairs_made else "acoustic_noise_removed"
@@ -2130,7 +2140,11 @@ class WakeWordListener:
                 # Đọc gói âm thanh WAV nhận được từ Pi 5 qua MQTT
                 wav_bytes = camera_server.pop_audio_input()
                 if not wav_bytes:
-                    time.sleep(0.05)
+                    wait_fn = getattr(camera_server, "wait_audio_input", None)
+                    if callable(wait_fn):
+                        wait_fn(0.05)
+                    else:
+                        time.sleep(0.05)
                     continue
 
                 raw_wav_bytes = wav_bytes
@@ -2531,31 +2545,61 @@ class WakeWordListener:
                     # Hiện câu hỏi thô sớm, trước repair/correction/LLM; không bịa partial.
                     if conv_now and not busy_now and not pending_now and self._session_packet_current():
                         self._emit_feedback("stt_final", text.strip(), typing=True, session_token=session_token)
-                    # Targeted bilingual en-US confirmation for narrow ambiguous-brand + technical cases.
-                    _en_t0 = time.monotonic()
-                    english_evidence, _en_dropped, _en_ran = _run_secondary_confirmation_with_guard(
-                        text,
-                        stt_info,
-                        _default_secondary_english_confirm,
-                        self._session_packet_current,
-                        audio,
+                    # Fast-path cho wakeword thuần ở chế độ chờ (IDLE):
+                    # bỏ qua bilingual confirm và semantic repair khi chỉ gọi đánh thức.
+                    _raw_lower = text.lower().strip()
+                    _goodbye_words_fast = (
+                        "cảm ơn", "cam on", "tạm biệt", "tam biet", "hẹn gặp lại", "hen gap lai",
+                        "kết thúc", "ket thuc", "dừng lại", "dung lai",
+                        "dừng cuộc trò chuyện", "kết thúc cuộc trò chuyện", "bye", "goodbye",
                     )
-                    if _en_dropped:
-                        log("Stale session packet after bilingual confirm -> drop before repair/publish.")
-                        continue
-                    if _en_ran:
-                        log(
-                            f"Bilingual en-US confirm: dur={time.monotonic() - _en_t0:.2f}s "
-                            f"outcome={'evidence' if english_evidence else 'none'} "
-                            f"canonical={_extract_unique_english_product(english_evidence)}"
+                    _skip_heavy_repair = False
+                    if not is_loopback and not conv_now:
+                        _raw_norm = normalize_wake_word(_raw_lower)
+                        _raw_wake = find_matched_wake_word(_raw_norm)
+                        if _raw_wake:
+                            _parts = _raw_norm.split(_raw_wake, 1)
+                            _prefix = _parts[0].strip() if len(_parts) > 1 else ""
+                            _tail = re.sub(r'^[,\.\?!;:\s]+', '', _parts[1].strip() if len(_parts) > 1 else "").strip()
+                            if not _tail and not any(gw in _prefix for gw in _goodbye_words_fast):
+                                _skip_heavy_repair = True
+
+                    if _skip_heavy_repair:
+                        english_evidence = None
+                        repair_result = {
+                            "raw_stt": text,
+                            "normalized_query": text,
+                            "normalization_reason": "fast_path_wake_or_bye",
+                            "normalization_confidence": 1.0,
+                            "needs_clarification": False,
+                        }
+                        self.last_repair_result = repair_result
+                    else:
+                        # Targeted bilingual en-US confirmation for narrow ambiguous-brand + technical cases.
+                        _en_t0 = time.monotonic()
+                        english_evidence, _en_dropped, _en_ran = _run_secondary_confirmation_with_guard(
+                            text,
+                            stt_info,
+                            _default_secondary_english_confirm,
+                            self._session_packet_current,
+                            audio,
                         )
-                    repair_result = repair_stt_semantic(
-                        raw_stt=text,
-                        alternatives=stt_info.get("alternatives", []) if stt_info else [],
-                        confidence=stt_info.get("confidence") if stt_info else None,
-                        english_evidence=english_evidence,
-                    )
-                    self.last_repair_result = repair_result
+                        if _en_dropped:
+                            log("Stale session packet after bilingual confirm -> drop before repair/publish.")
+                            continue
+                        if _en_ran:
+                            log(
+                                f"Bilingual en-US confirm: dur={time.monotonic() - _en_t0:.2f}s "
+                                f"outcome={'evidence' if english_evidence else 'none'} "
+                                f"canonical={_extract_unique_english_product(english_evidence)}"
+                            )
+                        repair_result = repair_stt_semantic(
+                            raw_stt=text,
+                            alternatives=stt_info.get("alternatives", []) if stt_info else [],
+                            confidence=stt_info.get("confidence") if stt_info else None,
+                            english_evidence=english_evidence,
+                        )
+                        self.last_repair_result = repair_result
                     log(
                         f"STT raw='{repair_result['raw_stt']}' normalized='{repair_result['normalized_query']}' "
                         f"reason='{repair_result['normalization_reason']}' conf={repair_result['normalization_confidence']} "
