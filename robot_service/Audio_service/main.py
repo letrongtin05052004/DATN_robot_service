@@ -608,7 +608,7 @@ def _apply_runtime_vad_threshold(rms_thresh: float, *, nav_active: bool = False)
         return
     ceiling = float(getattr(tracker, "ceiling", getattr(config, "VAD_THRESHOLD_CEILING", 1200)))
     base = min(float(rms_thresh), ceiling)
-    if nav_active:
+    if nav_active and not getattr(config, "ADAPTIVE_MOTION_VAD", False):
         base = max(base, float(getattr(config, "NAV_SILENCE_THRESHOLD", 280)))
     tracker.base_threshold = base
     tracker.threshold = compute_vad_threshold(
@@ -1075,6 +1075,7 @@ def microphone_worker(client):
     print("[Audio Service] Microphone worker thread started. Listening on INMP441 (I2S)...")
     
     mic_recorder = I2SMicrophoneRecorder()
+    mic_recorder._motion_state_provider = _is_nav_moving_active
     mic_recorder.on_level_sample = lambda rms, floor, speaking: _emit_live_audio_levels(
         mic_rms=rms, floor_rms=floor, vad_speaking=speaking
     )
@@ -1110,6 +1111,13 @@ def microphone_worker(client):
     def _sync_nav_vad_profile():
         nonlocal nav_vad_applied, baseline_vad
         if mic_recorder is None or getattr(mic_recorder, "loopback_test", False):
+            return
+        if getattr(config, "ADAPTIVE_MOTION_VAD", False):
+            tracker = getattr(mic_recorder, "vad_tracker", None)
+            if tracker is not None:
+                tracker.set_motion_state(_is_nav_moving_active())
+                mic_recorder.noise_floor = tracker.noise_floor
+                mic_recorder.silence_threshold = tracker.threshold
             return
         tracker = getattr(mic_recorder, "vad_tracker", None)
         if tracker is None:

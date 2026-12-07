@@ -73,6 +73,16 @@ NAV_SILENCE_THRESHOLD = int(os.getenv("ADAM_AUDIO_NAV_SILENCE_THRESHOLD", "280")
 NAV_VAD_NOISE_MARGIN = int(os.getenv("ADAM_AUDIO_NAV_VAD_MARGIN", "120"))
 NAV_MIN_SPEECH_DURATION = float(os.getenv("ADAM_AUDIO_NAV_MIN_SPEECH_DURATION", "0.40"))
 
+# State-aware self-adapting motion VAD (default OFF to preserve baseline; enable on Pi 5)
+ADAPTIVE_MOTION_VAD = os.getenv("ADAM_AUDIO_ADAPTIVE_MOTION_VAD", "0").strip().lower() in ("1", "true", "yes", "on")
+MOVING_VAD_HPF_HZ = float(os.getenv("ADAM_AUDIO_MOVING_HPF_HZ", "250.0"))
+MOVING_VAD_HYSTERESIS_S = float(os.getenv("ADAM_AUDIO_MOVING_HYSTERESIS_S", "0.5"))
+MOVING_SILENCE_DURATION = float(os.getenv("ADAM_AUDIO_MOVING_SILENCE_S", "1.0"))
+MOVING_MAX_RECORD_UNCONFIRMED_S = float(os.getenv("ADAM_AUDIO_MOVING_MAX_UNCONFIRMED_S", "6.0"))
+MOVING_MAX_RECORD_SPEECH_S = float(os.getenv("ADAM_AUDIO_MOVING_MAX_SPEECH_S", "10.0"))
+VAD_STATIONARY_ESCAPE_S = float(os.getenv("ADAM_AUDIO_STATIONARY_ESCAPE_S", "2.5"))
+VAD_STATIONARY_WINDOW_CHUNKS = int(os.getenv("ADAM_AUDIO_STATIONARY_WINDOW_CHUNKS", "25"))
+
 # Explicit acoustic loopback test mode (Pi speaker-to-mic at volume 0.7).
 # Opt-in via environment variable; defaults to False (production default unchanged).
 ENABLE_LOOPBACK_TEST = os.getenv("ADAM_AUDIO_LOOPBACK_TEST", "0").strip().lower() in ("1", "true", "yes", "on")

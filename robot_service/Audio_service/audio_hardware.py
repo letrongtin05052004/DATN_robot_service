@@ -135,6 +135,54 @@ def is_speech_candidate_rms(
     return (spread >= min_spr) and (rel_spread >= min_var)
 
 
+class BiquadHighPassFilter:
+    """2nd-order Butterworth high-pass filter (pure Python/math, no scipy) for VAD RMS only."""
+
+    def __init__(self, cutoff_hz: float = 250.0, sample_rate: int = 16000) -> None:
+        self.cutoff_hz = max(10.0, float(cutoff_hz))
+        self.sample_rate = max(1000, int(sample_rate))
+        w0 = 2.0 * math.pi * self.cutoff_hz / float(self.sample_rate)
+        cos_w0 = math.cos(w0)
+        sin_w0 = math.sin(w0)
+        alpha = sin_w0 / math.sqrt(2.0)  # Q = 1/sqrt(2) (Butterworth)
+        a0 = 1.0 + alpha
+        self.b0 = ((1.0 + cos_w0) * 0.5) / a0
+        self.b1 = (-(1.0 + cos_w0)) / a0
+        self.b2 = ((1.0 + cos_w0) * 0.5) / a0
+        self.a1 = (-2.0 * cos_w0) / a0
+        self.a2 = (1.0 - alpha) / a0
+        self._z1 = 0.0
+        self._z2 = 0.0
+        self._primed = False
+
+    def reset(self) -> None:
+        self._z1 = 0.0
+        self._z2 = 0.0
+        self._primed = False
+
+    def process_pcm16_rms(self, pcm_bytes: bytes) -> float:
+        """Filter int16 mono PCM in-memory and return filtered RMS without altering pcm_bytes."""
+        n_samples = len(pcm_bytes) // 2
+        if n_samples <= 0:
+            return 0.0
+        samples = struct.unpack(f"<{n_samples}h", pcm_bytes[: n_samples * 2])
+        b0, b1, b2, a1, a2 = self.b0, self.b1, self.b2, self.a1, self.a2
+        if not self._primed:
+            x0 = float(samples[0])
+            self._z1 = -b0 * x0
+            self._z2 = b2 * x0
+            self._primed = True
+        z1, z2 = self._z1, self._z2
+        acc = 0.0
+        for x in samples:
+            y = b0 * x + z1
+            z1 = b1 * x - a1 * y + z2
+            z2 = b2 * x - a2 * y
+            acc += y * y
+        self._z1, self._z2 = z1, z2
+        return math.sqrt(acc / n_samples)
+
+
 class AdaptiveVADTracker:
     """
     Maintains background noise floor and threshold tracking during idle periods,
@@ -153,6 +201,7 @@ class AdaptiveVADTracker:
         min_speech_spread=None,
         initial_noise_floor=0.0,
         loopback_mode=None,
+        adaptive_motion_vad=None,
     ):
         self.loopback_mode = (
             getattr(config, 'ENABLE_LOOPBACK_TEST', False)
@@ -206,6 +255,91 @@ class AdaptiveVADTracker:
         self.consecutive_speech_chunks = 0
         self.candidate_chunks = []
         self.last_candidate_metrics = None
+        self.adaptive_motion_vad = (
+            bool(getattr(config, "ADAPTIVE_MOTION_VAD", False))
+            if adaptive_motion_vad is None
+            else bool(adaptive_motion_vad)
+        )
+        self.motion_state: str = "idle"
+        self._state_floors: dict[str, float | None] = {
+            "idle": self.noise_floor,
+            "moving": None,
+        }
+        self._moving_rms_window: deque[float] = deque(maxlen=32)
+        self._motion_pending_state: str | None = None
+        self._motion_pending_since: float | None = None
+
+    def set_motion_state(
+        self,
+        moving: bool,
+        *,
+        now: float | None = None,
+        hysteresis_s: float | None = None,
+    ) -> bool:
+        """Switch between 'idle' and 'moving' noise-floor profiles with hysteresis."""
+        target = "moving" if bool(moving) else "idle"
+        if target == self.motion_state:
+            self._motion_pending_state = None
+            self._motion_pending_since = None
+            return False
+
+        t_now = time.monotonic() if now is None else float(now)
+        hyst = (
+            float(getattr(config, "MOVING_VAD_HYSTERESIS_S", 0.5))
+            if hysteresis_s is None
+            else max(0.0, float(hysteresis_s))
+        )
+        if hyst > 0.0:
+            if self._motion_pending_state != target:
+                self._motion_pending_state = target
+                self._motion_pending_since = t_now
+                return False
+            if self._motion_pending_since is None or (t_now - self._motion_pending_since) < hyst:
+                return False
+
+        self._motion_pending_state = None
+        self._motion_pending_since = None
+
+        # Save outgoing state's learned floor
+        self._state_floors[self.motion_state] = float(self.noise_floor)
+        self.motion_state = target
+
+        if target == "moving":
+            self._moving_rms_window.clear()
+            prev_moving = self._state_floors.get("moving")
+            if prev_moving is not None and prev_moving > 0.0:
+                self.noise_floor = float(prev_moving)
+        else:
+            prev_idle = self._state_floors.get("idle")
+            if prev_idle is not None:
+                self.noise_floor = float(prev_idle)
+
+        self.threshold = compute_vad_threshold(
+            self.noise_floor,
+            base_threshold=self.base_threshold,
+            multiplier=self.multiplier,
+            margin=self.margin,
+            ceiling=self.ceiling,
+        )
+        self.reset_debounce()
+        return True
+
+    def adapt_to_stationary_noise(self, recent_rms) -> tuple[float, float]:
+        """Raise noise floor to a robust low-percentile estimate of steady elevated noise."""
+        if not recent_rms:
+            return self.noise_floor, self.threshold
+        est = compute_robust_noise_floor(recent_rms, percentile=20.0)
+        self.noise_floor = max(float(self.noise_floor), float(est))
+        self._state_floors[self.motion_state] = float(self.noise_floor)
+        self.threshold = compute_vad_threshold(
+            self.noise_floor,
+            base_threshold=self.base_threshold,
+            multiplier=self.multiplier,
+            margin=self.margin,
+            ceiling=self.ceiling,
+        )
+        self.reset_debounce()
+        return self.noise_floor, self.threshold
 
     def calibrate(self, rms_samples, percentile=None):
         """Calibrate noise floor and threshold from initial ambient samples."""
@@ -294,13 +428,22 @@ class AdaptiveVADTracker:
                     return True
                 else:
                     # Steady elevated noise detected: classify as background noise and update threshold
-                    for c in self.candidate_chunks:
-                        self.noise_floor = update_adaptive_noise_floor(
-                            self.noise_floor,
-                            c,
-                            alpha_up=self.alpha_up,
-                            alpha_down=self.alpha_down,
+                    if self.adaptive_motion_vad and self.motion_state == "moving":
+                        for c in self.candidate_chunks:
+                            self._moving_rms_window.append(float(c))
+                        self.noise_floor = compute_robust_noise_floor(
+                            self._moving_rms_window, percentile=15.0
                         )
+                        self._state_floors["moving"] = float(self.noise_floor)
+                    else:
+                        for c in self.candidate_chunks:
+                            self.noise_floor = update_adaptive_noise_floor(
+                                self.noise_floor,
+                                c,
+                                alpha_up=self.alpha_up,
+                                alpha_down=self.alpha_down,
+                            )
+                        self._state_floors[self.motion_state] = float(self.noise_floor)
                     self.threshold = compute_vad_threshold(
                         self.noise_floor,
                         base_threshold=self.base_threshold,
@@ -313,12 +456,20 @@ class AdaptiveVADTracker:
             return False
         else:
             self.reset_debounce()
-            self.noise_floor = update_adaptive_noise_floor(
-                self.noise_floor,
-                rms,
-                alpha_up=self.alpha_up,
-                alpha_down=self.alpha_down,
-            )
+            if self.adaptive_motion_vad and self.motion_state == "moving":
+                self._moving_rms_window.append(float(rms))
+                self.noise_floor = compute_robust_noise_floor(
+                    self._moving_rms_window, percentile=15.0
+                )
+                self._state_floors["moving"] = float(self.noise_floor)
+            else:
+                self.noise_floor = update_adaptive_noise_floor(
+                    self.noise_floor,
+                    rms,
+                    alpha_up=self.alpha_up,
+                    alpha_down=self.alpha_down,
+                )
+                self._state_floors[self.motion_state] = float(self.noise_floor)
             self.threshold = compute_vad_threshold(
                 self.noise_floor,
                 base_threshold=self.base_threshold,
@@ -401,6 +552,11 @@ class I2SMicrophoneRecorder:
             base_threshold=self.silence_threshold,
             initial_noise_floor=self.noise_floor,
             loopback_mode=self.loopback_test,
+        )
+        self._motion_state_provider = None
+        self._vad_hpf = BiquadHighPassFilter(
+            cutoff_hz=float(getattr(config, "MOVING_VAD_HPF_HZ", 250.0)),
+            sample_rate=self.target_sample_rate,
         )
         self.last_phrase_metrics = None
         
@@ -1051,8 +1207,21 @@ class I2SMicrophoneRecorder:
         active_speech_chunks = 0
         chunk_duration = self.chunk_size / float(self.target_sample_rate)
         max_duration = getattr(config, 'MAX_SPEECH_DURATION', 15.0)
+        adaptive_motion_on = (
+            bool(getattr(config, 'ADAPTIVE_MOTION_VAD', False))
+            and not getattr(self, 'loopback_test', False)
+        )
+        escape_window_chunks = max(
+            4, int(getattr(config, 'VAD_STATIONARY_WINDOW_CHUNKS', 25))
+        )
+        escape_min_s = float(getattr(config, 'VAD_STATIONARY_ESCAPE_S', 2.5))
+        recent_speaking_rms = deque(maxlen=escape_window_chunks)
+        speech_chunk_indices = []
+        has_dynamic_speech = False
+        prev_motion_state = "idle"
         if hasattr(self, 'vad_tracker') and self.vad_tracker:
             self.vad_tracker.reset_debounce()
+            prev_motion_state = getattr(self.vad_tracker, 'motion_state', 'idle')
 
         window_size = self.SATURATION_WINDOW_CHUNKS
         bad_threshold = self.SATURATION_WINDOW_BAD_THRESHOLD
@@ -1146,7 +1315,26 @@ class I2SMicrophoneRecorder:
                 return None
 
             rms = self.get_rms(proc_data)
-            db = self.rms_to_db(rms)
+            vad_rms = rms
+            is_moving_vad = False
+            if adaptive_motion_on and hasattr(self, 'vad_tracker') and self.vad_tracker:
+                _mprov = getattr(self, '_motion_state_provider', None)
+                if callable(_mprov):
+                    try:
+                        self.vad_tracker.set_motion_state(bool(_mprov()), now=time.monotonic())
+                    except Exception:
+                        pass
+                cur_mstate = getattr(self.vad_tracker, 'motion_state', 'idle')
+                if cur_mstate != prev_motion_state:
+                    prev_motion_state = cur_mstate
+                    if hasattr(self, '_vad_hpf') and self._vad_hpf is not None:
+                        self._vad_hpf.reset()
+                    self.noise_floor = self.vad_tracker.noise_floor
+                    self.silence_threshold = self.vad_tracker.threshold
+                is_moving_vad = (cur_mstate == 'moving')
+                if is_moving_vad and hasattr(self, '_vad_hpf') and self._vad_hpf is not None:
+                    vad_rms = self._vad_hpf.process_pcm16_rms(proc_data)
+            db = self.rms_to_db(vad_rms)
             _lvl_cb = getattr(self, "on_level_sample", None)
             if callable(_lvl_cb):
                 try:
@@ -1163,7 +1351,7 @@ class I2SMicrophoneRecorder:
                         print(f"[Audio Hardware] Noise profile idle refresh skipped: {prof_err}")
                 triggered = False
                 if hasattr(self, 'vad_tracker') and self.vad_tracker:
-                    triggered = self.vad_tracker.feed_idle_chunk(rms)
+                    triggered = self.vad_tracker.feed_idle_chunk(vad_rms)
                     self.noise_floor = self.vad_tracker.noise_floor
                     self.silence_threshold = self.vad_tracker.threshold
                     # Only snapshot the clean baseline once the FULL rolling
@@ -1174,10 +1362,13 @@ class I2SMicrophoneRecorder:
                     if not is_bad_chunk and sat_bad_count == 0 and len(sat_flags) == window_size:
                         self.vad_tracker.mark_clean_baseline()
                 else:
-                    triggered = (rms > self.silence_threshold)
+                    triggered = (vad_rms > self.silence_threshold)
 
                 if triggered:
                     is_speaking = True
+                    recent_speaking_rms.clear()
+                    speech_chunk_indices.clear()
+                    has_dynamic_speech = False
                     if callable(on_vad_change):
                         try:
                             on_vad_change(True)
@@ -1204,16 +1395,96 @@ class I2SMicrophoneRecorder:
                     )
             else:
                 frames_16k.append(proc_data)
-                peak_phrase_rms = max(peak_phrase_rms if 'peak_phrase_rms' in locals() else float(rms), float(rms))
-                if rms > self.silence_threshold:
+                peak_phrase_rms = max(peak_phrase_rms if 'peak_phrase_rms' in locals() else float(vad_rms), float(vad_rms))
+                eff_silence_duration = (
+                    min(self.silence_duration, float(getattr(config, 'MOVING_SILENCE_DURATION', 1.0)))
+                    if (adaptive_motion_on and is_moving_vad)
+                    else self.silence_duration
+                )
+                if adaptive_motion_on and is_moving_vad:
+                    recent_speaking_rms.append(float(vad_rms))
+                    if len(recent_speaking_rms) >= 4:
+                        tail4 = list(recent_speaking_rms)[-4:]
+                        margin_val = float(
+                            getattr(self.vad_tracker, 'margin', getattr(config, 'VAD_NOISE_MARGIN', 40))
+                            if hasattr(self, 'vad_tracker') and self.vad_tracker
+                            else getattr(config, 'VAD_NOISE_MARGIN', 40)
+                        )
+                        if is_speech_candidate_rms(tail4) and (max(tail4) - self.noise_floor) >= margin_val:
+                            has_dynamic_speech = True
+                            speech_chunk_indices.append(len(frames_16k) - 1)
+                    if (
+                        speech_start_time is not None
+                        and (time.monotonic() - speech_start_time) >= escape_min_s
+                        and len(recent_speaking_rms) >= escape_window_chunks
+                        and not is_speech_candidate_rms(recent_speaking_rms)
+                    ):
+                        if hasattr(self, 'vad_tracker') and self.vad_tracker:
+                            self.vad_tracker.adapt_to_stationary_noise(recent_speaking_rms)
+                            self.noise_floor = self.vad_tracker.noise_floor
+                            self.silence_threshold = self.vad_tracker.threshold
+                        active_speech_duration = active_speech_chunks * chunk_duration
+                        if has_dynamic_speech and speech_chunk_indices and active_speech_duration >= self.min_speech_duration:
+                            pad_chunks = max(1, int(0.3 / max(chunk_duration, 1e-3)))
+                            lo = max(0, speech_chunk_indices[0] - pad_chunks)
+                            hi = min(len(frames_16k), speech_chunk_indices[-1] + pad_chunks + 1)
+                            sliced = frames_16k[lo:hi]
+                            print(
+                                f"[Audio Hardware] Stationary noise escape with speech preserved "
+                                f"({len(sliced)}/{len(frames_16k)} frames, new_floor={int(self.noise_floor)}). Packaging WAV..."
+                            )
+                            self.last_phrase_metrics = {
+                                "duration": len(sliced) * chunk_duration,
+                                "active_speech_duration": active_speech_duration,
+                                "frames": len(sliced),
+                                "peak_rms": peak_phrase_rms,
+                                "noise_floor": self.noise_floor,
+                                "threshold": self.silence_threshold,
+                                "loopback_mode": getattr(self, 'loopback_test', False),
+                                "stationary_escape_preserved": True,
+                            }
+                            raw_wav = self._package_wav(sliced)
+                            return self.apply_sox_noise_reduction(raw_wav)
+                        print(
+                            f"[Audio Hardware] Stationary noise escape (flat motor/wheel noise, "
+                            f"new_floor={int(self.noise_floor)}, new_thresh={int(self.silence_threshold)}). Resetting capture."
+                        )
+                        is_speaking = False
+                        frames_16k = []
+                        silence_start_time = None
+                        speech_start_time = None
+                        active_speech_chunks = 0
+                        recent_speaking_rms.clear()
+                        speech_chunk_indices.clear()
+                        has_dynamic_speech = False
+                        if callable(on_vad_change):
+                            try:
+                                on_vad_change(False)
+                            except Exception:
+                                pass
+                        continue
+
+                eff_max_duration = (
+                    min(
+                        max_duration,
+                        float(
+                            getattr(config, 'MOVING_MAX_RECORD_SPEECH_S', 10.0)
+                            if has_dynamic_speech
+                            else getattr(config, 'MOVING_MAX_RECORD_UNCONFIRMED_S', 6.0)
+                        ),
+                    )
+                    if (adaptive_motion_on and is_moving_vad)
+                    else max_duration
+                )
+                if vad_rms > self.silence_threshold:
                     active_speech_chunks += 1
                     silence_start_time = None
-                    if speech_start_time and (time.monotonic() - speech_start_time > max_duration):
+                    if speech_start_time and (time.monotonic() - speech_start_time > eff_max_duration):
                         prefix = "[LOOPBACK TEST] " if getattr(self, 'loopback_test', False) else ""
-                        print(f"[Audio Hardware] {prefix}Max speech duration reached ({max_duration}s). Packaging WAV...")
+                        print(f"[Audio Hardware] {prefix}Max speech duration reached ({eff_max_duration}s). Packaging WAV...")
                         active_speech_duration = active_speech_chunks * chunk_duration
                         self.last_phrase_metrics = {
-                            "duration": max_duration,
+                            "duration": eff_max_duration,
                             "active_speech_duration": active_speech_duration,
                             "frames": len(frames_16k),
                             "peak_rms": peak_phrase_rms,
@@ -1232,7 +1503,7 @@ class I2SMicrophoneRecorder:
                 else:
                     if silence_start_time is None:
                         silence_start_time = time.monotonic()
-                    elif time.monotonic() - silence_start_time > self.silence_duration:
+                    elif time.monotonic() - silence_start_time > eff_silence_duration:
                         active_speech_duration = active_speech_chunks * chunk_duration
                         if active_speech_duration >= self.min_speech_duration:
                             speech_duration = time.monotonic() - speech_start_time
