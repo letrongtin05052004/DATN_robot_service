@@ -1702,6 +1702,7 @@ class AdamSpineDaemon:
 
     def _on_tcp_client_disconnected(self) -> None:
         with self._lock:
+            was_active = self.final_ctrl.active or self.face_ctrl.active
             self._cancel_face_ctrl_locked("link_lost")
             if self.final_ctrl.active:
                 dist, yaw_err_deg = self.final_ctrl.current_error(
@@ -1712,6 +1713,15 @@ class AdamSpineDaemon:
                     self._event_queue.append(
                         format_final_fail_line(seq, "link_lost", dist, yaw_err_deg)
                     )
+            if (
+                was_active
+                and self._heal_fsm is not None
+                and self._heal_fsm.flags.final_linkloss_abort
+            ):
+                self._heal_fsm.final_status_label = "ABORTED_LINK_LOSS"
+                self.target_w_l = 0.0
+                self.target_w_r = 0.0
+                self._last_heal_emit_time = -1e9
 
     def trigger_estop(self, now: float | None = None) -> None:
         """Kích hoạt dừng khẩn cấp tức thời (chốt manual_estop cho tới khi nhận RESET)."""
@@ -2882,6 +2892,8 @@ class AdamSpineDaemon:
                     self.laptop_clock.reset()
                     self._odom_queue.clear()
                     self._event_queue.clear()
+                    self._heal_tcp_queue.clear()
+                    self._last_heal_emit_time = -1e9
                 buf = ""
                 last_scan_seq_sent = 0
                 next_state_tick = time.monotonic()

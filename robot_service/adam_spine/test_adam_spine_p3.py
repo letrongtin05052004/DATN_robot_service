@@ -243,3 +243,28 @@ def test_p3_offline_wav_never_fires_on_cold_boot_and_backs_off_30s_5m_30m(tmp_pa
     d.step_heal_fsm(now=1461.0, dt=0.02)
     assert called.wait(timeout=1.0)
     assert len(calls) == 2
+
+
+def test_tcp_disconnect_marks_aborted_link_loss_when_final_active(tmp_path):
+    """Live hardware regression: _on_tcp_client_disconnected() must latch ABORTED_LINK_LOSS."""
+    fake = FakeSerial()
+    flags = PiHealFlags(pi_enable=True, final_linkloss_abort=True, linkloss_hold=True)
+    d = adam_spine.AdamSpineDaemon(
+        mock=False,
+        require_lidar=False,
+        obstacle_stop_enabled=False,
+        serial_factory=lambda: fake,
+        heal_pi_enable=True,
+        heal_flags=flags,
+        heal_state_path=tmp_path / "heal.json",
+    )
+    assert d.connect_serial(now=1000.0) is True
+    d.final_ctrl.start(seq=99, gx=0.0, gy=0.0, gyaw=2.5, cur_x=0.0, cur_y=0.0, cur_yaw=0.0, now=1000.0)
+    assert d.final_ctrl.active is True
+
+    d._on_tcp_client_disconnected()
+
+    assert d.final_ctrl.active is False
+    assert d._heal_fsm.final_status_label == "ABORTED_LINK_LOSS"
+    assert d.target_w_l == 0.0 and d.target_w_r == 0.0
+    assert d._last_heal_emit_time == -1e9
