@@ -2,7 +2,7 @@
 
 - **Đề tài:** Thiết kế, tính toán và chế tạo mô hình Smart Robot Service (SSR) — Robot ADAM
 - **Đơn vị:** Khoa Công nghệ Cơ khí — Bộ môn Cơ điện tử — Đại học Công nghiệp TP.HCM (IUH)
-- **Giảng viên hướng dẫn:** *(Điền họ tên GVHD)*
+- **Giảng viên hướng dẫn:** TS. Lê Ngọc Trân
 - **Ngày chốt ngưỡng:** `2026-12-08` | **Git tag đóng băng:** `acceptance-freeze-v2-lite`
 - **Tốc độ tự hành cố định (`T5`, `T6`):** `0,45 m/s` (`nav2_real_params.yaml` tại `3d82a14`)
 - **Minh chứng tiền nghiệm thu phòng lab:** [evidence/LAB/](evidence/LAB/) và [evidence/INCIDENT_1201/](evidence/INCIDENT_1201/) (chi tiết tại [evidence/INDEX.md](evidence/INDEX.md))
@@ -46,13 +46,14 @@
 
 | Hạng mục Đề cương | Bài thử tương ứng | Mục Chương 6 |
 | :--- | :---: | :---: |
-| **MT1:** Thiết kế, tính toán, chế tạo SSR nhận diện & biểu đạt cảm xúc | `T1`, `T2`, `T8`, `T9` | `6.1.1`, `6.1.5` |
-| **MT2a:** Vận tốc vận hành `0,3 – 0,6 m/s` | `T3` | `6.1.2` |
-| **MT2b:** Thời gian hoạt động liên tục $\ge 2\text{ giờ}$ | `T4` | `6.1.2` |
-| **PV1:** Khu vực Tầng 3 tòa X – IUH, trong nhà, mặt sàn phẳng | `T5` | `6.1.3` |
-| **PV2:** Tự hành tránh vật cản tĩnh | `T6`, `T7` | `6.1.4` |
-| **PV3:** Vấn đáp kiến thức Khoa Cơ khí - IUH | `T10` | `6.1.6` |
-| **PV4:** Chỉ hỗ trợ tương tác và xử lý ngôn ngữ tiếng Việt | `T10` | `6.1.6` |
+| **MT1:** Chế tạo, tính toán hệ cơ khí – điện | `T1`, `T2` | `6.1.1a–b`, `6.1.2a–b` |
+| **MT1:** Nhận diện và biểu đạt cảm xúc | `T8`, `T9` | `6.1.5a–b` |
+| **MT2a:** Vận tốc vận hành `0,3 – 0,6 m/s` | `T3` | `6.1.3` |
+| **MT2b:** Thời gian hoạt động liên tục $\ge 2\text{ giờ}$ | `T4` | `6.1.2c` |
+| **PV1:** Khu vực Tầng 3 tòa X – IUH, trong nhà, mặt sàn phẳng | `T5` | Mở đầu `6.1`, `6.1.4a–b` |
+| **PV2:** Tự hành tránh vật cản tĩnh | `T6`, `T7` | `6.1.4c–d` |
+| **PV3:** Vấn đáp kiến thức Khoa Cơ khí - IUH | `T10` | `6.1.5c` |
+| **PV4:** Chỉ hỗ trợ tương tác và xử lý ngôn ngữ tiếng Việt | `T10` | `6.1.5d` |
 
 ---
 
