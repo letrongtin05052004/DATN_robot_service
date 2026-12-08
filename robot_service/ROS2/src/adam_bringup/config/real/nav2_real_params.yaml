@@ -52,8 +52,8 @@ bt_navigator:
     robot_base_frame: base_footprint
     odom_topic: /odom
     bt_loop_duration: 10
-    default_server_timeout: 500
-    wait_for_service_timeout: 1000
+    default_server_timeout: 2000
+    wait_for_service_timeout: 3000
     action_server_result_timeout: 900.0
     default_nav_to_pose_bt_xml: "/home/tinle/DATN/robot_service/ROS2/src/adam_bringup/config/real/nav_to_pose_real_reroute.xml"
     navigators: ["navigate_to_pose", "navigate_through_poses"]
@@ -89,14 +89,14 @@ controller_server:
     general_goal_checker:
       stateful: True
       plugin: "nav2_controller::SimpleGoalChecker"
-      xy_goal_tolerance: 0.04
+      xy_goal_tolerance: 0.10
       yaw_goal_tolerance: 3.15
 
     # Real-hardware Tailscale relay operating band + B2 FINAL handoff @ 0.30 m
     # Upgraded to RegulatedPurePursuitController (Claude + Gemini smooth obstacle-detour fix)
     FollowPath:
       plugin: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
-      desired_linear_vel: 0.45
+      desired_linear_vel: 0.58
       lookahead_dist: 0.85
       min_lookahead_dist: 0.45
       max_lookahead_dist: 1.25
@@ -106,20 +106,20 @@ controller_server:
       curvature_lookahead_dist: 0.80
       transform_tolerance: 1.0
       use_regulated_linear_velocity_scaling: true
-      regulated_linear_scaling_min_radius: 0.90
-      regulated_linear_scaling_min_speed: 0.30
-      use_cost_regulated_linear_velocity_scaling: true
-      cost_scaling_dist: 0.50
-      cost_scaling_gain: 1.0
+      regulated_linear_scaling_min_radius: 0.65
+      regulated_linear_scaling_min_speed: 0.45
+      use_cost_regulated_linear_velocity_scaling: false
+      cost_scaling_dist: 0.35
+      cost_scaling_gain: 0.75
       inflation_cost_scaling_factor: 4.0
-      min_approach_linear_velocity: 0.09
-      approach_velocity_scaling_dist: 0.70
+      min_approach_linear_velocity: 0.22
+      approach_velocity_scaling_dist: 0.35
       use_collision_detection: true
       max_allowed_time_to_collision_up_to_carrot: 1.1
       use_rotate_to_heading: true
-      rotate_to_heading_min_angle: 0.35
-      rotate_to_heading_angular_vel: 1.15
-      max_angular_accel: 2.0
+      rotate_to_heading_min_angle: 0.55
+      rotate_to_heading_angular_vel: 1.75
+      max_angular_accel: 3.2
       allow_reversing: false
       max_robot_pose_search_dist: 2.0
       # Legacy DWBLocalPlanner rollback reference:
@@ -166,7 +166,7 @@ local_costmap:
           raytrace_max_range: 5.0
           raytrace_min_range: 0.0
           obstacle_max_range: 3.5
-          obstacle_min_range: 0.25
+          obstacle_min_range: 0.28
       static_layer:
         plugin: "nav2_costmap_2d::StaticLayer"
         map_subscribe_transient_local: True
@@ -208,7 +208,7 @@ global_costmap:
           raytrace_max_range: 10.0
           raytrace_min_range: 0.0
           obstacle_max_range: 5.0
-          obstacle_min_range: 0.25
+          obstacle_min_range: 0.28
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         cost_scaling_factor: 4.5
@@ -270,9 +270,9 @@ behavior_server:
     transform_timeout: 0.1
     use_sim_time: False
     simulate_ahead_time: 2.0
-    max_rotational_vel: 0.8
+    max_rotational_vel: 1.2
     min_rotational_vel: 0.35
-    rotational_acc_lim: 1.2
+    rotational_acc_lim: 2.0
 
 waypoint_follower:
   ros__parameters:
@@ -291,10 +291,10 @@ velocity_smoother:
     smoothing_frequency: 20.0
     scale_velocities: False
     feedback: "OPEN_LOOP"
-    max_velocity: [0.45, 0.0, 1.25]
-    min_velocity: [0.0, 0.0, -1.25]
-    max_accel: [0.65, 0.0, 2.2]
-    max_decel: [-1.0, 0.0, -2.5]
+    max_velocity: [0.58, 0.0, 1.80]
+    min_velocity: [0.0, 0.0, -1.80]
+    max_accel: [0.90, 0.0, 3.2]
+    max_decel: [-1.35, 0.0, -3.4]
     odom_topic: "odom"
     odom_duration: 0.1
     deadband_velocity: [0.0, 0.0, 0.0]
@@ -342,9 +342,9 @@ collision_monitor:
       enabled: True
     SlowdownZone:
       type: "polygon"
-      points: "[[0.65, 0.34], [0.0, 0.34], [0.0, -0.34], [0.65, -0.34]]"
+      points: "[[0.70, 0.30], [0.0, 0.30], [0.0, -0.30], [0.70, -0.30]]"
       action_type: "slowdown"
-      slowdown_ratio: 0.65
+      slowdown_ratio: 0.75
       min_points: 2
       visualize: True
       enabled: True
