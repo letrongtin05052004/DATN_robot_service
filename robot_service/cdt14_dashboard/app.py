@@ -232,6 +232,25 @@ def create_app(
         if ros_bridge_override is None:
             _seen_ai_nav_goals: deque[str] = deque(maxlen=100)
             _ai_nav_start_ts: dict[str, float] = {}
+            _ai_nav_traveled: dict[str, tuple[float, float, float]] = {}
+
+            def _accum_ai_traveled(gid: str) -> float | None:
+                if not gid:
+                    return None
+                px = float(state.pose.get("x") or 0.0)
+                py = float(state.pose.get("y") or 0.0)
+                prev = _ai_nav_traveled.get(gid)
+                if prev is None:
+                    _ai_nav_traveled[gid] = (px, py, 0.0)
+                    if len(_ai_nav_traveled) > 50:
+                        _ai_nav_traveled.pop(next(iter(_ai_nav_traveled)), None)
+                    return 0.0
+                lx, ly, acc = prev
+                step = math.hypot(px - lx, py - ly)
+                if 0.002 < step < 1.0:
+                    acc += step
+                    _ai_nav_traveled[gid] = (px, py, acc)
+                return acc
 
             def _on_ai_nav_status(data: dict[str, Any]) -> None:
                 st_raw = str(data.get("state") or "").strip().upper()
@@ -254,6 +273,13 @@ def create_app(
                     dist_rem = data.get("distance_remaining_m")
                     if isinstance(dist_rem, (int, float)):
                         nav_upd["remaining_m"] = round(max(0.0, float(dist_rem)), 3)
+                    raw_trav = data.get("traveled_m")
+                    if isinstance(raw_trav, (int, float)):
+                        nav_upd["traveled_m"] = round(max(0.0, float(raw_trav)), 3)
+                    else:
+                        acc = _accum_ai_traveled(goal_id)
+                        if acc is not None:
+                            nav_upd["traveled_m"] = round(acc, 3)
                     if goal_id and goal_id in _ai_nav_start_ts:
                         nav_upd["elapsed_s"] = round(max(0.0, time.monotonic() - _ai_nav_start_ts[goal_id]), 1)
                     state.update_section("nav", nav_upd)
@@ -265,6 +291,18 @@ def create_app(
                         _seen_ai_nav_goals.append(goal_id)
                     mapped = "SUCCEEDED" if st_raw in ("ARRIVED", "SUCCEEDED") else ("CANCELED" if st_raw == "CANCELED" else "ABORTED")
                     t0 = _ai_nav_start_ts.pop(goal_id, None) if goal_id else None
+                    final_acc = _accum_ai_traveled(goal_id)
+                    if goal_id:
+                        _ai_nav_traveled.pop(goal_id, None)
+                    raw_trav = data.get("traveled_m")
+                    if isinstance(raw_trav, (int, float)):
+                        traveled_m: float | None = max(0.0, float(raw_trav))
+                    elif final_acc is not None:
+                        traveled_m = final_acc
+                    elif isinstance(state.nav.get("traveled_m"), (int, float)):
+                        traveled_m = max(0.0, float(state.nav["traveled_m"]))
+                    else:
+                        traveled_m = None
                     raw_elapsed = data.get("elapsed_s")
                     if isinstance(raw_elapsed, (int, float)):
                         elapsed_s = max(0.0, float(raw_elapsed))
@@ -281,12 +319,15 @@ def create_app(
                         err_cm = None
                     raw_yaw = data.get("yaw_deg")
                     yaw_deg: float | None = float(raw_yaw) if isinstance(raw_yaw, (int, float)) else None
-                    state.update_section("nav", {
+                    nav_fin: dict[str, Any] = {
                         "state": mapped,
                         "goal": label,
                         "elapsed_s": round(elapsed_s, 1),
                         "path": [],
-                    })
+                    }
+                    if traveled_m is not None:
+                        nav_fin["traveled_m"] = round(traveled_m, 3)
+                    state.update_section("nav", nav_fin)
                     detail = str(data.get("reason") or "")
                     if err_cm is not None and yaw_deg is not None:
                         detail = f"dist={err_cm:.1f}cm, err_yaw={yaw_deg:+.1f}°"
@@ -301,7 +342,9 @@ def create_app(
                         if yaw_src:
                             detail += f" [{yaw_src}]"
                     if hybrid_goto is not None:
-                        hybrid_goto.record_external_trip(label, mapped, elapsed_s, err_cm, yaw_deg, detail=detail)
+                        hybrid_goto.record_external_trip(
+                            label, mapped, elapsed_s, err_cm, yaw_deg, traveled_m=traveled_m, detail=detail
+                        )
 
             mqtt_ro = MqttTelemetryClient(
                 cfg.mqtt_host,

@@ -191,11 +191,27 @@ class HybridGotoCoordinator:
 
         new_state = "PAUSED_ESTOP" if (reason == "estop" and had_active) else ("CANCELED" if had_active else self.state.nav.get("state", "IDLE"))
         if had_active:
+            cur_traveled = self.state.nav.get("traveled_m")
+            cur_elapsed = float(self.state.nav.get("elapsed_s") or 0.0)
+            traveled_val = round(max(0.0, float(cur_traveled)), 2) if isinstance(cur_traveled, (int, float)) else None
             self.state.update_section("nav", {"state": new_state, "path": []})
             self._log("WARN", f"Hybrid-B2 canceled ({reason}) -> {new_state}")
             if new_state == "CANCELED":
-                self._record_history(goal_name or "custom", "CANCELED", 0.0, None, None)
-                self._emit_result({"state": "CANCELED", "goal": goal_name, "reason": reason})
+                self._record_history(
+                    goal_name or "custom",
+                    "CANCELED",
+                    cur_elapsed,
+                    None,
+                    None,
+                    traveled_m=traveled_val,
+                )
+                self._emit_result({
+                    "state": "CANCELED",
+                    "goal": goal_name,
+                    "elapsed_s": round(cur_elapsed, 1),
+                    "traveled_m": traveled_val,
+                    "reason": reason,
+                })
 
     def resume(self) -> dict[str, Any]:
         """Resume a goal paused by E-STOP (Gate G3.4)."""
@@ -239,16 +255,20 @@ class HybridGotoCoordinator:
         err_cm: float | None,
         yaw_deg: float | None,
         *,
+        traveled_m: float | None = None,
         detail: str = "",
     ) -> None:
         """Record a navigation trip triggered externally (e.g. AI ADAM via adam_nav_bridge)."""
-        self._record_history(goal, result, elapsed_s, err_cm, yaw_deg)
+        trav_val = round(max(0.0, float(traveled_m)), 2) if isinstance(traveled_m, (int, float)) else None
+        self._record_history(goal, result, elapsed_s, err_cm, yaw_deg, traveled_m=trav_val)
         lv = "INFO" if result == "SUCCEEDED" else "WARN"
-        self._log(lv, f"AI-Nav {result} @ {goal} ({elapsed_s:.1f}s) {detail}".strip())
+        trav_str = f", s={trav_val:.2f}m" if trav_val is not None else ""
+        self._log(lv, f"AI-Nav {result} @ {goal} ({elapsed_s:.1f}s{trav_str}) {detail}".strip())
         self._emit_result({
             "state": result,
             "goal": goal,
             "elapsed_s": round(elapsed_s, 1),
+            "traveled_m": trav_val,
             "err_cm": round(err_cm, 1) if err_cm is not None else None,
             "yaw_deg": round(yaw_deg, 1) if yaw_deg is not None else None,
             "detail": detail,
@@ -261,12 +281,15 @@ class HybridGotoCoordinator:
         elapsed_s: float,
         err_cm: float | None,
         yaw_deg: float | None,
+        traveled_m: float | None = None,
     ) -> None:
+        trav_val = round(max(0.0, float(traveled_m)), 2) if isinstance(traveled_m, (int, float)) else None
         self.history.appendleft({
             "ts": datetime.now(TZ_VN).strftime("%H:%M:%S"),
             "goal": goal,
             "result": result,
             "elapsed_s": round(elapsed_s, 1),
+            "traveled_m": trav_val,
             "err_cm": round(err_cm, 1) if err_cm is not None else None,
             "yaw_deg": round(yaw_deg, 1) if yaw_deg is not None else None,
         })
@@ -282,24 +305,34 @@ class HybridGotoCoordinator:
         yaw_deg: float | None = None,
         detail: str = "",
         elapsed_override: float | None = None,
+        traveled_m: float | None = None,
     ) -> None:
         with self._lock:
             if self._run_id != run_id or cancel_ev.is_set():
                 return
             self._active_goal = None
         elapsed = max(0.0, elapsed_override if elapsed_override is not None else (self._clock() - t0))
-        self.state.update_section("nav", {
+        if traveled_m is None:
+            raw_trav = self.state.nav.get("traveled_m")
+            traveled_m = float(raw_trav) if isinstance(raw_trav, (int, float)) else None
+        trav_val = round(max(0.0, float(traveled_m)), 2) if isinstance(traveled_m, (int, float)) else None
+        nav_upd: dict[str, Any] = {
             "state": final_state,
             "elapsed_s": round(elapsed, 1),
             "path": [],
-        })
-        self._record_history(name, final_state, elapsed, err_cm, yaw_deg)
+        }
+        if trav_val is not None:
+            nav_upd["traveled_m"] = round(max(0.0, float(traveled_m)), 3)
+        self.state.update_section("nav", nav_upd)
+        self._record_history(name, final_state, elapsed, err_cm, yaw_deg, traveled_m=trav_val)
         lv = "INFO" if final_state == "SUCCEEDED" else "WARN"
-        self._log(lv, f"Hybrid-B2 {final_state} @ {name} ({elapsed:.1f}s) {detail}".strip())
+        trav_str = f", s={trav_val:.2f}m" if trav_val is not None else ""
+        self._log(lv, f"Hybrid-B2 {final_state} @ {name} ({elapsed:.1f}s{trav_str}) {detail}".strip())
         self._emit_result({
             "state": final_state,
             "goal": name,
             "elapsed_s": round(elapsed, 1),
+            "traveled_m": trav_val,
             "err_cm": round(err_cm, 1) if err_cm is not None else None,
             "yaw_deg": round(yaw_deg, 1) if yaw_deg is not None else None,
             "detail": detail,
@@ -337,7 +370,7 @@ class HybridGotoCoordinator:
 
         # Step 1: Nav2 NavigateToPose
         if not self._ros.wait_for_nav2_server(NAV2_WAIT_SERVER_TIMEOUT_S):
-            self._finish_if_current(run_id, cancel_ev, name, "ABORTED", t0, detail="NAV2_UNAVAILABLE")
+            self._finish_if_current(run_id, cancel_ev, name, "ABORTED", t0, detail="NAV2_UNAVAILABLE", traveled_m=traveled)
             return
         if not self._is_current(run_id, cancel_ev):
             return
@@ -346,13 +379,19 @@ class HybridGotoCoordinator:
         nav_res = self._ros.send_nav2_goal(tx, ty, tyaw, cancel_ev, on_feedback=_update_progress)
         if not self._is_current(run_id, cancel_ev):
             return
+        # Accumulate final pose step into traveled distance upon Nav2 completion
+        fx, fy, _, _, _ = self._ros.get_map_pose()
+        final_step = math.hypot(fx - last_xy[0], fy - last_xy[1])
+        if 0.002 < final_step < 1.0:
+            traveled += final_step
+            last_xy = (fx, fy)
         if nav_res != "SUCCEEDED":
-            self._finish_if_current(run_id, cancel_ev, name, "ABORTED", t0, detail=f"NAV2_{nav_res}")
+            self._finish_if_current(run_id, cancel_ev, name, "ABORTED", t0, detail=f"NAV2_{nav_res}", traveled_m=traveled)
             return
 
-        # Freeze travel time upon Nav2 arrival (exclude Pi 5 fine-alignment / refine duration)
+        # Freeze travel time and distance upon Nav2 arrival (exclude Pi 5 fine-alignment / refine duration)
         t_arrived_s = max(0.0, self._clock() - t0)
-        self.state.update_section("nav", {"elapsed_s": round(t_arrived_s, 1)})
+        self.state.update_section("nav", {"elapsed_s": round(t_arrived_s, 1), "traveled_m": round(traveled, 3)})
 
         # Step 2: Settle >= 0.35 s (max 3.0 s) before Pi 5 FinalPoseController handoff
         t_still: float | None = None
@@ -394,7 +433,7 @@ class HybridGotoCoordinator:
             if not got or st is None:
                 self._ros.cancel_final_sync()
                 self._finish_if_current(
-                    run_id, cancel_ev, name, "ABORTED", t0, detail="FINAL_TIMEOUT", elapsed_override=t_arrived_s
+                    run_id, cancel_ev, name, "ABORTED", t0, detail="FINAL_TIMEOUT", elapsed_override=t_arrived_s, traveled_m=traveled
                 )
                 return
             if st.get("status") != "DONE":
@@ -406,6 +445,7 @@ class HybridGotoCoordinator:
                     t0,
                     detail=f"FINAL_FAIL:{st.get('reason', '?')}",
                     elapsed_override=t_arrived_s,
+                    traveled_m=traveled,
                 )
                 return
 
@@ -428,5 +468,6 @@ class HybridGotoCoordinator:
                 yaw_deg=dyaw_deg,
                 detail=f"dist={dist_m * 100.0:.1f}cm, yaw={dyaw_deg:+.1f}°",
                 elapsed_override=t_arrived_s,
+                traveled_m=traveled,
             )
             return

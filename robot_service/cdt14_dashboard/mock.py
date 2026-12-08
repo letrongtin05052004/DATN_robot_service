@@ -281,7 +281,13 @@ class MockRobotBackend:
                 self._paused_goal = None
                 self.state.nav["state"] = "CANCELED"
                 self.state.nav["path"] = []
-                self.nav_history.insert(0, {"goal": name, "result": "CANCELED", "t": round(time.monotonic() - self._nav_t0, 1), "err_cm": None})
+                self.nav_history.insert(0, {
+                    "goal": name,
+                    "result": "CANCELED",
+                    "t": round(time.monotonic() - self._nav_t0, 1),
+                    "traveled_m": round(float(self.state.nav.get("traveled_m") or 0.0), 2),
+                    "err_cm": None,
+                })
             self._goal = None
             self.push_log("ROS2", "WARN", f"navigate_to_pose: {name} {self.state.nav['state']} ({reason})")
 
@@ -364,7 +370,13 @@ class MockRobotBackend:
                 self.state.nav["state"] = "SUCCEEDED"
                 self.state.nav["remaining_m"] = 0.0
                 self.state.nav["path"] = []
-                self.nav_history.insert(0, {"goal": name, "result": "SUCCEEDED", "t": round(self.state.nav["elapsed_s"], 1), "err_cm": 3.8})
+                self.nav_history.insert(0, {
+                    "goal": name,
+                    "result": "SUCCEEDED",
+                    "t": round(self.state.nav["elapsed_s"], 1),
+                    "traveled_m": round(float(self.state.nav.get("traveled_m") or 0.0), 2),
+                    "err_cm": 3.8,
+                })
                 self.push_log("ROS2", "INFO", f"navigate_to_pose: {name} SUCCEEDED")
                 vx, wz = 0.0, 0.0
             else:

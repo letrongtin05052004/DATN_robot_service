@@ -359,17 +359,21 @@ function onEvent(m) {
     const d = m.data;
     const res = d.result || d.state;
     const dur = d.elapsed_s != null ? d.elapsed_s : (d.t != null ? d.t : 0);
+    const trav = d.traveled_m != null ? +d.traveled_m : null;
     if (d.goal && res) {
       S.navHistory.unshift({
         goal: d.goal,
         result: res,
         elapsed_s: +dur || 0,
+        traveled_m: trav,
         err_cm: d.err_cm != null ? d.err_cm : null,
       });
       S.navHistory = S.navHistory.slice(0, 20);
       renderNavHist();
+      const sTxt = trav != null ? `${trav.toFixed(2)} m · ` : '';
+      const vTxt = (trav != null && (+dur || 0) > 0) ? ` · v=${(trav / (+dur)).toFixed(2)} m/s` : '';
       const errTxt = d.err_cm != null ? ` · sai số ${(+d.err_cm).toFixed(1)} cm` : '';
-      toast(`${d.goal}: ${res} (${(+dur || 0).toFixed(1)} s${errTxt})`, res === 'SUCCEEDED' ? 'ok' : 'warn');
+      toast(`${d.goal}: ${res} (${sTxt}${(+dur || 0).toFixed(1)} s${vTxt}${errTxt})`, res === 'SUCCEEDED' ? 'ok' : 'warn');
     }
   } else if (m.kind === 'toast' && m.data && m.data.message) {
     toast(m.data.message, 'warn');
@@ -664,10 +668,12 @@ function renderNavHist() {
   $('#navHist').innerHTML = S.navHistory.length
     ? S.navHistory.map(h => {
         const dur = h.elapsed_s != null ? +h.elapsed_s : (+h.t || 0);
+        const trav = h.traveled_m != null ? +h.traveled_m : null;
         const res = h.result || h.state || '—';
-        return `<tr><td class="mono">${esc(h.goal)}</td><td><span class="st ${cls[res] || 'info'}">${esc(res)}</span></td><td class="r mono">${dur.toFixed(1)}</td><td class="r mono">${h.err_cm != null ? (+h.err_cm).toFixed(1) + ' cm' : '—'}</td></tr>`;
+        const vTitle = (trav != null && dur > 0) ? ` title="v = s/t = ${(trav / dur).toFixed(2)} m/s"` : '';
+        return `<tr${vTitle}><td class="mono">${esc(h.goal)}</td><td><span class="st ${cls[res] || 'info'}">${esc(res)}</span></td><td class="r mono">${trav != null ? trav.toFixed(2) : '—'}</td><td class="r mono">${dur.toFixed(1)}</td><td class="r mono">${h.err_cm != null ? (+h.err_cm).toFixed(1) + ' cm' : '—'}</td></tr>`;
       }).join('')
-    : '<tr><td colspan="4" class="dim3">chưa có</td></tr>';
+    : '<tr><td colspan="5" class="dim3">chưa có</td></tr>';
 }
 
 $('#cancelBtn').addEventListener('click', async () => {
