@@ -1241,6 +1241,7 @@ class I2SMicrophoneRecorder:
         silence_start_time = None
         speech_start_time = None
         active_speech_chunks = 0
+        resume_speech_chunks = 0
         last_speech_frame_idx = -1
         chunk_duration = self.chunk_size / float(self.target_sample_rate)
         max_duration = getattr(config, 'MAX_SPEECH_DURATION', 15.0)
@@ -1607,10 +1608,27 @@ class I2SMicrophoneRecorder:
                     if (adaptive_motion_on and is_moving_vad)
                     else max_duration
                 )
-                if vad_rms > self.silence_threshold:
+                chunk_is_speech = vad_rms > self.silence_threshold
+                if chunk_is_speech and silero_res.get("active"):
+                    _s_probs = silero_res.get("probs") or []
+                    if _s_probs:
+                        _cont_prob = float(getattr(config, "SILERO_VAD_CONTINUE_PROB", 0.30))
+                        if max(_s_probs) < _cont_prob:
+                            chunk_is_speech = False
+
+                if chunk_is_speech:
                     active_speech_chunks += 1
                     last_speech_frame_idx = len(frames_16k) - 1
-                    silence_start_time = None
+                    if silence_start_time is not None:
+                        # Require 2 consecutive speech chunks (~64ms) to break an active
+                        # trailing silence timer so isolated ambient bumps cannot keep
+                        # the phrase open indefinitely in noisy rooms.
+                        resume_speech_chunks += 1
+                        if resume_speech_chunks >= 2:
+                            silence_start_time = None
+                            resume_speech_chunks = 0
+                    else:
+                        resume_speech_chunks = 0
                     if speech_start_time and (time.monotonic() - speech_start_time > eff_max_duration):
                         if silero_gate is not None and getattr(silero_gate, "active", False):
                             ok_sil, _ = silero_gate.check_pre_stt_gate(
@@ -1657,6 +1675,7 @@ class I2SMicrophoneRecorder:
                         raw_wav = self._package_wav(frames_16k)
                         return self.apply_sox_noise_reduction(raw_wav)
                 else:
+                    resume_speech_chunks = 0
                     if silence_start_time is None:
                         silence_start_time = time.monotonic()
                     elif time.monotonic() - silence_start_time > eff_silence_duration:

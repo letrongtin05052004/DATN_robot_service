@@ -72,8 +72,8 @@ DEFAULT_TIER_PROFILES: dict[NoiseTier, NoiseTierProfile] = {
         silero_threshold=0.45,
     ),
     NoiseTier.NORMAL: NoiseTierProfile(
-        multiplier=1.65,
-        margin=60.0,
+        multiplier=1.85,
+        margin=100.0,
         ceiling=1800.0,
         speech_start_chunks=3,
         min_speech_duration=0.20,
