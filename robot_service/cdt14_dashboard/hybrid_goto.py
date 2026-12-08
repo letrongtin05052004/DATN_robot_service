@@ -29,11 +29,11 @@ SETTLE_VX_THRESH_MPS = 0.02
 SETTLE_WZ_THRESH_RADPS = 0.04
 SETTLE_HOLD_S = 0.35
 SETTLE_POLL_SLEEP_S = 0.03
-FINAL_MAX_ATTEMPTS = 2
+FINAL_MAX_ATTEMPTS = 3
 FINAL_TIMEOUT_S = 22.0
 AMCL_POST_SETTLE_S = 0.40
 REFINE_DIST_MIN_M = 0.025
-REFINE_DIST_MAX_M = 0.25
+REFINE_DIST_MAX_M = 0.45
 REFINE_YAW_DEG = 1.5
 
 
@@ -456,7 +456,7 @@ class HybridGotoCoordinator:
             mx, my, myaw, _, _ = self._ros.get_map_pose()
             dist_m = math.hypot(mx - tx, my - ty)
             dyaw_deg = math.degrees(math.atan2(math.sin(myaw - tyaw), math.cos(myaw - tyaw)))
-            if attempt == 0 and (REFINE_DIST_MIN_M < dist_m < REFINE_DIST_MAX_M or abs(dyaw_deg) > REFINE_YAW_DEG):
+            if attempt < (FINAL_MAX_ATTEMPTS - 1) and (REFINE_DIST_MIN_M < dist_m < REFINE_DIST_MAX_M or abs(dyaw_deg) > REFINE_YAW_DEG):
                 continue
             self._finish_if_current(
                 run_id,

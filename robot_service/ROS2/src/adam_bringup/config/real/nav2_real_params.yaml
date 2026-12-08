@@ -1,20 +1,20 @@
 amcl:
   ros__parameters:
     use_sim_time: False
-    alpha1: 0.06
-    alpha2: 0.04
-    alpha3: 0.04
-    alpha4: 0.05
+    alpha1: 0.12
+    alpha2: 0.08
+    alpha3: 0.08
+    alpha4: 0.08
     alpha5: 0.05
     base_frame_id: "base_footprint"
     beam_skip_distance: 0.5
     beam_skip_error_threshold: 0.9
     beam_skip_threshold: 0.3
-    do_beamskip: false
+    do_beamskip: true
     global_frame_id: "map"
     lambda_short: 0.1
     laser_likelihood_max_dist: 1.0
-    laser_max_range: 12.0
+    laser_max_range: 8.0
     laser_min_range: 0.22
     laser_model_type: "likelihood_field"
     max_beams: 360
@@ -28,14 +28,14 @@ amcl:
     resample_interval: 1
     robot_model_type: "nav2_amcl::DifferentialMotionModel"
     save_pose_rate: 0.5
-    sigma_hit: 0.06
+    sigma_hit: 0.12
     tf_broadcast: true
     transform_tolerance: 1.2
     update_min_a: 0.03
     update_min_d: 0.03
-    z_hit: 0.90
+    z_hit: 0.80
     z_max: 0.05
-    z_rand: 0.10
+    z_rand: 0.20
     z_short: 0.05
     scan_topic: /scan_filtered
     set_initial_pose: true
@@ -89,7 +89,7 @@ controller_server:
     general_goal_checker:
       stateful: True
       plugin: "nav2_controller::SimpleGoalChecker"
-      xy_goal_tolerance: 0.10
+      xy_goal_tolerance: 0.06
       yaw_goal_tolerance: 3.15
 
     # Real-hardware Tailscale relay operating band + B2 FINAL handoff @ 0.30 m
@@ -97,10 +97,10 @@ controller_server:
     FollowPath:
       plugin: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
       desired_linear_vel: 0.58
-      lookahead_dist: 0.85
-      min_lookahead_dist: 0.45
-      max_lookahead_dist: 1.25
-      lookahead_time: 1.5
+      lookahead_dist: 0.60
+      min_lookahead_dist: 0.40
+      max_lookahead_dist: 0.85
+      lookahead_time: 1.0
       use_velocity_scaled_lookahead_dist: true
       use_fixed_curvature_lookahead: true
       curvature_lookahead_dist: 0.80
@@ -112,8 +112,8 @@ controller_server:
       cost_scaling_dist: 0.35
       cost_scaling_gain: 0.75
       inflation_cost_scaling_factor: 4.0
-      min_approach_linear_velocity: 0.22
-      approach_velocity_scaling_dist: 0.35
+      min_approach_linear_velocity: 0.16
+      approach_velocity_scaling_dist: 0.40
       use_collision_detection: true
       max_allowed_time_to_collision_up_to_carrot: 1.1
       use_rotate_to_heading: true

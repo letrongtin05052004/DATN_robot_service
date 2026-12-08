@@ -690,10 +690,10 @@ class AdamNavBridgeRuntime:
         if self._stop_event.is_set() or goal.cancel_requested:
             return False, None, None
 
-        # Step 2: Up to 3 Pi 5 FinalPoseController passes (FINAL_PI5 + up to 2 AMCL REFINE_PI5 passes if > 6.5 cm)
+        # Step 2: Up to 4 Pi 5 FinalPoseController passes (FINAL_PI5 + up to 3 AMCL REFINE_PI5 passes if > 3.5 cm)
         last_err_cm: Optional[float] = None
         last_yaw_deg: Optional[float] = None
-        for attempt in range(3):
+        for attempt in range(4):
             if self._stop_event.is_set() or goal.cancel_requested:
                 return False, last_err_cm, last_yaw_deg
             with self._final_lock:
@@ -736,9 +736,9 @@ class AdamNavBridgeRuntime:
             dyaw_deg = math.degrees(math.atan2(math.sin(myaw - target_yaw), math.cos(myaw - target_yaw)))
             last_err_cm = round(dist_m * 100.0, 1)
             last_yaw_deg = round(dyaw_deg, 1)
-            if attempt < 2 and (0.065 < dist_m < 0.35 or abs(dyaw_deg) > 3.5):
+            if attempt < 3 and (0.035 < dist_m < 0.45 or abs(dyaw_deg) > 2.5):
                 self.node.get_logger().info(
-                    f"[NavBridge] Post-settle residual dist={last_err_cm:.1f}cm, yaw={last_yaw_deg:+.1f}deg -> running REFINE_PI5 pass {attempt + 1}/2"
+                    f"[NavBridge] Post-settle residual dist={last_err_cm:.1f}cm, yaw={last_yaw_deg:+.1f}deg -> running REFINE_PI5 pass {attempt + 1}/3"
                 )
                 continue
             self.node.get_logger().info(
