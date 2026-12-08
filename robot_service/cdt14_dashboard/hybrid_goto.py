@@ -325,6 +325,11 @@ class HybridGotoCoordinator:
             nav_upd["traveled_m"] = round(max(0.0, float(traveled_m)), 3)
         self.state.update_section("nav", nav_upd)
         self._record_history(name, final_state, elapsed, err_cm, yaw_deg, traveled_m=trav_val)
+        if self._lease_gate is not None:
+            try:
+                self._lease_gate.notify_complete("DONE" if final_state == "SUCCEEDED" else final_state)
+            except Exception:
+                pass
         lv = "INFO" if final_state == "SUCCEEDED" else "WARN"
         trav_str = f", s={trav_val:.2f}m" if trav_val is not None else ""
         self._log(lv, f"Hybrid-B2 {final_state} @ {name} ({elapsed:.1f}s{trav_str}) {detail}".strip())
@@ -339,6 +344,36 @@ class HybridGotoCoordinator:
         })
 
     def _run_worker(
+        self,
+        run_id: int,
+        name: str,
+        tx: float,
+        ty: float,
+        tyaw: float,
+        cancel_ev: threading.Event,
+    ) -> None:
+        hb_stop = threading.Event()
+        if self._lease_gate is not None and hasattr(self._lease_gate, "renew_active"):
+            def _lease_heartbeat_loop() -> None:
+                while not hb_stop.wait(1.5):
+                    if not self._is_current(run_id, cancel_ev):
+                        break
+                    try:
+                        self._lease_gate.renew_active()
+                    except Exception:
+                        pass
+
+            threading.Thread(
+                target=_lease_heartbeat_loop,
+                name=f"cdt14-lease-hb-{run_id}",
+                daemon=True,
+            ).start()
+        try:
+            self._run_worker_body(run_id, name, tx, ty, tyaw, cancel_ev)
+        finally:
+            hb_stop.set()
+
+    def _run_worker_body(
         self,
         run_id: int,
         name: str,
