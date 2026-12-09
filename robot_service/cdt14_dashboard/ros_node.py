@@ -1538,8 +1538,11 @@ class RosBridge:
                 poses = msg.poses
                 if not poses:
                     return
-                step = max(1, len(poses) // 100)
-                pts = [[round(float(p.pose.position.x), 2), round(float(p.pose.position.y), 2)] for p in poses[::step][:100]]
+                step = max(1, len(poses) // 120)
+                sampled = list(poses[::step][:120])
+                if sampled[-1] is not poses[-1]:
+                    sampled.append(poses[-1])
+                pts = [[round(float(p.pose.position.x), 2), round(float(p.pose.position.y), 2)] for p in sampled]
                 bridge.state.update_section("nav", {"path": pts})
 
             def _on_cm(self, msg: Any) -> None:

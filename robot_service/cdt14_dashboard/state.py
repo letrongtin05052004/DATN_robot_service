@@ -202,9 +202,12 @@ class StateStore:
             ai_status = self.source_status("ai")
 
             path = self.nav.get("path") or []
-            if len(path) > 100:
-                step = max(1, len(path) // 100)
-                path = path[::step][:100]
+            if len(path) > 120:
+                step = max(1, len(path) // 120)
+                sampled = list(path[::step][:120])
+                if sampled[-1] != path[-1]:
+                    sampled.append(path[-1])
+                path = sampled
             path_key = tuple((round(p[0], 2), round(p[1], 2)) for p in path)
             nav_out = {
                 "state": self.nav["state"],
@@ -214,7 +217,7 @@ class StateStore:
                 "elapsed_s": round(_finite(self.nav["elapsed_s"]), 1),
                 "recoveries": int(self.nav["recoveries"]),
             }
-            if path_key != self._last_sent_path_key:
+            if path or path_key != self._last_sent_path_key:
                 nav_out["path"] = [[round(_finite(p[0]), 2), round(_finite(p[1]), 2)] for p in path]
                 self._last_sent_path_key = path_key
 

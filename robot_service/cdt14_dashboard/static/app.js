@@ -60,6 +60,7 @@ const S = {
   mapImg: null,
   waypoints: {},
   navHistory: [],
+  navPath: [],
   trail: [],
   turns: [],
   selTurn: null,
@@ -391,6 +392,11 @@ function setGatewayStale(isStale) {
 
 function onTelemetry(m) {
   if (m && m.heal) renderHealBanner(m.heal);
+  if (m && m.nav && Array.isArray(m.nav.path)) {
+    S.navPath = m.nav.path;
+  } else if (m && m.nav && ['IDLE', 'SUCCEEDED', 'CANCELED', 'ABORTED', 'PAUSED_ESTOP'].includes(m.nav.state)) {
+    S.navPath = [];
+  }
   S.tel = m;
   S.lastTelAt = performance.now();
   if (S.gwStale) setGatewayStale(false);
@@ -834,10 +840,28 @@ function drawMap() {
       S.trail.forEach((p, i) => { const [a, b] = w2c(p[0], p[1]); i ? x.lineTo(a, b) : x.moveTo(a, b); });
       x.stroke(); x.setLineDash([]);
     }
-    if (S.layers.path && m.nav && Array.isArray(m.nav.path) && m.nav.path.length > 1) {
-      x.strokeStyle = '#153E90'; x.lineWidth = 2.5; x.beginPath();
-      m.nav.path.forEach((p, i) => { const [a, b] = w2c(p[0], p[1]); i ? x.lineTo(a, b) : x.moveTo(a, b); });
+    const navPath = (m.nav && Array.isArray(m.nav.path)) ? m.nav.path : S.navPath;
+    if (S.layers.path && Array.isArray(navPath) && navPath.length > 1) {
+      x.save();
+      x.lineCap = 'round';
+      x.lineJoin = 'round';
+      x.strokeStyle = 'rgba(255,255,255,0.85)';
+      x.lineWidth = 5.4;
+      x.beginPath();
+      navPath.forEach((p, i) => { const [a, b] = w2c(p[0], p[1]); i ? x.lineTo(a, b) : x.moveTo(a, b); });
       x.stroke();
+      x.strokeStyle = '#16A34A';
+      x.lineWidth = 3.2;
+      x.beginPath();
+      navPath.forEach((p, i) => { const [a, b] = w2c(p[0], p[1]); i ? x.lineTo(a, b) : x.moveTo(a, b); });
+      x.stroke();
+      const endPt = navPath[navPath.length - 1];
+      const [ex, ey] = w2c(endPt[0], endPt[1]);
+      x.fillStyle = '#22C55E';
+      x.strokeStyle = '#FFFFFF';
+      x.lineWidth = 1.8;
+      x.beginPath(); x.arc(ex, ey, 4.5, 0, Math.PI * 2); x.fill(); x.stroke();
+      x.restore();
     }
     if (S.layers.scan && m.scan && Array.isArray(m.scan.r_cm)) {
       x.fillStyle = '#DB2777';
