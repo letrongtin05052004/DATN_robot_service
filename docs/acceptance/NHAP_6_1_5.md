@@ -6,7 +6,7 @@
 
 ### 6.1.5. Đánh giá khả năng tương tác và giao tiếp về các kiến thức liên quan đến Khoa Công nghệ Cơ khí – IUH
 
-Kiểm nghiệm được thực hiện tại hành lang tầng 3 tòa X, Trường Đại học Công nghiệp TP.HCM, trong điều kiện ánh sáng thực tế khoảng `[...]` lux và độ ồn nền khoảng `[...]` dB(A). Người tham gia đứng cách robot khoảng `1,0 m`. Nội dung kiểm nghiệm gồm hai phần: nhận diện và biểu đạt cảm xúc; vấn đáp kiến thức Khoa Công nghệ Cơ khí – IUH bằng tiếng Việt.
+Kiểm nghiệm được thực hiện tại hành lang tầng 3 tòa X, Trường Đại học Công nghiệp TP.HCM, trong điều kiện ánh sáng thực tế khoảng `[...]` lux và độ ồn nền khoảng `[...]` dB(A). Người tham gia đứng cách robot khoảng `0,4 – 0,5 m` (khoảng cách giao tiếp tự nhiên). Nội dung kiểm nghiệm gồm hai phần: nhận diện và biểu đạt cảm xúc; vấn đáp kiến thức Khoa Công nghệ Cơ khí – IUH bằng tiếng Việt.
 
 #### a. Kiểm nghiệm nhận diện và biểu đạt cảm xúc
 
