@@ -34,11 +34,13 @@
 - **c. Xử lý tránh vật cản tĩnh (`T6`):** Chuỗi ảnh thực tế lách thùng carton (giữa hành lang & sát tường, `5 + 5 = 10` lượt) đặt song song `local_costmap` và quỹ đạo; bảng tỷ lệ thành công (đối chiếu ngưỡng `10/10` không chạm), khe hở mép vỏ đo bằng thước và sai số về đích (*chờ số đo thực tế*). Ghi chú giới hạn của LiDAR 2D với vật cản thấp hơn mặt phẳng quét.
 - **d. An toàn: E-stop, phanh chống va chạm, mất Wi-Fi (`T7`):** Quãng dừng E-stop ở `0,45` & `0,60 m/s`, thử nghiệm phanh `collision_monitor` bypass planner (đối chiếu ngưỡng `0` chạm, khe hở $\ge 3\text{ cm}$), và fail-safe mất Wi-Fi (*chờ số đo thực tế*).
 
-#### 6.1.5. Đánh giá khả năng tương tác cảm xúc và giao tiếp về kiến thức Khoa Cơ khí - IUH *(MT1, PV3 & PV4)*
-- **a. Nhận diện cảm xúc người dùng (`T8`):** Nhắc 1 dòng số liệu offline `FER2013` (`65,14%`) làm cơ sở. Trình bày kết quả trên 5 sinh viên thật tại X3 (`60` mẫu tại `t = 2 s`, 4 lớp `vui / ngạc nhiên / buồn / bình thường`): ma trận nhầm lẫn và accuracy tổng/từng lớp.
-- **b. Biểu đạt cảm xúc: biểu cảm trên tablet, giọng TTS, quay hướng mặt (`T9`):** Bảng ánh xạ cảm xúc $\rightarrow$ biểu cảm Tablet + giọng TTS, lưới ảnh biểu cảm thực tế trên Tablet, tỷ lệ ánh xạ đúng (`20` sự kiện), độ trễ phản hồi (`10` sự kiện) và sai số quay hướng mặt `face-orient` (`3` góc).
-- **c. Vấn đáp kiến thức Khoa Cơ khí (`T10`):** Sơ đồ pipeline vấn đáp giọng nói tiếng Việt; bảng kết quả `20` câu trong phạm vi (đối chiếu website FME), `5` câu ngoài phạm vi và `3` câu fallback local khi chặn DeepSeek; thống kê độ trễ trung vị & max.
-- **d. Phạm vi tiếng Việt (`T10`):** Bảng kết quả `5` câu tiếng Anh/ngoại ngữ (`5/5` đáp bằng tiếng Việt, không bịa nội dung) và `5` câu tiếng Việt có thuật ngữ kỹ thuật (`PLC`, `CAD`, `CNC`...).
+#### 6.1.5. Đánh giá khả năng tương tác và giao tiếp về các kiến thức liên quan đến Khoa Công nghệ Cơ khí – IUH *(MT1, PV3 & PV4 — đã chốt layout Word)*
+- **a. Kiểm nghiệm nhận diện và biểu đạt cảm xúc (`T8`, `T9`):**
+  - *Bảng 6.1. Kết quả kiểm nghiệm nhận diện và biểu đạt cảm xúc* (3 cột: `Nội dung kiểm nghiệm | Cách thực hiện | Kết quả`): nhận diện cảm xúc (`60` mẫu, `t = 2 s`, không loại mẫu), đồng bộ biểu cảm Tablet & TTS (`20` sự kiện), độ trễ cập nhật biểu cảm (`10` sự kiện, video 60 fps), quay hướng mặt `Face-Orient` (`30°, 60°, 90°`).
+  - Ảnh chụp thực tế sinh viên tương tác + biểu cảm trên màn hình Tablet.
+- **b. Kiểm nghiệm vấn đáp kiến thức Khoa Công nghệ Cơ khí – IUH (`T10`):**
+  - *Bảng 6.2. Kết quả kiểm nghiệm vấn đáp theo nhóm câu hỏi* (4 cột: `Nhóm câu hỏi | Số câu | Tiêu chí đạt | Kết quả`, tổng `38` câu: 20 câu Khoa Cơ khí, 5 câu thuật ngữ kỹ thuật, 5 câu ngoài phạm vi, 5 câu tiếng Anh/ngoại ngữ, 3 câu dự phòng cục bộ `Qwen2.5:3b`).
+  - *Bảng 6.3. Một số ví dụ hỏi – đáp thực tế của robot ADAM* (4 ví dụ tiêu biểu) + đoạn kết luận ngắn + ảnh chụp thực tế.
 
 ---
 
