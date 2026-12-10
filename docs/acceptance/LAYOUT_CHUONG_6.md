@@ -36,7 +36,7 @@
 
 #### 6.1.5. Đánh giá khả năng tương tác và giao tiếp về các kiến thức liên quan đến Khoa Công nghệ Cơ khí – IUH *(MT1, PV3 & PV4 — đã chốt layout Word)*
 - **a. Kiểm nghiệm nhận diện và biểu đạt cảm xúc (`T8`, `T9`):**
-  - *Bảng 6.1. Kết quả kiểm nghiệm nhận diện và biểu đạt cảm xúc* (3 cột: `Nội dung kiểm nghiệm | Cách thực hiện | Kết quả`): nhận diện cảm xúc (`60` mẫu, `t = 2 s`, không loại mẫu), đồng bộ biểu cảm Tablet & TTS (`20` sự kiện), độ trễ cập nhật biểu cảm (`10` sự kiện, video 60 fps), quay hướng mặt `Face-Orient` (`30°, 60°, 90°`).
+  - *Bảng 6.1. Kết quả kiểm nghiệm nhận diện và biểu đạt cảm xúc* (3 cột: `Nội dung kiểm nghiệm | Cách thực hiện | Kết quả`): nhận diện cảm xúc (2 người $\times$ 4 trạng thái $\times$ 5 lần = `40` mẫu, `t = 2 s`, không loại mẫu), đồng bộ biểu cảm Tablet & TTS (`20` sự kiện), độ trễ cập nhật biểu cảm (`10` sự kiện, video 60 fps), quay hướng mặt `Face-Orient` (`30°, 60°, 90°`).
   - Ảnh chụp thực tế sinh viên tương tác + biểu cảm trên màn hình Tablet.
 - **b. Kiểm nghiệm vấn đáp kiến thức Khoa Công nghệ Cơ khí – IUH (`T10`):**
   - *Bảng 6.2. Kết quả kiểm nghiệm vấn đáp theo nhóm câu hỏi* (4 cột: `Nhóm câu hỏi | Số câu | Tiêu chí đạt | Kết quả`, tổng `38` câu: 20 câu Khoa Cơ khí, 5 câu thuật ngữ kỹ thuật, 5 câu ngoài phạm vi, 5 câu tiếng Anh/ngoại ngữ, 3 câu dự phòng cục bộ `Qwen2.5:3b`).

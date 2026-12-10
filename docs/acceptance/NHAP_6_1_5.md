@@ -14,7 +14,7 @@ Kiểm nghiệm được thực hiện tại hành lang tầng 3 tòa X, Trườ
 
 | Nội dung kiểm nghiệm | Cách thực hiện | Kết quả |
 | :--- | :--- | :--- |
-| Nhận diện cảm xúc | 5 sinh viên $\times$ 4 trạng thái (vui, ngạc nhiên, buồn, bình thường) $\times$ 3 lần = 60 mẫu; nhãn lấy tại `t = 2 s`, không loại mẫu | `[...]/60` mẫu (`[...]%`); trạng thái vui: `[...]/15` (`[...]%`) |
+| Nhận diện cảm xúc | 2 người $\times$ 4 trạng thái (vui, ngạc nhiên, buồn, bình thường) $\times$ 5 lần = 40 mẫu; nhãn lấy tại `t = 2 s`, không loại mẫu | `[...]/40` mẫu (`[...]%`); trạng thái vui: `[...]/10` (`[...]%`) |
 | Đồng bộ biểu cảm tablet và giọng nói TTS (`rate`, `pitch`) | 20 sự kiện | `[...]/20` sự kiện đúng |
 | Độ trễ cập nhật biểu cảm | 10 sự kiện, đo bằng video 60 fps | Trung vị `[...] s`; lớn nhất `[...] s` |
 | Quay hướng mặt (`Face-Orient`) | Góc lệch `30°`, `60°`, `90°`; đo bằng tấm thước đo góc dán sàn | Sai số `[...]°`, `[...]°`, `[...]°` (lớn nhất `[...]°`) |
