@@ -79,33 +79,54 @@ def write_run_meta(test_id: str, extra: dict[str, Any] | None = None) -> Path:
     return out_dir
 
 
-def run_t8() -> None:
+def run_t8(person_arg: int | None = None) -> None:
     try:
         st = fetch_status()
         print(f"[OK] Kết nối backend {STATUS_URL} thành công (user_emotion={st.get('user_emotion')})")
     except Exception as exc:
         sys.exit(f"[LỖI] Không kết nối được backend {STATUS_URL}: {exc}\nHãy bật robot_backend.py trước!")
 
-    out_dir = write_run_meta("T8", {"distance_m": "0.4-0.5", "protocol": "2_people_x_4_emotions_x_5_trials"})
+    out_dir = EVIDENCE_DIR / "T8"
     csv_path = out_dir / "emotion.csv"
-    rows: list[dict[str, Any]] = []
+    if not (out_dir / "run_meta.json").exists() or person_arg in (None, 1):
+        out_dir = write_run_meta("T8", {"distance_m": "0.4-0.5", "protocol": "2_people_x_4_emotions_x_5_trials"})
+    else:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        print(f"[OK] Dùng lại run_meta.json đã lưu cho Người {person_arg}.")
 
-    print("\n=== BẮT ĐẦU T8: 2 NGƯỜI × 4 CẢM XÚC × 5 LẦN = 40 MẪU ===")
-    print("Hướng dẫn: Đứng cách robot 0,4–0,5 m. Bắt đầu biểu cảm rồi bấm Enter -> giữ 2 giây -> script tự ghi nhãn.\n")
+    existing_rows: list[dict[str, Any]] = []
+    if person_arg == 2 and csv_path.exists():
+        with csv_path.open("r", encoding="utf-8") as f:
+            existing_rows = [
+                {
+                    **r,
+                    "trial": int(r["trial"]),
+                    "person": int(r["person"]),
+                    "rep": int(r["rep"]),
+                    "correct": int(r["correct"]),
+                }
+                for r in csv.DictReader(f)
+                if int(r["person"]) != 2
+            ]
 
-    trial_idx = 0
-    for person_id in (1, 2):
-        input(f"\n--- Chuẩn bị NGƯỜI {person_id}/2 (bấm Enter để bắt đầu) ---")
+    people = [person_arg] if person_arg in (1, 2) else [1, 2]
+    new_rows: list[dict[str, Any]] = []
+    start_idx = len(existing_rows)
+
+    print(f"\n=== BẮT ĐẦU T8 — NGƯỜI {people} (20 mẫu/người) ===")
+    print("Hướng dẫn: Đứng cách robot 0,4–0,5 m. Làm biểu cảm rồi bấm Enter -> giữ 2 giây -> script tự ghi nhãn.\n")
+
+    trial_idx = start_idx
+    for person_id in people:
+        input(f"\n--- Chuẩn bị NGƯỜI {person_id} (bấm Enter để bắt đầu) ---")
         for rep in range(1, 6):
             for emo_code, emo_vi in EMOTIONS_T8:
                 trial_idx += 1
-                input(f"[{trial_idx:02d}/40] Người {person_id} | Lần {rep}/5 | Hãy làm: {emo_vi} -> Bấm Enter và GIỮ 2s...")
+                input(f"[{trial_idx:02d}] Người {person_id} | Lần {rep}/5 | Hãy làm: {emo_vi} -> Bấm Enter và GIỮ 2s...")
                 t0 = time.monotonic()
-                samples = []
                 while time.monotonic() - t0 < 2.0:
                     try:
-                        s = fetch_status(timeout=0.5)
-                        samples.append(s.get("user_emotion", "neutral"))
+                        fetch_status(timeout=0.5)
                     except Exception:
                         pass
                     time.sleep(0.1)
@@ -114,7 +135,7 @@ def run_t8() -> None:
                 tablet_emo = str(final_st.get("emotion", ""))
                 correct = int(pred == emo_code)
                 print(f"   -> Nhãn tại t=2s: {pred} (Tablet: {tablet_emo}) | {'ĐÚNG' if correct else 'SAI'}")
-                rows.append({
+                new_rows.append({
                     "trial": trial_idx,
                     "person": person_id,
                     "rep": rep,
@@ -125,22 +146,24 @@ def run_t8() -> None:
                     "timestamp": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
                 })
 
+    all_rows = existing_rows + new_rows
     with csv_path.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+        writer = csv.DictWriter(f, fieldnames=list(all_rows[0].keys()))
         writer.writeheader()
-        writer.writerows(rows)
+        writer.writerows(all_rows)
 
-    total_ok = sum(r["correct"] for r in rows)
-    happy_rows = [r for r in rows if r["target_emotion"] == "happy"]
+    n_all = len(all_rows)
+    total_ok = sum(r["correct"] for r in all_rows)
+    happy_rows = [r for r in all_rows if r["target_emotion"] == "happy"]
     happy_ok = sum(r["correct"] for r in happy_rows)
-    print(f"\n=== KẾT QUẢ T8 (Đã lưu {csv_path}) ===")
-    print(f"- Tổng: {total_ok}/40 ({total_ok/40*100:.1f}%) | Ngưỡng >= 70%")
-    print(f"- Riêng Vui (happy): {happy_ok}/10 ({happy_ok/10*100:.1f}%) | Ngưỡng >= 80%")
+    print(f"\n=== KẾT QUẢ T8 HIỆN CÓ ({n_all} mẫu — Đã lưu {csv_path}) ===")
+    print(f"- Tổng: {total_ok}/{n_all} ({total_ok/n_all*100:.1f}%) | Ngưỡng >= 70%")
+    print(f"- Riêng Vui (happy): {happy_ok}/{len(happy_rows)} ({happy_ok/len(happy_rows)*100:.1f}%) | Ngưỡng >= 80%")
     labels = [e[0] for e in EMOTIONS_T8]
     print("\nMa trận nhầm lẫn (Hàng=Thực tế, Cột=Dự đoán):")
     print(f"{'':10s} " + " ".join(f"{l:>10s}" for l in labels))
     for gt in labels:
-        counts = [sum(1 for r in rows if r["target_emotion"] == gt and r["predicted_t2s"] == pr) for pr in labels]
+        counts = [sum(1 for r in all_rows if r["target_emotion"] == gt and r["predicted_t2s"] == pr) for pr in labels]
         print(f"{gt:10s} " + " ".join(f"{c:10d}" for c in counts))
 
 
@@ -166,9 +189,17 @@ async def _ws_logger(jsonl_path: Path, stop_event: threading.Event, latest_state
                         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
                         f.flush()
                         if isinstance(msg, dict):
-                            if "emotion" in msg:
+                            mtype = msg.get("type")
+                            if mtype == "emotion" and msg.get("value"):
+                                latest_state["tablet_emotion"] = msg["value"]
+                            elif "emotion" in msg and not mtype:
                                 latest_state["tablet_emotion"] = msg["emotion"]
-                            if msg.get("subtitle"):
+                            if mtype == "subtitle" and msg.get("text"):
+                                sub = str(msg["text"]).strip()
+                                if sub and sub != latest_state.get("last_subtitle"):
+                                    latest_state["subtitles"].append(sub)
+                                    latest_state["last_subtitle"] = sub
+                            elif msg.get("subtitle"):
                                 sub = str(msg["subtitle"]).strip()
                                 if sub and sub != latest_state.get("last_subtitle"):
                                     latest_state["subtitles"].append(sub)
@@ -338,11 +369,12 @@ def run_t10() -> None:
 
 def main() -> None:
     if len(sys.argv) < 2 or sys.argv[1].lower() not in ("t8", "t9", "t10"):
-        print("Cách dùng: python docs/acceptance/collect_6_1_5.py [t8 | t9 | t10]")
+        print("Cách dùng: python docs/acceptance/collect_6_1_5.py [t8 [1|2] | t9 | t10]")
         sys.exit(1)
     mode = sys.argv[1].lower()
     if mode == "t8":
-        run_t8()
+        person_arg = int(sys.argv[2]) if len(sys.argv) >= 3 and sys.argv[2] in ("1", "2") else None
+        run_t8(person_arg)
     elif mode == "t9":
         run_t9()
     elif mode == "t10":

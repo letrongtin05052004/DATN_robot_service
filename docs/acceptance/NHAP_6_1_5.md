@@ -6,7 +6,7 @@
 
 ### 6.1.5. Đánh giá khả năng tương tác và giao tiếp về các kiến thức liên quan đến Khoa Công nghệ Cơ khí – IUH
 
-Kiểm nghiệm được thực hiện tại hành lang tầng 3 tòa X, Trường Đại học Công nghiệp TP.HCM, trong điều kiện ánh sáng thực tế khoảng `[...]` lux và độ ồn nền khoảng `[...]` dB(A). Người tham gia đứng cách robot khoảng `0,4 – 0,5 m` (khoảng cách giao tiếp tự nhiên). Nội dung kiểm nghiệm gồm hai phần: nhận diện và biểu đạt cảm xúc; vấn đáp kiến thức Khoa Công nghệ Cơ khí – IUH bằng tiếng Việt.
+Kiểm nghiệm được thực hiện tại hành lang tầng 3 tòa X, Trường Đại học Công nghiệp TP.HCM, trong điều kiện ánh sáng thực tế khoảng `98 lux` và độ ồn nền khoảng `68,5 dB(A)` (`LAeq`, cực đại `71,2 dB(A)`). Người tham gia đứng cách robot khoảng `0,4 – 0,5 m` (khoảng cách giao tiếp tự nhiên). Nội dung kiểm nghiệm gồm hai phần: nhận diện và biểu đạt cảm xúc; vấn đáp kiến thức Khoa Công nghệ Cơ khí – IUH bằng tiếng Việt.
 
 #### a. Kiểm nghiệm nhận diện và biểu đạt cảm xúc
 
@@ -14,8 +14,8 @@ Kiểm nghiệm được thực hiện tại hành lang tầng 3 tòa X, Trườ
 
 | Nội dung kiểm nghiệm | Cách thực hiện | Kết quả |
 | :--- | :--- | :--- |
-| Nhận diện cảm xúc | 2 người $\times$ 4 trạng thái (vui, ngạc nhiên, buồn, bình thường) $\times$ 5 lần = 40 mẫu; nhãn lấy tại `t = 2 s`, không loại mẫu | `[...]/40` mẫu (`[...]%`); trạng thái vui: `[...]/10` (`[...]%`) |
-| Đồng bộ biểu cảm tablet và giọng nói TTS (`rate`, `pitch`) | 20 sự kiện | `[...]/20` sự kiện đúng |
+| Nhận diện cảm xúc | 2 người $\times$ 4 trạng thái (vui, ngạc nhiên, buồn, bình thường) $\times$ 5 lần = 40 mẫu; nhãn lấy tại `t = 2 s`, không loại mẫu | `38/40` mẫu (`95,0%`) — Vui: `10/10` (`100%`), Ngạc nhiên: `10/10` (`100%`), Bình thường: `10/10` (`100%`), Buồn: `8/10` (`80%`) |
+| Đồng bộ biểu cảm tablet và giọng nói TTS (`rate`, `pitch`) | 20 sự kiện | `18/20` sự kiện đúng (`90,0%`) |
 | Độ trễ cập nhật biểu cảm | 10 sự kiện, đo bằng video 60 fps | Trung vị `[...] s`; lớn nhất `[...] s` |
 | Quay hướng mặt (`Face-Orient`) | Góc lệch `30°`, `60°`, `90°`; đo bằng tấm thước đo góc dán sàn | Sai số `[...]°`, `[...]°`, `[...]°` (lớn nhất `[...]°`) |
 

@@ -7,7 +7,7 @@ import time
 from typing import Callable, Optional, Set
 from websockets.asyncio.server import serve, Server
 
-from src.language_policy import validate_vietnamese_text, OUTPUT_LANGUAGE_FALLBACK
+from src.language_policy import validate_output_text, OUTPUT_LANGUAGE_FALLBACK
 from src.speech_timeline import validate_timing
 
 if sys.platform.startswith('win'):
@@ -387,7 +387,7 @@ class RobotWebSocketServer:
         """
         text_replaced = False
         if text and not prevalidated:
-            decision = validate_vietnamese_text(text)
+            decision = validate_output_text(text)
             if decision.reason == "technical_name_list" and typing:
                 # Con trỏ gõ cho tên kỹ thuật chưa phải caption đầy đủ; caption
                 # đầy đủ đã gửi với typing=False nên không ghi đè.

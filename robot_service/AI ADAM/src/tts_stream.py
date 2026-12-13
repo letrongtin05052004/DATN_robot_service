@@ -12,7 +12,7 @@ import urllib.request
 import urllib.error
 from xml.sax.saxutils import escape as _xml_text_escape
 from src.user_affect import get_voice_style, VoiceStyle, clamp_voice_style
-from src.language_policy import validate_vietnamese_text, OUTPUT_LANGUAGE_FALLBACK
+from src.language_policy import validate_output_text, OUTPUT_LANGUAGE_FALLBACK
 from src.speech_terms import split_speech_spans, english_speech_text, render_ipa_text
 from src.speech_timeline import synthesize_timed, build_timeline
 
@@ -631,7 +631,7 @@ def download_tts(
     # prevalidated=True: caller đã validate toàn câu (full answer) nên bỏ qua revalidate
     # trên segment ngắn rời ngữ cảnh (ví dụ 'Có.'), tránh fallback sai giữa câu trả lời hợp lệ.
     if not prevalidated:
-        validation = validate_vietnamese_text(text)
+        validation = validate_output_text(text)
         if not getattr(validation, "allowed", False):
             safe_print(f"[TTS Language Guard] Blocked non-Vietnamese text (reason={getattr(validation, 'reason', None)}); using Vietnamese fallback.")
             text = OUTPUT_LANGUAGE_FALLBACK

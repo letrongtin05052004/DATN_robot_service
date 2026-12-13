@@ -49,6 +49,7 @@ from src.db_tools import (
 )
 from src.language_policy import (
     OUTPUT_LANGUAGE_FALLBACK,
+    validate_output_text,
     validate_vietnamese_text,
 )
 from src.retrieval import (
@@ -7931,8 +7932,8 @@ class AdmissionAssistant:
                         self.session_manager.add_message("assistant", response)
                         yield response
                         return
-                    # Guard pass trên first response — mới xét retry tiếng Việt.
-                    language_decision = validate_vietnamese_text(response)
+                    # Guard pass trên first response — chỉ chặn foreign_script (CJK/Cyrillic...), cho phép thuật ngữ tiếng Anh.
+                    language_decision = validate_output_text(response)
                     if not language_decision.allowed:
                         print(
                             "[Output Language] provider=deepseek; "
@@ -7966,7 +7967,7 @@ class AdmissionAssistant:
                             self.session_manager.add_message("assistant", response)
                             yield response
                             return
-                        language_decision = validate_vietnamese_text(response)
+                        language_decision = validate_output_text(response)
                         if not language_decision.allowed:
                             print(
                                 "[Output Language] provider=deepseek; retry=1; "
@@ -8114,7 +8115,7 @@ class AdmissionAssistant:
                             _rescue_ctx,
                             allow_domain_knowledge=True,
                         )
-                        lang_check = validate_vietnamese_text(rescue_resp)
+                        lang_check = validate_output_text(rescue_resp)
                         print(
                             f"[Output Guard] provider=deepseek_truncation_rescue; "
                             f"passed={rescue_guard.allowed and lang_check.allowed}; {rescue_guard.reason}"

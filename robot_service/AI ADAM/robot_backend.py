@@ -186,6 +186,7 @@ from src import config
 from src.assistant import AdmissionAssistant, normalize_text, clean_voice_input
 from src.language_policy import (
     validate_vietnamese_text,
+    validate_output_text,
     INPUT_LANGUAGE_FALLBACK,
     OUTPUT_LANGUAGE_FALLBACK,
 )
@@ -2570,14 +2571,14 @@ class RobotBackendService:
                 except Exception as tel_err:
                     safe_print(f"[AI ADAM] [Telemetry ERR] Lỗi gửi turn_telemetry: {tel_err}")
 
-                # Chốt chặn ngôn ngữ đầu ra: validate một lần trước khi enqueue segment đầu tiên
-                output_decision = validate_vietnamese_text(full_answer)
+                # Chốt chặn ngôn ngữ đầu ra: chỉ chặn foreign_script (CJK/Cyrillic...), cho phép thuật ngữ tiếng Anh
+                output_decision = validate_output_text(full_answer)
                 if not output_decision.allowed:
                     # Cải tiến: Nếu bị dính foreign_script:cjk (LLM nhả token tiếng Trung rác ở cuối câu),
                     # thử loại bỏ ký tự CJK rác để khôi phục nội dung tiếng Việt thay vì ép sang câu lỗi.
                     if "cjk" in getattr(output_decision, "reason", ""):
                         cjk_cleaned = re.sub(r'[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]', '', full_answer).strip()
-                        cjk_decision = validate_vietnamese_text(cjk_cleaned)
+                        cjk_decision = validate_output_text(cjk_cleaned)
                         if cjk_decision.allowed and len(cjk_cleaned) >= 5:
                             log(
                                 f"✅ [LANGUAGE GUARD][RECOVERY] Đã lọc ký tự CJK rác, khôi phục output tiếng Việt: {cjk_cleaned!r}"

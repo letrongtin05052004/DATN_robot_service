@@ -568,9 +568,31 @@ def validate_vietnamese_text(text: str) -> LanguageDecision:
     return LanguageDecision(False, "insufficient_vietnamese_signal")
 
 
+def validate_output_text(text: str) -> LanguageDecision:
+    """Kiểm tra output đầu ra: chỉ chặn script ngoại ngữ (CJK, Cyrillic, Ả Rập, Thái...).
+
+    Không chặn từ tiếng Anh hoặc thuật ngữ chuyên ngành Latin trong câu trả lời.
+    """
+    if text is None:
+        return LanguageDecision(False, "empty_text")
+    if not isinstance(text, str):
+        return LanguageDecision(False, "not_a_string")
+
+    stripped = text.strip()
+    if not stripped:
+        return LanguageDecision(False, "empty_text")
+
+    script = _has_foreign_script(stripped)
+    if script:
+        return LanguageDecision(False, f"foreign_script:{script}")
+
+    return LanguageDecision(True, "ok_output_script_only")
+
+
 __all__ = [
     "LanguageDecision",
     "INPUT_LANGUAGE_FALLBACK",
     "OUTPUT_LANGUAGE_FALLBACK",
     "validate_vietnamese_text",
+    "validate_output_text",
 ]
