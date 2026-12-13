@@ -1,7 +1,0 @@
-# GPT Vision — local implementation
-
-- Files: `Computer_vision_1/face_identity.py`, `emotion_detection.py`, `tests/test_face_identity.py`, `face_recognition_sface_2021dec.onnx` (38,696,353 bytes).
-- Native OpenCV SFace, không dependency mới. Model từ `https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx`, SHA256 đối chiếu official Git LFS pointer: `0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79`. Runtime kiểm hash trước load, missing/hỏng fail-closed.
-- Framequality≥0.60/pose≥0.65 để lấy feature; cosine0.363 baseline OpenCV, margin0.05 và guard borderline0.313–0.363; không gọi threshold calibrated. Immutable RAM descriptors, opaque IDs, process epoch, bounded16/TTL60s. ID mọi candidate, không chọn người giữ phiên bằng largestface. Không publish facecrop/embedding.
-- Commands repo cwd: `AI ADAM/venv/Scripts/python.exe -m unittest discover -s Computer_vision_1/tests -p test_face_identity.py -v`: 6 PASS, gồm model native thật nạp/inference128finite values (không phải ảnh người thật); `AI ADAM/venv/Scripts/python.exe -m compileall -q Computer_vision_1`: PASS.
-- Chưa deploy Pi, chưa kiểm FPS/pose/ánh sáng/accuracy người thật. Không microphone localization nên nhiều mặt lúc wake chưa xác định speaker. Cache Vision tạm theo processTTL; lock/backend context reset mỗi session, không cơ sở dữ liệu danh tính. E2E thực chờ user lượt sau.

@@ -78,12 +78,6 @@ Chương trình điều khiển hệ thống được tổ chức thành **4 ph�
   - [`pi_aw_controller.h`](robot_service/firmware_esp32/pi_aw_controller.h) & [`decel_tail_shaper.h`](robot_service/firmware_esp32/decel_tail_shaper.h): Bộ điều khiển tốc độ vòng kín PI + bù thuận (FF) + chống bão hòa tích phân (gain scheduling 2 dải tốc độ) và giới hạn gia tốc/độ giật.
   - [`mpu6050_task.h`](robot_service/firmware_esp32/mpu6050_task.h), [`battery_estimator.h`](robot_service/firmware_esp32/battery_estimator.h), [`charge_detector.h`](robot_service/firmware_esp32/charge_detector.h), [`nav_protocol.h`](robot_service/firmware_esp32/nav_protocol.h): Đọc IMU MPU6050 (100 Hz), ước lượng dung lượng pin 6S Li-ion và giao thức khung UART + CRC16-CCITT.
 
-### Hồ sơ kỹ thuật, sơ đồ & kiểm thử nghiệm thu
-
-- [`urdf_adam/`](urdf_adam/): Hồ sơ cơ khí CAD/STL/URDF gốc của robot ADAM.
-- [`docs/`](docs/): Sơ đồ kiến trúc phần mềm, lưu đồ giải thuật (`.drawio`), biên bản và minh chứng nghiệm thu hệ thống ([`docs/acceptance/`](docs/acceptance/)).
-- [`BAN_GIAO_GITHUB.md`](BAN_GIAO_GITHUB.md): Hướng dẫn chi tiết cài đặt môi trường và khôi phục hệ thống từ đầu trên Ubuntu 24.04 LTS.
-
 ---
 
 ## 3. Khởi Chạy Nhanh (Tóm Tắt)
@@ -95,4 +89,4 @@ Chương trình điều khiển hệ thống được tổ chức thành **4 ph�
    - Khởi chạy các dịch vụ nền: `adam-base`, `adam-nav2`, `adam-ai` (hoặc `./robot_service/start_backend.sh`), `adam-supervisor` và Dashboard CDT14 (`./robot_service/cdt14_dashboard/run_gateway.sh`).
 4. **Tablet Android (③):** Cài đặt ứng dụng từ [`robot_service/Adam_face_tablet/apptest/`](robot_service/Adam_face_tablet/apptest/) và kết nối tới `ws://<IP-Laptop>:8765`.
 
-> **Lưu ý bảo mật:** Các tệp chứa khóa API, cấu hình cục bộ (`.env`, `cdt14.toml`), môi trường ảo Python (`.venv/`), sản phẩm biên dịch (`build/`, `install/`) và tệp dữ liệu lớn (`.mcap`, `.mp4`, `vector_db/`) đã được loại trừ khỏi repository qua `.gitignore`. Xem chi tiết cách tái tạo trong [`BAN_GIAO_GITHUB.md`](BAN_GIAO_GITHUB.md).
+> **Lưu ý bảo mật:** Các tệp chứa khóa API, cấu hình cục bộ (`.env`, `cdt14.toml`), môi trường ảo Python (`.venv/`), sản phẩm biên dịch (`build/`, `install/`) và tệp dữ liệu lớn (`.mcap`, `.mp4`, `vector_db/`) đã được loại trừ khỏi repository qua `.gitignore`.

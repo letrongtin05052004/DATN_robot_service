@@ -1,6 +1,0 @@
-# PLAN — PLC voice normalization
-
-- Bằng chứng: `log/voice_listener.log` dòng ~28009–28016: `blc là gì` bị từ chối, `PLC là gì` trả lời đúng. `robot_backend.py:process_question` gọi `clean_voice_input` ở `src/assistant.py` trước language guard và scope. `scope_taxonomy.py` đã có PLC. Lỗi ở chuẩn hóa transcript, không phải dữ liệu chuyên ngành.
-- DeepSeek backend chỉ sửa `AI ADAM/src/assistant.py`, tạo `AI ADAM/tests/test_plc_voice_terms.py`. Thêm regex hẹp cho token `blc`, cách đọc `bi eo si`, `bê lờ sê` (và biến thể âm gần rõ ràng nếu kiểm được), thành `PLC`, không đổi BC/BMC hay chữ nằm trong từ dài. Bảo toàn các replacements đang có. Test `clean_voice_input`, InputScopeGuard và language guard với câu hỏi; test negative acronym/từ thường. Không sửa wakeword, scope taxonomy/guard, TTS, Pi/Flutter.
-- Chạy `venv/Scripts/python.exe -m pytest tests/test_plc_voice_terms.py tests/test_scope_routing.py tests/test_vietnamese_language_policy.py -q` tại `AI ADAM`; `git diff --check`. Codex kiểm source/diff và test lại. Không có audio mới nên không tuyên bố STT Google đã cải thiện; chỉ sửa hiểu transcript khi STT trả các biến thể đã thấy.
-- Rủi ro: `BLC` có nghĩa khác ngoài miền; chuyển token riêng theo yêu cầu trong miền cơ điện tử, không mở rộng sang `BC`/`BMC` mơ hồ. TTS output và caption tiếp tục dùng tên chuẩn PLC.

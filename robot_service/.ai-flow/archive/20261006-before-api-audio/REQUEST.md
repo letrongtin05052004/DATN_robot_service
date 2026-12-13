@@ -1,5 +1,0 @@
-# REQUEST - Reboot nhiều vòng và bỏ IP Pi cố định
-
-- Người dùng cho phép `sudo reboot`, muốn nhiều test case qua nhiều lần boot và Wi‑Fi/IP Pi thay đổi thường xuyên. Pi hiện tại `pi5@192.168.1.144`, hostname `pi5`, Avahi mDNS active+enabled, `pi5.local` resolve từ máy Windows (IPv4/IPv6). NetworkManager có hai Wi‑Fi profile autoconnect `THINO COFFEE` và `TP-Link_FFB0_5G`. MQTT trên Pi dùng localhost.
-- `Audio_service/sync_to_pi5.ps1` còn hardcode `192.168.1.144`; tài liệu mic cũng ghi IP cố định. `~/.ssh/known_hosts` máy Windows có key khác cho `pi5.local`, trong khi `.ssh_known_hosts` repo lưu key ED25519 Pi đã xác minh qua IP. Kết nối `ssh pi5@pi5.local` với `HostKeyAlias=192.168.1.144` và repo known_hosts PASS; không xóa/sửa key global chưa rõ danh tính.
-- Mục tiêu: dùng hostname `.local` và alias key riêng cho sync/SSH, không dựa vào lease IPv4; test nhiều vòng reboot thật. Giữ cấu hình mic/ALSA/SoX hiện hành, bảo toàn thay đổi chưa commit. Không cấu hình Wi‑Fi mới khi thiếu mật khẩu, không hứa mDNS đi qua mạng khác nhau hay hoạt động khi Pi chưa vào Wi‑Fi.

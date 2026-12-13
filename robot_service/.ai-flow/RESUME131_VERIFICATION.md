@@ -1,7 +1,0 @@
-# verification131 — source PASS, physical pending
-
-Codex full2705PASS132subtests4oldskips194.83s exit0, pytest_resume131_full.xml. BackendOFF trongfull. HelperE600E98F5C8E6E8E120D2575CF7D049F4B53D7CCBAC9AB71993E0AC15FF67065; listener7B31B2A48D53857EC574B520BCA06EFB7887E8601713B410225FE25D7CEEA409/backend9AB7DBD9C0B6A771FEF8F85E0F4F2ED6E40818E922C59969D86E6AAC4D2CAF8C same128.
-
-Actual129AI droppedAI+giúp;131handlesdevice-first+finiteglue usingrealAzurefullproposalspokenyes, preservesactualglueforexplicitcorrection. Noalias/fuzzy/newnativeweight/gain/VAD/timer/IPA. Nativebias130diagnosticonly SCADAimprovedoneWAV butAIoTtimeout; notcausalproofweightcausestimeout, norappliedproduction. Math131providercomparison16calls isdiagnosticONLY, generalpromptstillfailsbroadboundary/degenerate andmisheardconfig; noapppromptchange/noPASS.
-
-AllG01–G12OPEN, nextphysicalAI+yes+rawrecallthenheldouts. G09clock125frame PTS4.015011 tablet18:27:10.096 actualpixelverified, cursorblinking affectswidthmeasurements (mustfilterbeforewordonsets). Nop95verdict/finalrollout.

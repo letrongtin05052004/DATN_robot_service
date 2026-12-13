@@ -1,3 +1,0 @@
-# Gemini63D — static review, no physical verdict
-
-Live gemini-3.8-flash-high SUCCESS34.2s, exactresponse+usage artifacts/session_context_20261017/gemini_resume63d.jsonl. Inspected oneexactnativephrasealias and actualget_contextstrboundstreamtests. Confirms reuse longest-first/escapedmultiwordtokens, no globalpronounmapping/IPAchange; tests exercise realguard notmockedguard, rawarchive unchanged. No concrete new defect identified in delta; notes future expander phrases need corresponding recognizer support, and boundedcourseframe stillimportant. Didnotrun tests; GPTindependentfullsuite/heldouts needed. No physicalPASS.

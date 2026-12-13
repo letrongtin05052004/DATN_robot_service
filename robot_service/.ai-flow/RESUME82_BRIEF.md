@@ -1,9 +1,0 @@
-# Context82 — prompt không bảo toàn đối tượng so sánh
-
-Liveprovider comparison80_baseline.jsonl: unknownA bị tự thay côngtắchànhtrình; comparison81_after.jsonl sau promptobligation: tự thay cảmbiếnápsuất. Không chỉASR, rawđãcó hai vế nhưngmodelbịaA. Khôngliteralalias. Full81source2284PASS/132subtests/4oldskips124.88s; semanticG07FAIL. Backend81live, đang acoustic knownterm, khôngfulltestđồngthời.
-
-Gemini backend designread-only: purehelper verify_comparison_operands(question,response)->Optionalmissingheardspan trong session_speech_context.py; bounded2operandforms A khác B [thế nào] và so sánh A với/và B. Không dùng technicalcatalog làm whitelist. Lexicalpresencekhôngchứngminhnghĩađúng; nếu modelthiếu/thayvế thìfallbackoralactualmissing. Cầnnegative synonyms/ordinalanswer/multiclause/multipleoperands/URL/safetyrefusal. Codex yêu cầu boundedlength/singleclause, khôngregexunboundedcatastrophic. Khôngtựbiếtmissingoperandlàwrongterm, chỉnóichưarõvàhỏi.
-
-Điểm tích hợp actualsource Codexđãđọc: assistant.py cloud sau outputguardvàlanguagepass/canonicalize trước speech_ctx.capture_pending(state,resolved_question,response)~6873. Local sau OutputGuard.validate allowed trước rememberdomainexchange/~6960. Chỉuse_domain_knowledge. Security/source/safety refusaltrước đóreturnhoặcguardreject, khôngoverride. Lưuassistantfallbackthậtchỉmộtlần; capture_pending cần quotedheardspan+"thuật ngữ"+"nói lại/chưa rõ". Templateexisting: Bạn nói lại giúp Adam "{missing}" là gì nhé, nghe chưa rõ thuật ngữ. Giữrawarchiveexact; pendinglưucâugốc đểđínhchínhPython/PLC/Encoder tựnhiên giữintent.
-
-Sourcecandidate: AI ADAM/src/session_speech_context.py helper+assistant.py2calls; DeepSeek newtestfile nếu cần. Codeximmutableheldout độc lập. Cần unit pure vàintegrationcloud/localFakeLLM, rồi fullsuite/backendOFF, nạpfresh +acoustic; fakeLLMtestkhôngE2E. G07khôngPASStừsurfacecheckalone; trongphạmviquantifiedtests chứkhôngpromiseperfectarbitrarylanguage.

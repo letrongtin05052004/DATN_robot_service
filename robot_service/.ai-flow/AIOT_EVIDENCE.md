@@ -1,7 +1,0 @@
-# Evidence hẹp — AIoT TTS
-
-- `lỗi_phạm vi.mp4`: frame 34/38 hiện `Xin lỗi, câu trả lời hiện tại chưa phù hợp hoặc chưa thể cung cấp...` (`OUTPUT_LANGUAGE_FALLBACK`); frame 40–50 hiện trả lời AI trong cơ điện tử. Frame 68 là fallback input tiếng Việt trong lượt sau, không gộp.
-- `log/voice_listener.log:28191-28195`: 14:00:24 `cơ điện tử có học được aiot không`; 14:00:48 đáp `Có. Cơ điện tử gồm robot, cảm biến, điều khiển, nhúng — nền tảng AIoT. Học thêm IoT protocol, cloud, ML edge.`
-- 14:01:05 câu AI lặp; 14:01:30 đáp `Có. Cơ điện tử học AI được — chủ yếu mảng điều khiển thông minh, thị giác máy, robot tự hành. Cụ thể: xử lý ảnh, học máy, điều khiển mờ và neural network cho robot.`
-- Local: `validate_vietnamese_text('Có.')` => allowed=False, reason=insufficient_vietnamese_signal; cả hai câu đầy đủ => allowed=True. `InputScopeGuard.classify` cho cả hai câu hỏi => allowed=True.
-- `robot_backend.py:1168` validate toàn câu rồi split `sentence_buffer` thành nhiều `create_segment_item`; `_call_download_tts(item['text'])` at 997/1045. `tts_stream.py:543-550` validate lại từng segment; nếu false thay text bằng `OUTPUT_LANGUAGE_FALLBACK` trước synthesize. `language_policy.py:26` định nghĩa fallback.

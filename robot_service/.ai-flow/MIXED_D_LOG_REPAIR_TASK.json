@@ -1,9 +1,0 @@
-{
- "version":1,
- "task":"Repair ACK callback trace collector injection found by full suite: repr alone keeps embedded legacy played marker. Sanitize callback trace ID/status via existing _ack_log_id/_ack_log_status then repr, preserve valid quoteformat. Tests explicit registeredcallback and invalid nestedmarker, update old rawinvalid trace assertion; keep callback ordering unchanged. No dispatch or fake completion changes.",
- "allowed_files":["AI ADAM/src/camera_server.py","AI ADAM/tests/test_subtitle_trace.py"],
- "context_files":[],
- "file_excerpts":{".ai-flow/PLAN.md":[[1,8]],".ai-flow/REQUEST.md":[[1,7]],".ai-flow/REVIEW.md":[[1,5]],"AI ADAM/src/camera_server.py":[[40,74],[250,285]],"AI ADAM/tests/test_subtitle_trace.py":[[38,116],[282,367]]},
- "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_subtitle_trace.py","tests/test_subtitle_ack_latency.py","tests/test_camera_ack_ordering.py","tests/test_mouth_sync_and_gesture_e2e.py","tests/test_communication_live_runner.py","-q","--tb=short"],"timeout_seconds":180}],
- "max_rounds":1,"max_prompt_chars":28000
-}

@@ -1,9 +1,0 @@
-{
- "version":1,
- "task":"Small B2b cleanup/completion: robot_backend already imports re at line15; remove duplicate import re added near _CONCISE_REQUEST_RE. Add Vietnamese single sentence counts 'một câu','hai câu','ba câu' and numeric ranges '2 đến 3 câu', using word boundaries, avoid matching câu hỏi/câu lạc bộ counts not response limits. Existing2-3 and two-to-three remain. Newtest currently only 1short+1ordinary, add parametrized/unittest subTests across fresh fixture per case or regex-focused checks plus at least real process_question for 'hai đến ba câu' and 'chốt' without ngắn; assert main answer still emitted, no followup-, ordinary nganh still followup. Remove unnecessary os/sys append in test as cwd AI ADAM pytest handles imports. Keep all existing logic/errors/affect intact. Return structured edits only.",
- "allowed_files":["AI ADAM/robot_backend.py","AI ADAM/tests/test_video_concise_followup.py"],
- "context_files":[],
- "file_excerpts":{".ai-flow/REQUEST.md":[[1,5]],".ai-flow/PLAN.md":[[1,5]],"AI ADAM/robot_backend.py":[[1,22],[185,210],[1878,1910]]},
- "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_video_concise_followup.py","tests/test_social_followup_integration.py","-q","--tb=short"],"timeout_seconds":240}],
- "max_rounds":1,"max_prompt_chars":16000
-}

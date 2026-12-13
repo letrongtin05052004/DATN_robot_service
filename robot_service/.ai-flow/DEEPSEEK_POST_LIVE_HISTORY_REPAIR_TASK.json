@@ -1,7 +1,0 @@
-{
- "version":1,
- "task":"DeepSeek sửa nhỏ batch đang testsfail. Không thay acceptance. Sửa (1) carried set chỉcho candidate khi carried subset {candidate}, không phải candidate in carried; >1namedmajor trong intermediate assistant phải stop dù sentence khôngcócue (CơđiệntửvàTựđộnghóađềuổn). (2) TOPIC_SHIFT cả user vàassistant. (3) verifiedpairs bounded vàrefusal/conditional giữ nguyên. (4) Hai technical intermediate tests viết nhầm3pairs sauM1 vượtbudget3pairs, sửa fixture có ĐÚNG2intermediate: M2Q/M2A và ('lập trình PLC thế nào?', 'Bắt đầu lập trình PLC từ ladder cơ bản.'). Không tăngbudget, không bỏassert. (5) Add tests multi-major intermediate cótechkeywords khôngrevive, contradictory namedmajor across2intermediate, assistanttopicshift, same-major technical withnegative technical 'Cơ điện tử không cần PLC nâng cao để làm robot mới bắt đầu' vẫnresolve. Ngắn diff,onlythesefiles.",
- "allowed_files":["AI ADAM/src/conversation/context_resolver.py","AI ADAM/tests/test_major_reference_live.py"],"context_files":[],
- "file_excerpts":{".ai-flow/REQUEST.md":[[1,7]],".ai-flow/PLAN.md":[[1,4]],"AI ADAM/src/conversation/context_resolver.py":[[568,680]]},
- "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_major_recommendation_reference.py","tests/test_major_reference_live.py","tests/test_dialogue_closure.py","-q"],"timeout_seconds":120}],"max_rounds":1,"max_prompt_chars":22000
-}

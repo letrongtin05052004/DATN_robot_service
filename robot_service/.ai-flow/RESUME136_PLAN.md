@@ -1,9 +1,0 @@
-# repair136 — native135 chưa đạt, thu nhỏ diff và giữ grammar thật
-
-Executor135 sửa1nativefile,106PASS/1FAIL. Codex sourcefinding nghiêmtrọng hơn: model tự tạo `_is_predicate_question_frame` chỉ kiểmquestiontail, không gọi boundedgrammar actualhelper132. `mua bánh như thế nào`/subjectknown cóthểcrop, trái contract. Tạo4helpers/duplicateWAVserialization thừa. Khôngdeploy. Baseline mới bổsung exactmatchednegativeframes/internaldot.
-
-Test richfixture trước rejoinwords làm mấtnewline trongactualtranscript; Codex sửa producer giữhead+' '+tail+'?', không đổiassertion. Không tính trườnghợpfixturekhôngbiểudiễnđượcnewline là appcause; sourcevẫncầnrejectrichtranscriptnewline như contract.
-
-DeepSeek soleowner `AI ADAM/src/azure_stt_fallback.py`. Sửa tốithiểu135A theoRESUME135_PLAN: XÓA local generic `_is_predicate_question_frame` và `_QUESTION_MARKERS`; importactualprivate `_is_predicate_question_frame` từ sessionhelper trong _load_session_helpers và dùng quahelperdict. Khôngmở rộnggrammar. Thu gọn newcrop dùng chung validation và WAVserialization trong leading_term_wav: newmodechỉquyết suffix_primary=entireprimary, head1–4alpha<=40, unknown/notcanonical/names/pronoun/compound/exactwholesuffix; defaultoldsubjectlogic nguyênvẹn. Khôngđểtoken-normalization xóa internalpunct/dấuâm/kýhiệu. actualrichtranscriptnewline/URL/email/compound rejecttrước dùngtokenizedwords. Khôngthêmnewdomainlist/frameparsers. Oneponytailcomment vềboundedprefixnativeevidenceonly.
-
-Newprovider/observed_question/proposed_term semantics và remaining6s giữ135A. Khôngappfilekhác. Codex kiểmfocused+expandedadversarial, Gemini review actualsuppliedsource trướchelper/integration. Tăngiteration136vìtests/sourceFAIL135. BackendOFF/MQTT giữ. Validation exactargv như135 cộng expandedreview_missing_prefix135.py. AllgatesOPEN.

@@ -1,7 +1,0 @@
-# verification129 — source PASS, physical pending
-
-Codex full2695PASS132subtests4oldskips187.98s exit0, pytest_resume129_full.xml. Full backendOFF, khôngoracleweakening/newskips. Prefix126–129 changeshelper/listener/backend; rawpreserved/providerbound/sidcount/noimplicitAI/yesandexplicitcorrectionretainpredicate. Gemini design/review; shellagenttestnotclaimed. DeepSeekguardedexecutoractualsourcechangesonly;129lastbatchhelperonlyPASS.
-
-SHA256 helper93B64EB908097E94F7A7C8578111C93D26F0A929727F421A6D1D56F459A9D704; listener7B31B2A48D53857EC574B520BCA06EFB7887E8601713B410225FE25D7CEEA409; backend9AB7DBD9C0B6A771FEF8F85E0F4F2ED6E40818E922C59969D86E6AAC4D2CAF8C. Native125unchanged, phraseweightdiagnosticnotapplied.
-
-Nextcandidate129 broker192.168.1.175 freshlog; physicalAI+oralyes+rawrecallgain0.65. FullPASS khôngđónggates; SCADA/AIoT/maths/G09/100turns/noisevariantsremainOPEN. No finalrollout/complete.

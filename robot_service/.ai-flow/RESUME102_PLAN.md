@@ -1,7 +1,0 @@
-# repair102 — chia executor sau lỗi structured JSON101
-
-101failclosed JSONmalformed char13195, khôngsourceedit: hasheshelperEE9039707E58260EC0EFA5D07FD3E7006290D5635B771C53670F70D6A301C90A/backend422C442C896BFB03465DE9FF0FCCEEF4D1F334738E64271534E3714A1C5E2A62 giữsource100. Không áp thủ công responseinvalid. Tiếp hợpđồng101, chỉchia2batch nhỏ.
-
-102A DeepSeek helperonly thay6singleusehelpers+singlewordbug bằngoneboundedfunction đúng101, preserve detectorcall. Kiểm12pure100nodeIDs+legacyASR/context; bốnbackendtransporttests tạmchờ102B vìbackend100knowncapturebug. Khôngđượctuyênbố16checksPASSởA.
-
-102B sauAactualPASS, DeepSeek robot_backend.pyonly sửacapturequotedheardfirstcurrentoriginal/session, actualoralproposalaftercapture, rồikiểmtoàn16new+legacy100. Codexselfrunsfocused/full/boundedphysical sau2batch. Khônghạtest/chọnproviderluônđúng/aliasliteral/đổiVADtimerIPA/gain.

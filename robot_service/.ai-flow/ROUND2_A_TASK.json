@@ -1,9 +1,0 @@
-{
- "version":1,
- "task":"Batch A only per ROUND2_PLAN: shared canonical technical display + IPA AI/AIoT, and bounded spoken Vietnamese aliases in voice_listener. Implement canonicalize_display_terms(text) in speech_terms exported; standalone AI uppercase preserved, lowercase ai ONLY explicit AI-context e.g. 'ứng dụng ai trong robot', 'học ai và IoT', never 'ai làm robot', 'ai là người', 'hỏi ai', URLs/email. Case-insensitive canonical Python/PLC/SCADA/IoT/AIoT with Unicode boundaries longest-first. Add voiced aliases pê lờ xê/pi eo xi/pi el si for PLC,sờ ca đa/sca đa/scan đa for SCADA,pai thon/pai thân for Python,ây ai for AI,ai ô ti/ai âu ti for IoT,ây ai ô ti for AIoT; ambiguous bare strings need narrow technical context or explicit spelled term,do not mapTitan/Poc/BOC globally. Use shared helper at _canonicalize_technical_terms preserving URL/email and rawSTTaudit; no changesprovider/VAD/transport. Preserve existing ENGLISH_TERM_IPA values,add AI=eɪ aɪ and AIoT=eɪ aɪ oʊ tiː,letteraliases if useful. Add regression positivealiases/canonicalcase/negativepronouns/UnicodeURLs/negation and SSMLsinglevoiceIPA preservation. No other appfiles. Report Vietnamese file/test/blocker only.",
- "allowed_files":["AI ADAM/src/speech_terms.py","AI ADAM/src/voice_listener.py","AI ADAM/tests/test_round2_terms.py"],
- "context_files":[".ai-flow/ROUND2_PLAN.md"],
- "file_excerpts":{".ai-flow/REQUEST.md":[[1,7]],".ai-flow/PLAN.md":[[1,7]],"AI ADAM/src/voice_listener.py":[[1010,1064],[1180,1244]]},
- "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_round2_terms.py","tests/test_single_voice_terms.py","tests/test_stt_technical_entities.py","-q","--tb=short"],"timeout_seconds":180}],
- "max_rounds":2,"max_prompt_chars":28000
-}

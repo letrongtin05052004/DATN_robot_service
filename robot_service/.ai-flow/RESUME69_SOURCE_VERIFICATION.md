@@ -1,7 +1,0 @@
-# GPT verification69 — PASS source, physical pending
-
-GPT tựchạy fullbackend khi backendoff: `venv/Scripts/python.exe -X utf8 -m pytest tests ../artifacts/session_context_20261017/review_resume64.py ../artifacts/session_context_20261017/review_resume65.py ../artifacts/session_context_20261017/review_resume66.py ../artifacts/session_context_20261017/review_resume68.py ../artifacts/session_context_20261017/review_resume69.py --runxfail -q --tb=short --junitxml=../artifacts/session_context_20261017/pytest_resume69.xml`: **2148passed,4oldskips,132subtests**,128.65s,2stdlibwarnings. Rawlog/XML immutableevidence. GPT37independentchecksPASS sau69E và69FrealScopeDecisionfields fix.
-
-Gemini01a14985 finalreadonly69F completed: no newsourcefinding trong helperunknownanchored + scopeuserquote đãđọc; không wholeproject/physicalPASS. Boundaryfindings rawecho/filler/recalladjacency/anchoredmultiword/noquestionmark đãGPT checked. DeepSeekguarded ownershipedits only, noGPTappedit, nooldtestweakening/xfail/skips mới. Executorreportlatest69FfocusedPASS, requested9Routermodel ds/deepseek-v4-flash; khôngreturnedmodelusage nênkhôngbịa.
-
-Flutter86/Audio21 freshPASS68 vàchưacóFlutter/Audioappdiff69, tabletverified1.0.15+22. NativeSAMEWAVSCADAvi recognized read-only, chưaproductionflowPASS. Physical68FAIL vẫngiữ làmhistory; phải fresh69C1/C3/basicadvanced. Backendoff trướcfullsuite, MQTT/Audio giữ, Adam/peer0.6once,mic1.1/timer/VAD/IPA giữ. Khôngfinalrollout/complete.

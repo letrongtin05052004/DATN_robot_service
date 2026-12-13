@@ -1,7 +1,0 @@
-CHANGES_REQUIRED
-
-69DfocusedPASS178cases. Gemini69 boundaryfindings GPT actual2checks confirmedFAIL: anchoredunknown 'Không phải bio-c, mình nói là giờ canada' vẫnoutside; request 'Cho tôi biết học phí ngành cơ điện tử' khôngquestionmark/cue nênuserrecallbịskip. Khôngchỉfixcaseclip; targetedgeneralgrammar/sourcequote.
-
-Minimalhelper: separateUNKNOWNanchored regex dùng existing_ANCHORED_OLD_TERM + unknownprefix+unknownWORD1–4 (same exclusions). extract_unknown_correction_phrase accepts normal or anchorednewpattern returns NEWunknown. extract_anchored_correction can fallbackUNKNOWNanchored returning(old,new) so primaryOLD/currentpending/nativeOLD validated; _ANCHORED canonicalrewriteregex và _CORRECTION/_BARE_TERM giữ nguyên. canonicalsecondary remains oldextract_correction_token, không nhậnunknownnative làmfact. MismatchOLDphảiskipproposalvàhỏilại; list/unsafe exclusions giữ.
-
-Recallusercallback: scopeallowed + baseguards đãphânbiệt placeholderinternal khôngtaxonomy. Bỏ closedquestioncuegate, dùngscopeallowed/notblocked/notsocial để ownuser verbatimquote khôngphụthuộcdấuchấmhaynghivấnSTT. Source-sensitive ownuserquote/claim labeleduser khôngphảifactualanswer; assistant quotes vàretrievalhistorysourcefilter giữ. Cảoldplaceholdertest (scopefalse) vàactualspokenrequest phảiPASS, khôngsửaoldtests. Có thể renamehelper _is_in_scope_user_quote để phảnánhthực, bỏregexboilerplate. No unsafe/privacybypass.

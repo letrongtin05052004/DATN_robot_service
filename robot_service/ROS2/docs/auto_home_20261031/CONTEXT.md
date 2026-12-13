@@ -1,9 +1,0 @@
-# Technical Context Brief - tự về Home sau 20 giây không tiến triển
-
-- Phạm vi: ROS2; các lệnh NavigateToPose từ dashboard/CLI manual_room_test. Phiên hiện tại domain 74, partition adam_manual_validation_20261031. Người dùng đã cho agent chính thiết kế/triển khai; không gọi model ngoài.
-- Luồng: UI -> Coordinator -> Nav2 action -> controller -> smoother -> collision_monitor -> Gazebo. Hủy goal phải chờ kết quả terminal và bước đo đứng yên trước khi gửi Home; nút Hủy thu hồi yêu cầu Home đang chờ. Không publish cmd_vel.
-- Mốc A: XY /odom của EKF, không dùng ground truth Gazebo để điều khiển. Đi xa hơn 0,20 m từ A thì đặt mốc mới; sau >=20 s mô phỏng không đạt thì hủy đích và gọi Home. Không tính quãng đường tích lũy. Chỉ giám sát khi action RUNNING, đủ odom/scan/TF mới; không kích hoạt khi đang căn góc gần đích. Nếu chính goal Home bị kẹt 20 s: hủy và báo, không lặp Home.
-- BT riêng cho các goal của dashboard: planner vẫn tính lại 1 Hz; phục hồi chờ 1 s và thử lại, không xoay/lùi hoặc clear costmap khi đang chờ ngưỡng. Đích và đường về Home do Nav2 tính với costmap hiện tại. Không đảm bảo về được nếu mọi đường về cũng bị chặn.
-- File: adam_manual_core.py (watchdog thuần, lý do hủy), manual_room_test.py (odom/scan, tích hợp action/UI/log), config/nav_to_pose_stall_watchdog.xml, CMakeLists và tests/check_manual_room_test.py.
-- Xác minh: unit về mốc/radius/time/reset/thiếu dữ liệu/gần đích/cancel race/không vòng Home; build/CTest; thử Gazebo bằng chính Backend, có vật cản tạm chiếm trọn bề ngang, ghi sự kiện 20 s và Home thực tế. Sau thử gỡ riêng vật cản tạm, mở lại dashboard và giữ 9 khối hiện có.
-- Điều kiện kích hoạt là không tiến triển, không phải bộ phân loại kích thước vật cản. Nếu planner tìm đường vòng và robot vẫn tiến triển thì tiếp tục nhiệm vụ, không tự về Home.

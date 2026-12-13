@@ -1,9 +1,0 @@
-{
- "version":1,
- "task":"BatchB0 full session retention only. SessionState add session_transcript list and pending_clarification optionaldict, both cleared by clear_sensitive_memory. SessionManager.add_message must append each actual user/assistant message to session_transcript before trimming recent message_history, sharing sameentry so existing metadata annotations remain present; recent max_messages contract unchanged. Add get_transcript() returning deepcopy of active session transcript underlock (no ensure_session sideeffect, empty if inactive). End/replacement/timeout paths existing clear_sensitive_memory must wipe old state archive+pending,do not change45stimer. Store all spoken turns includingrefusals/clarifications; no persistence/lograwsecrets/newLLM. Tests>=50user/assistantpairs sameactive session,first/last content retained,workingview bound unchanged,metadata deepcopysnapshot,getter cannotmutate,oldstate cleared on end/replace,emptygetternone createsnone. No assistant modifications in thisbatch; next batch will consume archive for clarification/recall. Minimal code; JSON response exactvalid no markdown.",
- "allowed_files":["AI ADAM/src/conversation/session_state.py","AI ADAM/src/conversation/session_manager.py","AI ADAM/tests/test_round2_session_retention.py"],
- "context_files":[],
- "file_excerpts":{".ai-flow/REQUEST.md":[[1,7]],".ai-flow/PLAN.md":[[1,7]],"AI ADAM/src/conversation/session_manager.py":[[1,65],[110,170],[334,355]]},
- "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_round2_session_retention.py","tests/test_conversation_session.py","-q","--tb=short"],"timeout_seconds":180}],
- "max_rounds":2,"max_prompt_chars":23000
-}

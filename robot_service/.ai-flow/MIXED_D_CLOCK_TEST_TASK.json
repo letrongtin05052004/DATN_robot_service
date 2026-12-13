@@ -1,9 +1,0 @@
-{
- "version":1,
- "task":"Fix deterministic clock assertion in success trace test only: lock_began10 lock_wait11 send_began12 send_ms13 finally event_mono14; retain exact assertion and all behavior tests. No app edits.",
- "allowed_files":["AI ADAM/tests/test_subtitle_trace.py"],
- "context_files":[],
- "file_excerpts":{".ai-flow/PLAN.md":[[1,8]],".ai-flow/REQUEST.md":[[1,7]],".ai-flow/REVIEW.md":[[1,5]],"AI ADAM/tests/test_subtitle_trace.py":[[188,225]]},
- "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_subtitle_trace.py","tests/test_subtitle_ack_latency.py","tests/test_camera_ack_ordering.py","tests/test_mouth_sync_and_gesture_e2e.py","tests/test_communication_live_runner.py","-q","--tb=short"],"timeout_seconds":180}],
- "max_rounds":1,"max_prompt_chars":28000
-}

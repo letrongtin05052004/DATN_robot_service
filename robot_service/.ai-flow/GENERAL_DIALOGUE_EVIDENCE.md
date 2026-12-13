@@ -1,8 +1,0 @@
-# Planning evidence — 08/10/2026
-
-- Pi `.121` backend repair PID 26216: `artifacts/deploy_20261008/communication_121_repair_v4_results.json`, 18 lượt accepted/answer/ACK, nhưng tình nguyện viên sáu lượt không giải quyết nhiệm vụ. CSDL approved/verified có ba ngành đại học: Công nghệ Kỹ thuật Cơ khí, Công nghệ Kỹ thuật Chế tạo máy, Công nghệ Kỹ thuật Cơ điện tử.
-- `scope_guard.py::_is_pure_social` thấy `chao` trong câu dài thiếu marker nên nhận social; lời Adam chào tạm biệt dù yêu cầu giới thiệu ba ngành. Không nới blocked/injection.
-- `db_tools.py::route_structured_tool_query` thấy `phong` + `o dau` trong câu hỏi cách kiểm lịch/phòng học chưa xác minh, trả phòng giáo vụ X03.01A từ SQLite, đúng dữ liệu nhưng sai intent. Không lấy nguồn đúng làm đáp án đúng.
-- Follow-up `ba ngành vừa nêu`/`điểm chuẩn chưa có nguồn` không khớp taxonomy nên guard chung; `bạn ấy thích thiết kế/gia công` đi entity clarification; `cảm biến/robot` DeepSeek trả foreign marker rồi fallback chung. Nội dung trước đó là social/SQLite/refusal, phải nối đúng nguồn/đề tài verified, không mượn guard response làm memory.
-- `assistant.py::_safe_accumulator_answer` thay toàn đáp khi có dấu hiệu nguy hiểm; lượt hỏi nguyên lý bình tích áp bị thay bằng cảnh báo áp kế, các lượt sau lặp. AGV prompt cấm chạm mạch nhưng cloud nói đo dưới tải và không đo lúc cấp điện cùng lúc. Cần safety coherent, không chỉ chèn câu cấm.
-- E2E gTTS qua loa Pi rồi mic Google STT: có sai từ `nứt`→`lướt`, `ba`→`ban`; tách lỗi âm học khỏi logic. Unit 732 passed vẫn chưa bao phủ intent xuyên vai và câu ngoài tập chỉnh. Không tạo hardcode sửa transcript.

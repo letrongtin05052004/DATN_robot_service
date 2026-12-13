@@ -1,9 +1,0 @@
-{
- "version":1,
- "task":"Voice-only B1. Adam speaking physical robot at IUH, users only speak; add instruction to both SYSTEM_PROMPT and MECHANICAL_EXPERT_PROMPT never ask typing/entering/chat/upload, instead repeat/spell aloud. Preserve code explanations. New helper src/robot_speech_policy.py canonicalizes display using speech_terms helper and narrowly replaces positive clarification requests to type/write terminology (e.g. Bạn nói lại thuật ngữ hoặc gõ vào giúp Adam nhé.) with verbalrepeat/spell. Preserve negated không cần gõ and legitimate gõ lệnh in programming. Apply before record/yield in _record_and_yield_text and _stream_and_record and DeepSeek direct successful response before memory/output_guard. Do not weaken guards. New tests import make_assistant,FakeDeepSeek from test_scope_routing; factory builds real AdmissionAssistant via __new__ with real guards, FakeDeepSeek has response/calls; ask via ''.join(stream_answer('PLC là gì?')). Assert actual generated gõ request rewritten, canonical python, pronounai, negation/coding unchanged, prompt constraints. test_scope_routing.py READ ONLY neveredit. Existingfiles replace only, new helper/test create.",
- "allowed_files":["AI ADAM/src/assistant.py","AI ADAM/src/robot_speech_policy.py","AI ADAM/tests/test_round2_voice_only.py","AI ADAM/tests/test_scope_routing.py"],
- "context_files":[],
- "file_excerpts":{".ai-flow/REQUEST.md":[[1,7]],".ai-flow/PLAN.md":[[1,7]],"AI ADAM/src/assistant.py":[[1,40],[69,125],[5225,5242],[6200,6288]],"AI ADAM/tests/test_scope_routing.py":[[1,56],[63,79]]},
- "test_commands":[{"cwd":"AI ADAM","argv":["D:/robot_service/AI ADAM/venv/Scripts/python.exe","-X","utf8","-m","pytest","tests/test_round2_voice_only.py","tests/test_video_iuh_identity.py","tests/test_video_concise_followup.py","-q","--tb=short"],"timeout_seconds":180}],
- "max_rounds":1,"max_prompt_chars":28000
-}

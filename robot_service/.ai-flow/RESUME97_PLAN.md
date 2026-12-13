@@ -1,7 +1,0 @@
-# repair97 — từ chối sai thuật ngữ cơ điện tử chuẩn
-
-Codex focused96:483PASS31.42s, pytest_history96_focused.xml; hai pinbugs được sửa, chưa full/E2E. Baseline scope mở rộng7FAIL11PASS0.36s, pytest_scope97_baseline.xml. Encoder/Sensor/Actuator/biến tần nằm KNOWLEDGE_TOPICS cam_bien_co_cau_chap_hanh nhưng thiếu DOMAIN_TAXONOMY; không phải lỗi bộ nhớ.
-
-Gemini đề xuất data update+local encoder conditional, Codex chốt tối thiểu: DeepSeek owner scope_taxonomy.py thêm đúng4term chuẩn encoder,sensor,actuator,bien tan trongco_dien_tu (không aliasâm học). scope_guard.py classify taxonomyloop: nếu topicencoder có explicitmediaencoding cues (nen video,nen phim,video encoder,audio encoder,video codec,h.264,ffmpeg), bỏ matchencoder (không returnallow/refusal sớm), các matchhardware/robot khác và existingguards/fallback giữ nguyên. Không global cấmvideo/nenvideo vì robotvision/SBC vẫn hợp lệ. Bốnterm là curatedcomponent đãcó, không nạp mọiKNOWLEDGE_TOPICS/không thêmregistryhaynewhelper.
-
-Acceptance18guardchecks gồm địnhnghĩa/thôngsố/so sánhcomponent, encoder-videosoftware ngoài phạmvi, visionrobotvideo hợp lệ, suffix khôngmatch, injection/hack bịchặn. Chạy scope/routing/source + memory95/94/90 và round2terms. Không đổi privacy/safety/thứ tự blocked-first, ASR/TTS/gain/timers/config/Flutter. Không tuyên bố safety100% hoặcscope semantic tổng quát. Tiếp full sau batchPASS rồi candidatephysical, không complete.

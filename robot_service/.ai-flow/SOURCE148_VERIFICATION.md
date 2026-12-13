@@ -1,9 +1,0 @@
-# Verification148 — cleanup guarded, full chờ
-
-Codexfull148 hoàn tất **3003PASS132subtests4skipcũ196.67s/exit0**, XMLpytest_resume148_full.xml; +1ASTcheckso147, duplicateđãchặn. Cho phép reload148 đểphysical, chưa toàngatePASS. Gemini supplieddeletionreviewkhôngfinding; native spelling requestedonly/sameSID đượcphảnbiệnchấpthuận, timeout45s phảikhôngresetgiả.
-
-DeepSeek148singleexecutor/dryrun10368chars/success1round helperonly. Xóa firstshadoweddefinition, giữlastactivefunction, bỏ3unusedconstants, reusesexisting_PREFIX_MAX_CHARS240. Codexactualsource rgchỉ1definition1340, type/size/alternative/command/control/suffix/safeheadguards giữ. HelperhashDAE17E060A1CCEAD096E730D570A051F995C9B0A8DA917967F153D7B79E6861A; backend98854910A51358F5B36ED9A75FA80DCA7C50F5A99B543A7D663365706983E5ECunchanged; appotherfilesnotowned.
-
-NewASTsourcecheckRED1failed actual[1343,1382]; executor329focusedPASS. CodexfullbackendOFF đangchạy XMLpytest_resume148_full.xml, chưafinalverdict. No furtherappwrites/runtimewhilefull.
-
-Codex testtoolprepare_native_peer thêm optional--spell chuẩnSSMLsay-ascharacters/Englishlang; khôngIPA/catalog/Adamvoicechanges. XMLselfcheckPASS, invalidinputboundary2..12uppercaseletters. Newsyntheticsource native148_spell_scada/followup.original.mp3 hash08F6DE5712B0DE6D8A3544DF258ADB84EA1015238E64151A4BAF35519303CA1A, provenancegain1/replay.65. Chỉphát khiactualAdam yêu cầuđánhvần vàsamesessionboundcorrectturn; dùngexistingdrivercontinuation, khôngstate/memoryinjection, giữ147FAIL.

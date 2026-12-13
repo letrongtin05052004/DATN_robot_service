@@ -1,9 +1,0 @@
-CHANGES_REQUIRED
-
-DeepSeek68A guarded9Router ds/deepseek-v4-flash round1 áp3file; focused tests PASS, chưa full verification. Requested model ghi đúng; executor hiện không xuất returnedmodel/tokenusage nên không bịa usage. CLI deepseek-flash trước đó empty Thinking, không edits; retry9Router thành công135.5s.
-
-GPT independent `python -X utf8 -m pytest artifacts/session_context_20261017/review_resume68.py --runxfail -q --tb=short`:16PASS/2FAIL. `sai rồi` chưa trong exact negative nên mất pending và outside-scope; `So sánh bio-c và bio-c trong điều khiển robot` vẫn proposalPLC dù hai occurrences. Sửa helper exactnegative thêm sai rồi, pending frame chỉ duy nhất một bounded heard occurrence. Không thay grammar correction/global aliases. General technical pending comparison có đúng một heardterm vẫn hợp lệ, không ép availability-only.
-
-Testmới68A có ~65 dòng dynamic scan/import mọi testfile và try nhiều fixturesignatures không cần thiết. Dùng trực tiếp `from tests.test_scope_routing import FakeDeepSeek, make_assistant` và `from src import session_speech_context as speech_ctx`, `_assistant=make_assistant(FakeDeepSeek())`. Không sửa testcũ. Bổ sung actualstreamassert last_resolved_query/full originalframe, providercalls khôngtăng khi proposal, blocked/noantecedent/newtopic/crosssession/typebounds. Cấm no-op source PLC->PLC là positive duy nhất; dùng bios/bio-c và ít nhất một generalcomparison. Bỏ affirmative 'ừm' vì chỉ là ngập ngừng, không xác nhận chắc; exact bounded yes khác giữ.
-
-Gemini read-only agent01a14985 completed: DNC realterm khôngautorewrite; primary và secondary OLD anchor phải cùng heardterm; staletoken vànewtopic phải bỏproposal. GPT giữ oralconfirmation nên không coi Azure làfact. Cấm substringyes; independent5pseudoaffirmatives đãPASS. Risk candidate trùng term khác trong comparison cần spokenclarify chứkhông tựfacts; hiện vẫn chưa physicalPASS.
